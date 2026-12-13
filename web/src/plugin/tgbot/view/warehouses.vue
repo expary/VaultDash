@@ -21,7 +21,9 @@
       <div class="tg-meta">{{ row.resourceCount }} 个合集<div class="tg-muted">{{ row.fileCount }} 个文件，共 {{ fileSize(row.totalSize) }}</div></div>
       <div class="tg-moment">最近核验<div class="tg-muted">{{ fileDate(row.verifiedAt) }}</div><div class="tg-muted">创建于 {{ fileDate(row.createdAt).slice(0,10) }}</div></div>
       <div class="tg-controls">
-        <el-button link type="primary" :disabled="!!pending || !findBot(row)" @click="fileConfig.open(findBot(row))">接收设置</el-button>
+        <el-button link type="primary" :disabled="!!pending || !findBot(row)" @click="fileConfig.open(findBot(row))">
+          接收设置<el-tag v-if="row.pendingApplications" class="ml-1" size="small" type="warning">{{ row.pendingApplications }} 待审</el-tag>
+        </el-button>
         <el-button link type="primary" :disabled="!!pending" @click="editor.open(list.bots,row)">编辑</el-button>
         <el-button link type="primary" :disabled="!!pending" :loading="pending === row.ID" @click="operate(row, 'verify')">核验</el-button>
         <el-button link type="primary" :disabled="!!pending" @click="operate(row, 'toggle')">{{ row.enabled ? '停用' : '启用' }}</el-button>

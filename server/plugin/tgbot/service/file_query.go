@@ -59,7 +59,9 @@ func (s *TgBotService) GetTgWarehouseList(ctx context.Context, owner uint, q req
 	if q.Status != "" {
 		db = db.Where("enabled = ?", q.Status == "enabled")
 	}
-	rows, total, err := filePage[res.TgWarehouseInfo](db, "telegram_warehouses.*", "id DESC", q)
+	const fields = `telegram_warehouses.*, (SELECT COUNT(*) FROM telegram_upload_applications a
+		WHERE a.owner_id = telegram_warehouses.owner_id AND a.bot_record_id = telegram_warehouses.bot_record_id) AS pending_applications`
+	rows, total, err := filePage[res.TgWarehouseInfo](db, fields, "id DESC", q)
 	if err != nil || len(rows) == 0 {
 		return rows, total, err
 	}

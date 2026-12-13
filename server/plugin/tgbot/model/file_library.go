@@ -32,6 +32,19 @@ type TgFileConfig struct {
 
 func (TgFileConfig) TableName() string { return "telegram_file_configs" }
 
+// 仅保存待审核申请。审批后移除，已授权名单仍由 TgFileConfig 管理。
+type TgUploadApplication struct {
+	ID          uint      `gorm:"primaryKey" json:"ID"`
+	CreatedAt   time.Time `json:"createdAt"`
+	OwnerID     uint      `gorm:"not null;uniqueIndex:idx_upload_applicant" json:"-"`
+	BotRecordID uint      `gorm:"not null;uniqueIndex:idx_upload_applicant" json:"botRecordId"`
+	UserID      string    `gorm:"size:20;not null;uniqueIndex:idx_upload_applicant" json:"userId"`
+	Name        string    `gorm:"size:256" json:"name"`
+	Username    string    `gorm:"size:64" json:"username"`
+}
+
+func (TgUploadApplication) TableName() string { return "telegram_upload_applications" }
+
 type TgWarehouse struct {
 	ID          uint      `gorm:"primaryKey" json:"ID"`
 	CreatedAt   time.Time `json:"createdAt"`
@@ -148,5 +161,5 @@ type TgFileDraft struct {
 func (TgFileDraft) TableName() string { return "telegram_file_drafts" }
 
 func FileModels() []any {
-	return []any{&TgFileConfig{}, &TgWarehouse{}, &TgFileUploader{}, &TgResource{}, &TgResourceItem{}, &TgFileDraft{}, &TgShare{}, &TgDelivery{}, &TgUploadTask{}, &TgUploadFile{}, &TgUploadKey{}, &TgUploadCall{}}
+	return []any{&TgFileConfig{}, &TgUploadApplication{}, &TgWarehouse{}, &TgFileUploader{}, &TgResource{}, &TgResourceItem{}, &TgFileDraft{}, &TgShare{}, &TgDelivery{}, &TgUploadTask{}, &TgUploadFile{}, &TgUploadKey{}, &TgUploadCall{}}
 }

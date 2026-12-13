@@ -100,3 +100,37 @@ func TestFileHTTP(t *testing.T) {
 	}
 	require.False(t, botOccupied())
 }
+
+func TestUploadApplicationHTTP(t *testing.T) {
+	db, bot, owner, send := botHTTPFixture(t)
+	cfg := model.TgFileConfig{OwnerID: 1, BotRecordID: bot.ID, Mode: "all", AdminIDs: []string{"700"}}
+	require.NoError(t, db.Create(&cfg).Error)
+	for _, id := range []string{"801", "802"} {
+		require.NoError(t, db.Create(&model.TgUploadApplication{OwnerID: 1, BotRecordID: bot.ID, UserID: id, Name: "测试"}).Error)
+	}
+	const path = "getTgUploadApplicationList?botRecordId=1&page=1&pageSize=1"
+	const review = "reviewTgUploadApplication"
+	const allow = `{"id":1,"botRecordId":1,"decision":"allow"}`
+	require.EqualValues(t, 7, send("GET", "getTgUploadApplicationList", "")["code"])
+	require.EqualValues(t, 7, send("PUT", review, `{"id":1,"botRecordId":1,"decision":"maybe"}`)["code"])
+	*owner = 2
+	require.EqualValues(t, 7, send("GET", path, "")["code"])
+	require.EqualValues(t, 7, send("PUT", review, allow)["code"])
+	*owner = 1
+	data := send("GET", path, "")["data"].(map[string]any)
+	require.EqualValues(t, 2, data["total"])
+	rows := data["list"].([]any)
+	require.Len(t, rows, 1)
+	row := rows[0].(map[string]any)
+	require.NotContains(t, row, "ownerId")
+	require.Equal(t, "801", row["userId"])
+	require.EqualValues(t, 1, row["ID"])
+	reply := send("PUT", review, allow)
+	require.EqualValues(t, 0, reply["code"])
+	require.Equal(t, []any{"700", "801"}, reply["data"].(map[string]any)["adminIds"])
+	require.EqualValues(t, 7, send("PUT", review, allow)["code"])
+	reply = send("PUT", review, `{"id":2,"botRecordId":1,"decision":"reject"}`)
+	require.EqualValues(t, 0, reply["code"])
+	require.Equal(t, []any{"700", "801"}, reply["data"].(map[string]any)["adminIds"])
+	require.EqualValues(t, 0, send("GET", path, "")["data"].(map[string]any)["total"])
+}

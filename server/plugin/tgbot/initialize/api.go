@@ -35,6 +35,8 @@ func Api(tx *gorm.DB) error {
 		{"POST", "/tgBot/syncTgBotGroups", "/tgBot/discoverGroups", "同步 Bot 群聊和频道"},
 		{"GET", "/tgBot/getTgFileConfig", "", "查询 Bot 文件管理设置与运行状态"},
 		{"PUT", "/tgBot/updateTgFileConfig", "", "保存 Bot 文件管理设置并更新接收状态"},
+		{"GET", "/tgBot/getTgUploadApplicationList", "", "查询 Bot 的待审上传申请"},
+		{"PUT", "/tgBot/reviewTgUploadApplication", "", "允许或拒绝 Bot 上传申请"},
 		{"GET", "/tgBot/getTgWarehouseList", "", "分页查询本人的文件仓库"},
 		{"POST", "/tgBot/createTgWarehouse", "", "核验并绑定 Bot 私密群组"},
 		{"PUT", "/tgBot/updateTgWarehouse", "", "更新文件仓库名称或启用状态"},

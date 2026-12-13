@@ -4,11 +4,17 @@ import "github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
 
 type TgWarehouseInfo struct {
 	model.TgWarehouse
-	ReceiverStatus string            `json:"receiverStatus" gorm:"-"`
-	Group          *model.TgBotGroup `json:"group" gorm:"-"`
-	ResourceCount  int               `json:"resourceCount"`
-	FileCount      int               `json:"fileCount"`
-	TotalSize      int64             `json:"totalSize"`
+	PendingApplications int64             `json:"pendingApplications"`
+	ReceiverStatus      string            `json:"receiverStatus" gorm:"-"`
+	Group               *model.TgBotGroup `json:"group" gorm:"-"`
+	ResourceCount       int               `json:"resourceCount"`
+	FileCount           int               `json:"fileCount"`
+	TotalSize           int64             `json:"totalSize"`
+}
+
+type TgUploadReview struct {
+	AdminIDs []string `json:"adminIds"`
+	Notified bool     `json:"notified"`
 }
 
 type TgResourceInfo struct {

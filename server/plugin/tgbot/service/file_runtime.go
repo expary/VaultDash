@@ -94,7 +94,18 @@ func (s *TgBotService) UpdateTgFileConfig(ctx context.Context, owner uint, in re
 		if found.RowsAffected > 0 {
 			cfg = latest
 		}
-		cfg.DefaultWarehouseID, cfg.AdminIDs, cfg.AutoCollect = in.DefaultWarehouseID, in.AdminIDs, in.AutoCollect
+		if in.AdminIDs != nil {
+			if in.PreviousAdminIDs != nil && !slices.Equal(cfg.AdminIDs, in.PreviousAdminIDs) {
+				return errors.New("上传管理员已变更，请重新打开设置后再编辑")
+			}
+			cfg.AdminIDs = in.AdminIDs
+			if len(cfg.AdminIDs) > 0 {
+				if e := tx.Where("owner_id = ? AND bot_record_id = ? AND user_id IN ?", owner, bot.ID, cfg.AdminIDs).Delete(&model.TgUploadApplication{}).Error; e != nil {
+					return errStorage
+				}
+			}
+		}
+		cfg.DefaultWarehouseID, cfg.AutoCollect = in.DefaultWarehouseID, in.AutoCollect
 		cfg.Mode, cfg.Protect, cfg.RequiredChatID = in.Mode, in.Protect, in.RequiredChatID
 		cfg.ExpireHours, cfg.MaxClaims = in.ExpireHours, in.MaxClaims
 		cfg.LastError = ""
@@ -359,10 +370,12 @@ func (s *TgBotService) processFileBatch(ctx context.Context, bot model.TgBot, cf
 		if u.UpdateID < cfg.Offset {
 			continue
 		}
-		var valid int64
-		if s.fileLease(ctx, *cfg).Count(&valid).Error != nil || valid != 1 {
+		// 复用逐条租约核验读取最新授权，让审批生效时无需中断轮询或正在发送的任务。
+		var current model.TgFileConfig
+		if s.fileLease(ctx, *cfg).Select("admin_ids").Take(&current).Error != nil {
 			return errStorage
 		}
+		cfg.AdminIDs = current.AdminIDs
 		// 忽略启用前已积压的历史消息，不让旧私聊或群消息意外入库。
 		if u.Message == nil || cfg.StartedAt == nil || u.Message.Date >= cfg.StartedAt.Unix() {
 			if u.Membership != nil && u.Membership.Chat.isSupportedChat() {

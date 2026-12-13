@@ -24,6 +24,18 @@ export const getTgFileConfig = (params) => fileRequest('get', 'getTgFileConfig',
 export const updateTgFileConfig = (data) => fileRequest('put', 'updateTgFileConfig', data)
 
 // @Tags TgBot
+// @Summary 查询当前 Bot 的待审上传申请
+// @Security ApiKeyAuth
+// @Router /tgBot/getTgUploadApplicationList [get]
+export const getTgUploadApplicationList = (params) => fileRequest('get', 'getTgUploadApplicationList', params)
+
+// @Tags TgBot
+// @Summary 允许或拒绝上传申请
+// @Security ApiKeyAuth
+// @Router /tgBot/reviewTgUploadApplication [put]
+export const reviewTgUploadApplication = (data) => fileRequest('put', 'reviewTgUploadApplication', data)
+
+// @Tags TgBot
 // @Summary 分页查询本人的文件仓库
 // @Security ApiKeyAuth
 // @Router /tgBot/getTgWarehouseList [get]

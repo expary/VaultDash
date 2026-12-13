@@ -19,6 +19,7 @@ type TgFileConfigReq struct {
 	Enabled            bool     `json:"enabled"`
 	SyncCommands       bool     `json:"syncCommands"`
 	AdminIDs           []string `json:"adminIds" binding:"max=100,dive,max=20"`
+	PreviousAdminIDs   []string `json:"previousAdminIds" binding:"max=100,dive,max=20"`
 	DefaultWarehouseID uint     `json:"defaultWarehouseId"`
 	AutoCollect        bool     `json:"autoCollect"`
 	Mode               string   `json:"mode" binding:"required,oneof=all page catalog"`
@@ -26,6 +27,12 @@ type TgFileConfigReq struct {
 	MaxClaims          int      `json:"maxClaims" binding:"min=0,max=1000000"`
 	ExpireHours        int      `json:"expireHours" binding:"min=0,max=87600"`
 	RequiredChatID     string   `json:"requiredChatId" binding:"max=20"`
+}
+
+type ReviewTgUploadApplicationReq struct {
+	ID          uint   `json:"id" binding:"required"`
+	BotRecordID uint   `json:"botRecordId" binding:"required"`
+	Decision    string `json:"decision" binding:"required,oneof=allow reject"`
 }
 
 type TgWarehouseReq struct {

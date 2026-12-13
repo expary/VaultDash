@@ -7249,6 +7249,98 @@ const docTemplate = `{
                 }
             }
         },
+        "/tgBot/getTgUploadApplicationList": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "TgBot"
+                ],
+                "summary": "分页查询本人 Bot 的待审上传申请",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Bot 本地记录 ID",
+                        "name": "botRecordId",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "maximum": 1000000,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 1,
+                        "description": "页码",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "maximum": 100,
+                        "minimum": 1,
+                        "type": "integer",
+                        "default": 10,
+                        "description": "页大小",
+                        "name": "pageSize",
+                        "in": "query"
+                    },
+                    {
+                        "maxLength": 64,
+                        "type": "string",
+                        "description": "姓名、用户名或用户 ID",
+                        "name": "keyword",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "allOf": [
+                                                {
+                                                    "$ref": "#/definitions/response.PageResult"
+                                                },
+                                                {
+                                                    "type": "object",
+                                                    "properties": {
+                                                        "list": {
+                                                            "type": "array",
+                                                            "items": {
+                                                                "$ref": "#/definitions/model.TgUploadApplication"
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或登录已过期",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/tgBot/getTgUploadCallList": {
             "get": {
                 "security": [
@@ -7823,6 +7915,62 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/response.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或登录已过期",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/tgBot/reviewTgUploadApplication": {
+            "put": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "TgBot"
+                ],
+                "summary": "允许或拒绝指定 Bot 的上传申请并返回当前管理员名单",
+                "parameters": [
+                    {
+                        "description": "申请 ID、Bot 本地记录 ID 和审批决定",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.ReviewTgUploadApplicationReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/response.TgUploadReview"
+                                        }
+                                    }
+                                }
+                            ]
                         }
                     },
                     "401": {
@@ -10381,6 +10529,29 @@ const docTemplate = `{
                 }
             }
         },
+        "model.TgUploadApplication": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "type": "integer"
+                },
+                "botRecordId": {
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
         "model.TgUploadCall": {
             "type": "object",
             "properties": {
@@ -10924,6 +11095,29 @@ const docTemplate = `{
                 }
             }
         },
+        "request.ReviewTgUploadApplicationReq": {
+            "type": "object",
+            "required": [
+                "botRecordId",
+                "decision",
+                "id"
+            ],
+            "properties": {
+                "botRecordId": {
+                    "type": "integer"
+                },
+                "decision": {
+                    "type": "string",
+                    "enum": [
+                        "allow",
+                        "reject"
+                    ]
+                },
+                "id": {
+                    "type": "integer"
+                }
+            }
+        },
         "request.SearchApiParams": {
             "type": "object",
             "properties": {
@@ -11120,6 +11314,13 @@ const docTemplate = `{
                         "page",
                         "catalog"
                     ]
+                },
+                "previousAdminIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "protect": {
                     "type": "boolean"
@@ -11914,6 +12115,20 @@ const docTemplate = `{
                 }
             }
         },
+        "response.TgUploadReview": {
+            "type": "object",
+            "properties": {
+                "adminIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "notified": {
+                    "type": "boolean"
+                }
+            }
+        },
         "response.TgWarehouseInfo": {
             "type": "object",
             "properties": {
@@ -11940,6 +12155,9 @@ const docTemplate = `{
                 },
                 "name": {
                     "type": "string"
+                },
+                "pendingApplications": {
+                    "type": "integer"
                 },
                 "receiverStatus": {
                     "type": "string"

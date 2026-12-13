@@ -1027,6 +1027,21 @@ definitions:
       updatedAt:
         type: string
     type: object
+  model.TgUploadApplication:
+    properties:
+      ID:
+        type: integer
+      botRecordId:
+        type: integer
+      createdAt:
+        type: string
+      name:
+        type: string
+      userId:
+        type: string
+      username:
+        type: string
+    type: object
   model.TgUploadCall:
     properties:
       ID:
@@ -1415,6 +1430,22 @@ definitions:
         example: 用户名
         type: string
     type: object
+  request.ReviewTgUploadApplicationReq:
+    properties:
+      botRecordId:
+        type: integer
+      decision:
+        enum:
+        - allow
+        - reject
+        type: string
+      id:
+        type: integer
+    required:
+    - botRecordId
+    - decision
+    - id
+    type: object
   request.SearchApiParams:
     properties:
       ID:
@@ -1552,6 +1583,11 @@ definitions:
         - page
         - catalog
         type: string
+      previousAdminIds:
+        items:
+          type: string
+        maxItems: 100
+        type: array
       protect:
         type: boolean
       requiredChatId:
@@ -2085,6 +2121,15 @@ definitions:
       warehouseName:
         type: string
     type: object
+  response.TgUploadReview:
+    properties:
+      adminIds:
+        items:
+          type: string
+        type: array
+      notified:
+        type: boolean
+    type: object
   response.TgWarehouseInfo:
     properties:
       ID:
@@ -2103,6 +2148,8 @@ definitions:
         $ref: '#/definitions/model.TgBotGroup'
       name:
         type: string
+      pendingApplications:
+        type: integer
       receiverStatus:
         type: string
       resourceCount:
@@ -6806,6 +6853,62 @@ paths:
       summary: 分页查询本人的分享链接
       tags:
       - TgBot
+  /tgBot/getTgUploadApplicationList:
+    get:
+      parameters:
+      - description: Bot 本地记录 ID
+        in: query
+        minimum: 1
+        name: botRecordId
+        required: true
+        type: integer
+      - default: 1
+        description: 页码
+        in: query
+        maximum: 1000000
+        minimum: 1
+        name: page
+        type: integer
+      - default: 10
+        description: 页大小
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
+      - description: 姓名、用户名或用户 ID
+        in: query
+        maxLength: 64
+        name: keyword
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/model.TgUploadApplication'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询本人 Bot 的待审上传申请
+      tags:
+      - TgBot
   /tgBot/getTgUploadCallList:
     get:
       parameters:
@@ -7155,6 +7258,38 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 重试上传任务，回执不明时需确认
+      tags:
+      - TgBot
+  /tgBot/reviewTgUploadApplication:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 申请 ID、Bot 本地记录 ID 和审批决定
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.ReviewTgUploadApplicationReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgUploadReview'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 允许或拒绝指定 Bot 的上传申请并返回当前管理员名单
       tags:
       - TgBot
   /tgBot/revokeTgUploadKey:

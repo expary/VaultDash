@@ -6,6 +6,7 @@
 
 ## Done
 
+- [Telegram 上传权限申请与审批](done/telegram-upload-approval.md)（2026-12-14）私聊隐藏命令静默申请，文件管理设置内直接审批，仅允许时回复「通过」。
 - [Telegram 文件机器人迁移后恢复接收](done/telegram-receiver-offset.md)（2026-12-14）核对重新编号的本地消息队列，恢复私聊和文件领取，保留正常重启进度。
 - [Telegram 多 Bot 上传队列](done/telegram-upload-routing.md)（2026-12-14）脚本按资源指定仓库，跨 Bot 并行上传，区分接收冲突原因。
 - [Telegram Bot 统一使用本地服务](done/telegram-local-only.md)（2026-12-14）所有 Bot 仅连接本地服务，移除云端模式及切换入口。

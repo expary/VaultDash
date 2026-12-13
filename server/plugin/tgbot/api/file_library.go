@@ -64,6 +64,42 @@ func (a *TgBotApi) UpdateTgFileConfig(c *gin.Context) {
 	groupResponse(c, data, err)
 }
 
+// GetTgUploadApplicationList 查询指定 Bot 的待审上传申请
+// @Tags TgBot
+// @Summary 分页查询本人 Bot 的待审上传申请
+// @Security ApiKeyAuth
+// @Produce application/json
+// @Param botRecordId query int true "Bot 本地记录 ID" minimum(1)
+// @Param page query int false "页码" default(1) minimum(1) maximum(1000000)
+// @Param pageSize query int false "页大小" default(10) minimum(1) maximum(100)
+// @Param keyword query string false "姓名、用户名或用户 ID" maxlength(64)
+// @Success 200 {object} response.Response{data=response.PageResult{list=[]model.TgUploadApplication}}
+// @Failure 401 {object} response.Response "未登录或登录已过期"
+// @Router /tgBot/getTgUploadApplicationList [get]
+func (a *TgBotApi) GetTgUploadApplicationList(c *gin.Context) {
+	listFiles(c, tgBotService.GetTgUploadApplicationList)
+}
+
+// ReviewTgUploadApplication 审核上传申请，仅允许时通知申请人
+// @Tags TgBot
+// @Summary 允许或拒绝指定 Bot 的上传申请并返回当前管理员名单
+// @Security ApiKeyAuth
+// @Accept application/json
+// @Produce application/json
+// @Param data body request.ReviewTgUploadApplicationReq true "申请 ID、Bot 本地记录 ID 和审批决定"
+// @Success 200 {object} response.Response{data=response.TgUploadReview}
+// @Failure 401 {object} response.Response "未登录或登录已过期"
+// @Router /tgBot/reviewTgUploadApplication [put]
+func (a *TgBotApi) ReviewTgUploadApplication(c *gin.Context) {
+	var in request.ReviewTgUploadApplicationReq
+	if c.ShouldBindJSON(&in) != nil {
+		response.FailWithMessage("请检查申请和审批决定", c)
+		return
+	}
+	data, err := tgBotService.ReviewTgUploadApplication(c.Request.Context(), utils.GetUserID(c), in)
+	groupResponse(c, data, err)
+}
+
 // GetTgWarehouseList 分页查询本人的文件仓库
 // @Tags TgBot
 // @Summary 分页查询本人的文件仓库

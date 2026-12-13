@@ -33,6 +33,7 @@ func TestFilePrivateGuideAndAccess(t *testing.T) {
 		require.Equal(t, "700", f.payloads[i]["chat_id"])
 		require.Contains(t, f.payloads[i]["text"], tc.want)
 		require.NotContains(t, f.payloads[i]["text"], "/list")
+		require.NotContains(t, f.payloads[i]["text"], "/apply")
 		require.Equal(t, map[string]any{"remove_keyboard": true}, f.payloads[i]["reply_markup"])
 	}
 	before := len(f.calls)
@@ -53,6 +54,7 @@ func TestFilePrivateGuideAndAccess(t *testing.T) {
 	u.Message.From.IsBot = false
 	f.intake(u)
 	require.Contains(t, f.payloads[before]["text"], "/new")
+	require.NotContains(t, f.payloads[before]["text"], "/apply")
 	u.Message.Text, u.Message.Document = "", &fileMedia{ID: "manual-upload"}
 	f.intake(u)
 	require.Contains(t, f.payloads[before+1]["text"], "尚未收录")
