@@ -10,7 +10,7 @@
 
 1. 在 Telegram 创建私密群组，将专用 Bot 设为群管理员。在 VaultDash 的「Telegram → Bot 管理」添加该 Bot 并检测，确认已同步用户名。在「详情 → 群聊与频道」核验该群。
 2. 在「TG 文件管理 → 文件仓库」选择未占用的 Bot 和私密群，绑定并启用仓库。文件仓库只支持普通群和超级群。请限制仓库成员范围，群内成员能看到原文件和在群内生成的链接。
-3. 在仓库列表点击「接收设置」，或从「Bot 管理 → 文件设置」进入。选择默认仓库，确认没有其他程序在接收该 Bot 的消息，再打开「接收文件与领取请求」并保存。仓库状态和 Bot 接收状态分开显示。上传管理员可暂时留空，此时无人能通过 Telegram 聊天收录文件，但仍可通过链接领取。需要上传时，用户私聊 Bot 手动发送 `/apply`，管理者在「上传申请」中核对身份，点击「允许」或「拒绝」。也可用 `/id` 获取数字 ID 后手动编辑名单并保存。
+3. 在仓库列表点击「接收设置」，或从「Bot 管理 → 文件设置」进入。选择默认仓库，确认没有其他程序在接收该 Bot 的消息，再打开「接收文件与领取请求」并保存。仓库状态和 Bot 接收状态分开显示。上传管理员可暂时留空，此时无人能通过 Telegram 聊天收录文件，但仍可通过链接领取。需要上传时，用户私聊 Bot 手动发送 `/apply`，管理者在「上传申请」中核对身份，点击「允许」或「拒绝」。自动化脚本可使用该 Bot 的「免审加入码」直接加入，见下文。
 4. 管理员在仓库群或 Bot 私聊中发送 `/new 摄影课程`，依次上传多批文件、相册和说明文字。等 Telegram 发完全部消息后，发送 `/preview` 核对，再发送 `/done`。Bot 会给出分享 ID 和一个可复制的链接。整个合集没有预设文件数量上限，20 个和 103 个文件均为测试示例。实际吞吐量受 Telegram 限流、数据库和服务器资源影响。
 5. 领取者打开 `https://t.me/<Bot用户名>?start=R_<随机码>`，按 Telegram 客户端提示点「开始」。Bot 在私聊收到带参数的 `/start` 后按顺序发放。领取者无需加入仓库。配置了成员要求时，领取者需先加入管理员指定的另一个群组或频道。
 
@@ -54,11 +54,14 @@
 - 每个 Bot 默认关闭接收。开启前核验 Webhook、更新订阅、默认仓库和已填写的管理员 ID。不会删除已有 Webhook 或改写更新订阅。发生轮询冲突时停止该 Bot 的接收器。更换 Token 后需要重新核验并启用。消息接收开启期间，群组同步复用已有接收器，避免再次轮询。接收器会确认该 Bot 的更新，请使用专用 Bot。
 - 在「接收设置」点击「更新机器人键盘」，按钮高亮并显示「保存后更新」。再次点击取消本次选择。确认保存后，按钮旁显示「更新中」，完成后显示「已更新」。重新打开时保留上次结果，普通保存不会重复提交更新。接收器首次成功轮询后会替换默认、全部私聊和全部群聊的通用命令，并将默认菜单按钮改为命令列表。指定语言或单个聊天的专属菜单保留。同步失败时接收器继续运行，可以再次选择「更新机器人键盘」并保存重试。服务重启不会重复覆盖已同步的菜单。
 - 启用前的普通消息会跳过。启动后请在私聊重新发送 `/start` 或 `/help` 获取领取说明，授权管理员还会看到收录命令。私聊未授权上传和旧命令会收到提示，旧自定义键盘会随普通文本回复移除。带分享码的 `/start` 继续走领取流程。
-- `/apply` 是隐藏命令，菜单、帮助和拒绝上传的提示均不展示。只受理当前 Bot 私聊中的个人申请，使用实际发送人的数字 ID，忽略附带参数。已有上传权限、首次申请和重复申请均不回复。同一账号、Bot 和发送人最多一条待审记录。
-- 「接收设置」的待审列表每 15 秒刷新一次，也可手动刷新。审批立即生效，不必保存设置。拒绝后静默移除，用户可以再次申请。允许后把申请人加入当前 Bot 的上传管理员名单，私聊只发一次「通过」。通知失败时后台提示，授权仍生效。下一条消息按新名单处理，旧文件不会补录。管理员上限为 100 人，达到上限时保留待审记录。手动添加会清理该用户的待审记录，不发审批通知。
+- `/apply` 是隐藏命令，菜单、帮助和拒绝上传的提示均不展示。只受理当前 Bot 私聊中的个人申请，使用实际发送人的数字 ID。单发 `/apply` 进入待审列表。已有上传权限、首次申请和重复申请均不回复。同一账号、Bot 和发送人最多一条待审记录。
+- 「接收设置」的待审列表每 15 秒刷新一次，也可手动刷新。审批立即生效，不必保存设置。拒绝后静默移除，用户可以再次申请。允许后把申请人加入当前 Bot 的上传管理员名单，私聊只发一次「通过」。通知失败时后台提示，授权仍生效。下一条消息按新名单处理，旧文件不会补录。管理员上限为 100 人，达到上限时保留待审记录。后台接口直接添加时清理该用户的待审记录，不发审批通知。
+- 在管理员区域点击「编辑」，用标签上的 × 立即移除对应用户，只撤销该用户在当前 Bot 的上传权限。待审行和管理员标签均优先使用该账号、Bot 和用户的 Telegram 缓存缩略图，无图片时显示默认图标。接收器异步同步头像。移除后如不再需要用户资料则清理缓存，已有资源的上传者资料保留。
+- 每个 Bot 独立生成六位数字加入码，保留前导零。管理员在「免审加入码」点击「复制命令」，将完整的 `/apply 六位码` 交给可信的脚本，由需要授权的 Telegram 用户账号私聊对应 Bot。命中后立即加入管理员名单，清理本人的待审申请，只在新授权时回复「通过」。错误码、多余参数、群聊和已授权用户静默忽略，不转入审批。成功后可以直接发文件或收录命令。脚本重试时，已授权账号不会再收到成功消息。
+- 加入码首次读取时生成，可重复使用。关闭页面、刷新待审列表、保存设置、重启和移除管理员均不换码。只有确认刷新加入码才使旧码失效，已加入的管理员不受影响。移除持有码的管理员时还应手动换码并同步更新脚本。不要公开包含加入码的截图或记录命令正文。每个 Bot 的十分钟计数窗口内，同一用户输错 5 次或所有用户合计输错 30 次后，暂停对应范围的带码加入，直到窗口结束或手动换码。普通申请和收录不受影响。
 - 聊天上传权限以 Telegram 用户 ID 白名单为准。收录会话按 Bot、来源聊天、管理员和相册隔离。仓库绑定、重新启用、私聊转存、群内发布时核验私密性和管理权限。确认仓库公开、Bot 离开或失去管理员身份时停用仓库，恢复权限后需重新启用。Webhook 及临时异常可从「文件设置」查看。
 - 仅在数据库中有启用配置时启动对应 Bot 的轮询。活跃 Telegram Bot ID 唯一，数据库租约避免多个实例同时接收。同一 Bot 的更新按 `update_id` 推进，忽略启用前积压的普通消息。上传以 Bot、来源聊天和消息 ID 去重。每分钟同一领取者最多新建 20 个任务，单个任务中的文件数不受此频率限制。
-- 插件启动时迁移 `telegram_file_configs`、`telegram_upload_applications`、`telegram_warehouses`、`telegram_resources`、`telegram_resource_items`、`telegram_file_drafts`、`telegram_shares` 和 `telegram_deliveries`。角色 `888` 获得新建菜单与接口的初始授权。其他角色需授予相应菜单及 API。登录身份由 JWT 与 Casbin 校验，业务数据按登录账号隔离。
+- 插件启动时迁移 `telegram_file_configs`、`telegram_upload_applications`、`telegram_upload_invites`、`telegram_warehouses`、`telegram_resources`、`telegram_resource_items`、`telegram_file_drafts`、`telegram_shares` 和 `telegram_deliveries`。角色 `888` 获得新建菜单与接口的初始授权。其他角色需授予相应菜单及 API。登录身份由 JWT 与 Casbin 校验，业务数据按登录账号隔离。
 - 删除合集只清理本地索引与关联分享，保留历史领取记录和群消息。先处理未完成的追加，再删除合集。只有空仓库可解绑，启用中的默认仓库应先切换或关闭接收。移除 Bot 前需解绑所有仓库，移除时会清理其本地配置和领取记录。
 
 ## 前后端契约
@@ -67,9 +70,12 @@
 
 | 方法 | 操作 | 参数与结果 |
 | --- | --- | --- |
-| GET | `getTgFileConfig` | 按 `botRecordId` 读取配置、运行状态、最近活动与错误。`commandStatus` 为空、`pending`、`synced` 或 `error` |
-| PUT | `updateTgFileConfig` | 保存 `botRecordId`、`enabled`、`adminIds`、`defaultWarehouseId`、`autoCollect`、`mode`、`protect`、`expireHours`、`maxClaims` 和 `requiredChatId`。省略 `adminIds` 保留当前名单，传空数组清空。手动编辑时附带 `previousAdminIds`，与最新名单冲突时拒绝保存。启用时可传 `syncCommands` 请求一次菜单同步 |
-| GET | `getTgUploadApplicationList` | 必填 `botRecordId`，可按 `keyword` 搜索姓名、用户名或用户 ID。分页返回 `ID`、`botRecordId`、`userId`、`name`、`username` 和 `createdAt` |
+| GET | `getTgFileConfig` | 按 `botRecordId` 读取配置、运行状态、最近活动与错误。`adminProfiles` 按 `userId` 匹配管理员，含 `name`、`username`、`avatar`（Base64 JPEG 或空值）。`commandStatus` 为空、`pending`、`synced` 或 `error` |
+| PUT | `updateTgFileConfig` | 保存 `botRecordId`、`enabled`、`adminIds`、`defaultWarehouseId`、`autoCollect`、`mode`、`protect`、`expireHours`、`maxClaims` 和 `requiredChatId`。省略 `adminIds` 保留当前名单，传空数组清空。管理界面保存普通设置时不传名单。旧版接口可附带 `previousAdminIds`，与最新名单冲突时拒绝保存。启用时可传 `syncCommands` 请求一次菜单同步 |
+| GET | `getTgUploadInvite` | 必填 `botRecordId`，首次生成并返回 `code` 六位数字字符串。仅经单独授权的接口返回，禁止缓存 |
+| POST | `resetTgUploadInvite` | JSON 提交 `botRecordId`，手动刷新并返回新的 `code`，旧码立即失效 |
+| DELETE | `removeTgUploadAdmin` | 通过查询参数提交 `botRecordId` 和 `userId`，立即移除指定管理员 |
+| GET | `getTgUploadApplicationList` | 必填 `botRecordId`，可按 `keyword` 搜索姓名、用户名或用户 ID。分页返回 `ID`、`botRecordId`、`userId`、`name`、`username`、`avatar`（Base64 JPEG 或空值）和 `createdAt` |
 | PUT | `reviewTgUploadApplication` | 提交申请 `id`、`botRecordId` 和 `decision`（`allow` 或 `reject`）。返回最新 `adminIds` 和通过通知是否送达 Telegram 的 `notified`。拒绝时 `notified` 为 `false` |
 | GET | `getTgWarehouseList` | 返回仓库、所属 Bot 的 `receiverStatus` 和待审数 `pendingApplications`、已缓存的群资料和文件、合集、体积统计，不返回管理员名单 |
 | POST / PUT | `createTgWarehouse` / `updateTgWarehouse` | 提交 `botRecordId`、`chatId`、`name`、`enabled`，更新另传 `id`，群与 Bot 绑定不可更换 |

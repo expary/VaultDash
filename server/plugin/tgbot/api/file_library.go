@@ -389,3 +389,63 @@ func (a *TgBotApi) DeleteTgShare(c *gin.Context) {
 func (a *TgBotApi) GetTgDeliveryList(c *gin.Context) {
 	listFiles(c, tgBotService.GetTgDeliveryList)
 }
+
+// GetTgUploadInvite 读取本人的 Bot 上传加入码
+// @Tags TgBot
+// @Summary 读取本人的 Bot 上传加入码
+// @Security ApiKeyAuth
+// @Produce application/json
+// @Param botRecordId query int true "Bot 本地记录 ID" minimum(1)
+// @Success 200 {object} response.Response{data=response.TgUploadInviteCode}
+// @Failure 401 {object} response.Response "未登录或登录已过期"
+// @Router /tgBot/getTgUploadInvite [get]
+func (a *TgBotApi) GetTgUploadInvite(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	var in request.TgUploadInviteReq
+	if c.ShouldBindQuery(&in) != nil {
+		response.FailWithMessage("请检查 Bot 编号", c)
+		return
+	}
+	data, err := tgBotService.UploadInvite(c.Request.Context(), utils.GetUserID(c), in.BotRecordID, false)
+	groupResponse(c, data, err)
+}
+
+// ResetTgUploadInvite 更换本人的 Bot 上传加入码
+// @Tags TgBot
+// @Summary 更换本人的 Bot 上传加入码，旧码立即失效
+// @Security ApiKeyAuth
+// @Accept application/json
+// @Produce application/json
+// @Param data body request.TgUploadInviteReq true "Bot 本地记录 ID"
+// @Success 200 {object} response.Response{data=response.TgUploadInviteCode}
+// @Failure 401 {object} response.Response "未登录或登录已过期"
+// @Router /tgBot/resetTgUploadInvite [post]
+func (a *TgBotApi) ResetTgUploadInvite(c *gin.Context) {
+	c.Header("Cache-Control", "private, no-store")
+	var in request.TgUploadInviteReq
+	if c.ShouldBindJSON(&in) != nil {
+		response.FailWithMessage("请检查 Bot 编号", c)
+		return
+	}
+	data, err := tgBotService.UploadInvite(c.Request.Context(), utils.GetUserID(c), in.BotRecordID, true)
+	groupResponse(c, data, err)
+}
+
+// RemoveTgUploadAdmin 立即移除指定 Bot 的上传管理员
+// @Tags TgBot
+// @Summary 立即移除指定 Bot 的上传管理员
+// @Security ApiKeyAuth
+// @Produce application/json
+// @Param botRecordId query int true "Bot 本地记录 ID" minimum(1)
+// @Param userId query string true "Telegram 用户数字 ID" maxlength(20)
+// @Success 200 {object} response.Response
+// @Failure 401 {object} response.Response "未登录或登录已过期"
+// @Router /tgBot/removeTgUploadAdmin [delete]
+func (a *TgBotApi) RemoveTgUploadAdmin(c *gin.Context) {
+	var in request.RemoveTgUploadAdminReq
+	if c.ShouldBindQuery(&in) != nil {
+		response.FailWithMessage("请检查 Bot 和用户编号", c)
+		return
+	}
+	finish(c, tgBotService.RemoveTgUploadAdmin(c.Request.Context(), utils.GetUserID(c), in))
+}

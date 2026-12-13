@@ -4,25 +4,26 @@ import "time"
 
 // 文件数据按本地 Bot 和账号隔离。原件留在 Telegram，删除索引时不向 Telegram 发送删除请求。
 type TgFileConfig struct {
-	ID                 uint       `gorm:"primaryKey" json:"ID"`
-	CreatedAt          time.Time  `json:"createdAt"`
-	UpdatedAt          time.Time  `json:"updatedAt"`
-	OwnerID            uint       `gorm:"not null;index" json:"-"`
-	BotRecordID        uint       `gorm:"not null;uniqueIndex" json:"botRecordId"`
-	Enabled            bool       `gorm:"index" json:"enabled"`
-	AdminIDs           []string   `gorm:"serializer:json;type:text" json:"adminIds"`
-	DefaultWarehouseID uint       `json:"defaultWarehouseId"`
-	AutoCollect        bool       `json:"autoCollect"`
-	Mode               string     `gorm:"size:12" json:"mode"`
-	Protect            bool       `json:"protect"`
-	MaxClaims          int        `json:"maxClaims"`
-	ExpireHours        int        `json:"expireHours"`
-	RequiredChatID     string     `gorm:"size:20" json:"requiredChatId"`
-	Status             string     `gorm:"size:16" json:"status"`
-	CommandStatus      string     `gorm:"size:16" json:"commandStatus"`
-	LastError          string     `gorm:"size:200" json:"lastError"`
-	LastActiveAt       *time.Time `json:"lastActiveAt"`
-	Offset             int64      `gorm:"column:next_update" json:"-"`
+	ID                 uint              `gorm:"primaryKey" json:"ID"`
+	CreatedAt          time.Time         `json:"createdAt"`
+	UpdatedAt          time.Time         `json:"updatedAt"`
+	OwnerID            uint              `gorm:"not null;index" json:"-"`
+	BotRecordID        uint              `gorm:"not null;uniqueIndex" json:"botRecordId"`
+	Enabled            bool              `gorm:"index" json:"enabled"`
+	AdminIDs           []string          `gorm:"serializer:json;type:text" json:"adminIds"`
+	AdminProfiles      []TgUploadProfile `gorm:"-" json:"adminProfiles"`
+	DefaultWarehouseID uint              `json:"defaultWarehouseId"`
+	AutoCollect        bool              `json:"autoCollect"`
+	Mode               string            `gorm:"size:12" json:"mode"`
+	Protect            bool              `json:"protect"`
+	MaxClaims          int               `json:"maxClaims"`
+	ExpireHours        int               `json:"expireHours"`
+	RequiredChatID     string            `gorm:"size:20" json:"requiredChatId"`
+	Status             string            `gorm:"size:16" json:"status"`
+	CommandStatus      string            `gorm:"size:16" json:"commandStatus"`
+	LastError          string            `gorm:"size:200" json:"lastError"`
+	LastActiveAt       *time.Time        `json:"lastActiveAt"`
+	Offset             int64             `gorm:"column:next_update" json:"-"`
 	// 仅启用后占用真实 Bot ID，避免同一 Bot 被不同后台账号同时接管。
 	ActiveBotID *string    `gorm:"size:20;uniqueIndex" json:"-"`
 	Lease       string     `gorm:"size:48" json:"-"`
@@ -41,9 +42,29 @@ type TgUploadApplication struct {
 	UserID      string    `gorm:"size:20;not null;uniqueIndex:idx_upload_applicant" json:"userId"`
 	Name        string    `gorm:"size:256" json:"name"`
 	Username    string    `gorm:"size:64" json:"username"`
+	Avatar      []byte    `gorm:"->;-:migration" json:"avatar" swaggertype:"string" format:"byte"`
 }
 
 func (TgUploadApplication) TableName() string { return "telegram_upload_applications" }
+
+// TgUploadProfile 只返回当前 Bot 的轻量资料，不包含头像的文件引用。
+type TgUploadProfile struct {
+	UserID   string `json:"userId"`
+	Name     string `json:"name"`
+	Username string `json:"username"`
+	Avatar   []byte `json:"avatar" swaggertype:"string" format:"byte"`
+}
+
+// 只保存随机种子与当前窗口内的计数。加入码需结合服务端密钥才能得到。
+type TgUploadInvite struct {
+	BotRecordID uint           `gorm:"primaryKey;autoIncrement:false" json:"-"`
+	OwnerID     uint           `gorm:"not null;index" json:"-"`
+	Seed        []byte         `gorm:"not null" json:"-"`
+	WindowStart *time.Time     `json:"-"`
+	Failures    map[string]int `gorm:"serializer:json;type:text" json:"-"`
+}
+
+func (TgUploadInvite) TableName() string { return "telegram_upload_invites" }
 
 type TgWarehouse struct {
 	ID          uint      `gorm:"primaryKey" json:"ID"`
@@ -161,5 +182,5 @@ type TgFileDraft struct {
 func (TgFileDraft) TableName() string { return "telegram_file_drafts" }
 
 func FileModels() []any {
-	return []any{&TgFileConfig{}, &TgUploadApplication{}, &TgWarehouse{}, &TgFileUploader{}, &TgResource{}, &TgResourceItem{}, &TgFileDraft{}, &TgShare{}, &TgDelivery{}, &TgUploadTask{}, &TgUploadFile{}, &TgUploadKey{}, &TgUploadCall{}}
+	return []any{&TgFileConfig{}, &TgUploadApplication{}, &TgUploadInvite{}, &TgWarehouse{}, &TgFileUploader{}, &TgResource{}, &TgResourceItem{}, &TgFileDraft{}, &TgShare{}, &TgDelivery{}, &TgUploadTask{}, &TgUploadFile{}, &TgUploadKey{}, &TgUploadCall{}}
 }

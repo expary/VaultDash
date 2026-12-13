@@ -7445,6 +7445,58 @@ const docTemplate = `{
                 }
             }
         },
+        "/tgBot/getTgUploadInvite": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "TgBot"
+                ],
+                "summary": "读取本人的 Bot 上传加入码",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Bot 本地记录 ID",
+                        "name": "botRecordId",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/response.TgUploadInviteCode"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或登录已过期",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/tgBot/getTgUploadKeyList": {
             "get": {
                 "security": [
@@ -7826,6 +7878,54 @@ const docTemplate = `{
                 }
             }
         },
+        "/tgBot/removeTgUploadAdmin": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "TgBot"
+                ],
+                "summary": "立即移除指定 Bot 的上传管理员",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "Bot 本地记录 ID",
+                        "name": "botRecordId",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "maxLength": 20,
+                        "type": "string",
+                        "description": "Telegram 用户数字 ID",
+                        "name": "userId",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或登录已过期",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/tgBot/resetTgShare": {
             "post": {
                 "security": [
@@ -7867,6 +7967,62 @@ const docTemplate = `{
                                     "properties": {
                                         "data": {
                                             "$ref": "#/definitions/response.TgShareInfo"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或登录已过期",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/tgBot/resetTgUploadInvite": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "TgBot"
+                ],
+                "summary": "更换本人的 Bot 上传加入码，旧码立即失效",
+                "parameters": [
+                    {
+                        "description": "Bot 本地记录 ID",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.TgUploadInviteReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/response.TgUploadInviteCode"
                                         }
                                     }
                                 }
@@ -10441,6 +10597,12 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "adminProfiles": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.TgUploadProfile"
+                    }
+                },
                 "autoCollect": {
                     "type": "boolean"
                 },
@@ -10535,6 +10697,10 @@ const docTemplate = `{
                 "ID": {
                     "type": "integer"
                 },
+                "avatar": {
+                    "type": "string",
+                    "format": "byte"
+                },
                 "botRecordId": {
                     "type": "integer"
                 },
@@ -10594,6 +10760,24 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "sha256": {
+                    "type": "string"
+                }
+            }
+        },
+        "model.TgUploadProfile": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string",
+                    "format": "byte"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                },
+                "username": {
                     "type": "string"
                 }
             }
@@ -11408,6 +11592,17 @@ const docTemplate = `{
                 }
             }
         },
+        "request.TgUploadInviteReq": {
+            "type": "object",
+            "required": [
+                "botRecordId"
+            ],
+            "properties": {
+                "botRecordId": {
+                    "type": "integer"
+                }
+            }
+        },
         "request.TgUploadKeyReq": {
             "type": "object",
             "required": [
@@ -12076,6 +12271,14 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "warehouseName": {
+                    "type": "string"
+                }
+            }
+        },
+        "response.TgUploadInviteCode": {
+            "type": "object",
+            "properties": {
+                "code": {
                     "type": "string"
                 }
             }

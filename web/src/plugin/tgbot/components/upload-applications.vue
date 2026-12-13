@@ -11,12 +11,15 @@
     <p v-if="failed" class="empty" role="alert">读取申请失败，请点击刷新重试。</p>
     <div v-else-if="rows.length" class="requests">
       <article v-for="row in rows" :key="row.ID" class="applicant">
-        <div class="person">
-          <div class="identity">
-            <strong dir="auto" :title="row.name">{{ row.name || 'Telegram 用户' }}</strong>
-            <span v-if="row.username" :title="'@' + row.username">@{{ row.username }}</span>
+        <div class="applicant-info">
+          <UploadAvatar :avatar="row.avatar" />
+          <div class="person">
+            <div class="identity">
+              <strong dir="auto" :title="row.name">{{ row.name || 'Telegram 用户' }}</strong>
+              <span v-if="row.username" :title="'@' + row.username">@{{ row.username }}</span>
+            </div>
+            <div class="details">ID {{ row.userId }} · {{ fileDate(row.createdAt) }}</div>
           </div>
-          <div class="details">ID {{ row.userId }} · {{ fileDate(row.createdAt) }}</div>
         </div>
         <div class="actions">
           <el-button size="small" :disabled="!!pending" :loading="pending === row.ID && action === 'reject'" @click="review(row, 'reject')">拒绝</el-button>
@@ -34,15 +37,16 @@
   import { ElMessage } from 'element-plus'
   import { Refresh } from '@element-plus/icons-vue'
   import { getTgUploadApplicationList, reviewTgUploadApplication } from '../api/tg-file'
+  import UploadAvatar from './upload-avatar.vue'
   import { fileDate } from '../utils/file-library'
 
   defineOptions({ name: 'TgUploadApplications' })
   const props = defineProps({ botRecordId: { type: Number, required: true } })
-  const emit = defineEmits(['reviewed', 'busy'])
+  const emit = defineEmits(['reviewed', 'busy', 'refreshed'])
   const size = 5
   const page = ref(1), total = ref(0), rows = ref([])
   const loading = ref(false), failed = ref(false), pending = ref(), action = ref('')
-  let seq = 0, timer, disposed = false
+  let seq = 0, timer, disposed = false, loaded = false
 
   async function load(next = page.value, quiet = false) {
     if (disposed || pending.value) return
@@ -59,6 +63,8 @@
     if (next > last) return load(last)
     page.value = next
     rows.value = res.data.list || []
+    if (loaded) emit('refreshed')
+    loaded = true
     timer = setTimeout(() => load(page.value, true), 15000)
   }
 
@@ -83,7 +89,6 @@
     }
   }
 
-  defineExpose({ load })
   onBeforeUnmount(() => { disposed = true; seq++; clearTimeout(timer) })
   load()
 </script>
@@ -94,10 +99,11 @@
   .intro { margin: 5px 0 10px }
   .empty, .requests { border-radius: 8px; background: var(--el-fill-color-light); padding: 0 12px }
   .empty { padding-block: 10px }
-  .applicant, .identity, .actions { display: flex; align-items: center; gap: 8px }
+  .applicant, .applicant-info, .identity, .actions { display: flex; align-items: center; gap: 8px }
   .applicant { padding: 12px 0; justify-content: space-between; flex-wrap: wrap }
   .applicant + .applicant { border-top: 1px solid var(--el-border-color-lighter) }
-  .person { min-width: 0; flex: 1 1 215px }
+  .applicant-info { min-width: 0; flex: 1 1 258px }
+  .person { min-width: 0; flex: 1 }
   .identity strong, .identity span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
   .details { margin-top: 3px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums }
   .actions { margin-left: auto }

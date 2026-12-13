@@ -50,7 +50,7 @@ func TestTgBotApiContract(t *testing.T) {
 			require.Contains(t, operation.Security, map[string][]string{"ApiKeyAuth": {}})
 		}
 	}
-	require.Len(t, paths, 40)
+	require.Len(t, paths, 43)
 	require.NotContains(t, registered, "PUT /tgBot/switchTgBotEndpoint")
 	require.NotContains(t, spec.Definitions, "request.TgBotEndpointReq")
 	require.ElementsMatch(t, paths, registered)
@@ -59,6 +59,7 @@ func TestTgBotApiContract(t *testing.T) {
 	for name, value := range map[string]any{
 		"model.TgBot": model.TgBot{}, "model.TgBotGroup": model.TgBotGroup{}, "model.TgBotHealth": model.TgBotHealth{},
 		"model.TgFileConfig": model.TgFileConfig{}, "model.TgResourceItem": model.TgResourceItem{},
+		"model.TgUploadProfile": model.TgUploadProfile{}, "response.TgUploadInviteCode": tgRes.TgUploadInviteCode{},
 		"model.TgUploadApplication": model.TgUploadApplication{}, "response.TgUploadReview": tgRes.TgUploadReview{},
 		"response.TgWarehouseInfo": tgRes.TgWarehouseInfo{}, "response.TgResourceInfo": tgRes.TgResourceInfo{},
 		"response.TgResourceDetail": tgRes.TgResourceDetail{}, "response.TgShareInfo": tgRes.TgShareInfo{},

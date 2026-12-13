@@ -12,6 +12,10 @@ type TgWarehouseInfo struct {
 	TotalSize           int64             `json:"totalSize"`
 }
 
+type TgUploadInviteCode struct {
+	Code string `json:"code"`
+}
+
 type TgUploadReview struct {
 	AdminIDs []string `json:"adminIds"`
 	Notified bool     `json:"notified"`

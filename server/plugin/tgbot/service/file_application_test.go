@@ -41,7 +41,7 @@ func TestHiddenUploadApplication(t *testing.T) {
 	invalid = f.privateMessage(6, 803, "/apply")
 	invalid.Message.From.ID = 804
 	process(invalid)
-	u := f.privateMessage(7, 805, "/apply 999")
+	u := f.privateMessage(7, 805, "/apply")
 	u.Message.From.FirstName, u.Message.From.Username = "申请人", "applicant_a"
 	process(u)
 	process(f.privateMessage(8, 805, "/apply"))

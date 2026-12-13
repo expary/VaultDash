@@ -54,7 +54,7 @@
   <el-dialog v-model="guide" width="min(480px,94vw)" title="收录资源" append-to-body>
     <ol class="tg-guide">
       <li>在「文件仓库」绑定 Bot 所管理的私密群组。</li>
-      <li>在「文件仓库」的接收设置中选择默认仓库并启用接收，再审批上传申请或手动添加管理员。</li>
+      <li>在「文件仓库」的接收设置中选择默认仓库并启用接收，再审批上传申请或复制免审加入命令。</li>
       <li>管理员在群组或私聊发送 <code>/new 合集名称</code>，按顺序添加图文与文件。</li>
       <li>发送 <code>/preview</code> 核对目录，再发送 <code>/done</code> 获取链接。取消则发送 <code>/cancel</code>。</li>
       <li>追加时在「更多」中复制追加命令，发送 <code>/append 分享ID</code>，再发送文件和 <code>/done</code>。分享 ID 是链接中 <code>start=</code> 后以 <code>R_</code> 开头的完整内容。</li>

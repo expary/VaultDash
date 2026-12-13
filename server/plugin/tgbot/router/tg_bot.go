@@ -17,6 +17,9 @@ func (r *TgBotRouter) InitTgBotRouter(private *gin.RouterGroup) {
 	private.POST("syncTgBotGroups", tgBotApi.SyncTgBotGroups)    // 同步 Bot 群聊和频道
 	private.GET("getTgFileConfig", tgBotApi.GetTgFileConfig)
 	private.PUT("updateTgFileConfig", tgBotApi.UpdateTgFileConfig)
+	private.GET("getTgUploadInvite", tgBotApi.GetTgUploadInvite)
+	private.POST("resetTgUploadInvite", tgBotApi.ResetTgUploadInvite)
+	private.DELETE("removeTgUploadAdmin", tgBotApi.RemoveTgUploadAdmin)
 	private.GET("getTgUploadApplicationList", tgBotApi.GetTgUploadApplicationList)
 	private.PUT("reviewTgUploadApplication", tgBotApi.ReviewTgUploadApplication)
 	private.GET("getTgWarehouseList", tgBotApi.GetTgWarehouseList)

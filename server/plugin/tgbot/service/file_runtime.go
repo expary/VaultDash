@@ -98,7 +98,17 @@ func (s *TgBotService) UpdateTgFileConfig(ctx context.Context, owner uint, in re
 			if in.PreviousAdminIDs != nil && !slices.Equal(cfg.AdminIDs, in.PreviousAdminIDs) {
 				return errors.New("上传管理员已变更，请重新打开设置后再编辑")
 			}
+			for _, id := range cfg.AdminIDs {
+				if !slices.Contains(in.AdminIDs, id) {
+					if e := removeUnusedUploadProfile(tx, owner, bot.ID, id); e != nil {
+						return e
+					}
+				}
+			}
 			cfg.AdminIDs = in.AdminIDs
+			if e := ensureUploadProfiles(tx, cfg); e != nil {
+				return errStorage
+			}
 			if len(cfg.AdminIDs) > 0 {
 				if e := tx.Where("owner_id = ? AND bot_record_id = ? AND user_id IN ?", owner, bot.ID, cfg.AdminIDs).Delete(&model.TgUploadApplication{}).Error; e != nil {
 					return errStorage
@@ -136,7 +146,10 @@ func (s *TgBotService) UpdateTgFileConfig(ctx context.Context, owner uint, in re
 		}
 		cfg.Enabled = in.Enabled
 		// 已存在的租约由原进程主动释放或过期。新设置不会同时启动第二个接收器。
-		return fileResult(tx.Save(&cfg).Error)
+		if e := tx.Save(&cfg).Error; e != nil {
+			return errStorage
+		}
+		return loadAdminProfiles(tx, &cfg)
 	})
 	return cfg, err
 }

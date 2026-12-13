@@ -126,3 +126,55 @@ func (s *TgBotService) syncFileUploader(parent context.Context, token string, pr
 	changes["next_sync_at"] = time.Now().UTC().Add(interval)
 	s.db.WithContext(parent).Model(&profile).Where("owner_id = ? AND bot_record_id = ? AND user_id = ?", profile.OwnerID, profile.BotRecordID, profile.UserID).UpdateColumns(changes)
 }
+
+// 只补齐旧管理员和待审用户缺失的档案，图片仍由接收器异步下载。
+func BackfillUploadProfiles(db *gorm.DB) error {
+	var configs []model.TgFileConfig
+	err := db.FindInBatches(&configs, 100, func(tx *gorm.DB, _ int) error {
+		for _, cfg := range configs {
+			if err := ensureUploadProfiles(tx, cfg); err != nil {
+				return err
+			}
+		}
+		return nil
+	}).Error
+	if err != nil {
+		return err
+	}
+	var rows []model.TgUploadApplication
+	return db.FindInBatches(&rows, 100, func(tx *gorm.DB, _ int) error {
+		profiles := make([]model.TgFileUploader, 0, len(rows))
+		for _, r := range rows {
+			profiles = append(profiles, model.TgFileUploader{OwnerID: r.OwnerID, BotRecordID: r.BotRecordID, UserID: r.UserID, Name: r.Name, Username: r.Username})
+		}
+		return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&profiles).Error
+	}).Error
+}
+
+func ensureUploadProfiles(tx *gorm.DB, cfg model.TgFileConfig) error {
+	profiles := make([]model.TgFileUploader, 0, len(cfg.AdminIDs))
+	for _, id := range cfg.AdminIDs {
+		if validTelegramNumber(id) {
+			profiles = append(profiles, model.TgFileUploader{OwnerID: cfg.OwnerID, BotRecordID: cfg.BotRecordID, UserID: id})
+		}
+	}
+	if len(profiles) == 0 {
+		return nil
+	}
+	return tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&profiles).Error
+}
+
+func removeUnusedUploadProfile(tx *gorm.DB, owner, bot uint, user string) error {
+	const match = "owner_id = ? AND bot_record_id = ? AND user_id = ?"
+	resources := tx.Model(&model.TgResource{}).Select("1").Where("owner_id = ? AND bot_record_id = ? AND uploader_id = ?", owner, bot, user)
+	pending := tx.Model(&model.TgUploadApplication{}).Select("1").Where(match, owner, bot, user)
+	return fileResult(tx.Where(match, owner, bot, user).Where("NOT EXISTS (?) AND NOT EXISTS (?)", resources, pending).Delete(&model.TgFileUploader{}).Error)
+}
+
+func loadAdminProfiles(db *gorm.DB, cfg *model.TgFileConfig) error {
+	cfg.AdminProfiles = []model.TgUploadProfile{}
+	if len(cfg.AdminIDs) == 0 {
+		return nil
+	}
+	return fileResult(db.Model(&model.TgFileUploader{}).Select("user_id, name, username, avatar").Where("owner_id = ? AND bot_record_id = ? AND user_id IN ?", cfg.OwnerID, cfg.BotRecordID, cfg.AdminIDs).Scan(&cfg.AdminProfiles).Error)
+}

@@ -24,6 +24,24 @@ export const getTgFileConfig = (params) => fileRequest('get', 'getTgFileConfig',
 export const updateTgFileConfig = (data) => fileRequest('put', 'updateTgFileConfig', data)
 
 // @Tags TgBot
+// @Summary 读取本人的 Bot 上传加入码
+// @Security ApiKeyAuth
+// @Router /tgBot/getTgUploadInvite [get]
+export const getTgUploadInvite = (params) => fileRequest('get', 'getTgUploadInvite', params)
+
+// @Tags TgBot
+// @Summary 更换本人的 Bot 上传加入码
+// @Security ApiKeyAuth
+// @Router /tgBot/resetTgUploadInvite [post]
+export const resetTgUploadInvite = (data) => fileRequest('post', 'resetTgUploadInvite', data)
+
+// @Tags TgBot
+// @Summary 移除指定 Bot 的上传管理员
+// @Security ApiKeyAuth
+// @Router /tgBot/removeTgUploadAdmin [delete]
+export const removeTgUploadAdmin = (params) => fileRequest('delete', 'removeTgUploadAdmin', params)
+
+// @Tags TgBot
 // @Summary 查询当前 Bot 的待审上传申请
 // @Security ApiKeyAuth
 // @Router /tgBot/getTgUploadApplicationList [get]

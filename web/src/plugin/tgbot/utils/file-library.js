@@ -59,7 +59,25 @@ export function confirmFileAction(title, text, confirmButtonText = title) {
 export async function copyFileText(text, label = '链接') {
   if (!text) return
   try {
-    await navigator.clipboard.writeText(text)
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      // HTTP 后台可能没有异步剪贴板权限，在当前弹窗内保留用户点击触发的复制操作。
+      const active = document.activeElement
+      const input = document.createElement('textarea')
+      input.value = text
+      input.readOnly = true
+      input.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'
+      const container = active?.closest('[role="dialog"]') || document.body
+      container.appendChild(input)
+      try {
+        input.select()
+        if (!document.execCommand('copy')) throw new Error('copy unavailable')
+      } finally {
+        input.remove()
+        active?.focus({ preventScroll: true })
+      }
+    }
     ElMessage.success(label + '已复制')
   } catch {
     await ElMessageBox.prompt('当前浏览器不支持自动复制，请选中并复制下方内容。', '复制' + label, {

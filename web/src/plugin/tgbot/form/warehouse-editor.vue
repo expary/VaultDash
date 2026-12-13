@@ -22,7 +22,7 @@
       </el-form-item>
       <el-form-item label="仓库名称" required><el-input v-model="form.name" maxlength="64" show-word-limit placeholder="为仓库命名" /></el-form-item>
       <el-form-item label="启用仓库"><el-switch v-model="form.enabled" aria-label="启用仓库" /></el-form-item>
-      <p class="tg-file-hint">绑定后，在仓库列表的「接收设置」中开启 Bot、审批上传申请或手动管理名单。</p>
+      <p class="tg-file-hint">绑定后，在仓库列表的「接收设置」中开启 Bot、审批上传申请或复制免审加入命令。</p>
     </el-form>
     <template #footer>
       <el-button :disabled="saving" @click="visible = false">取消</el-button>

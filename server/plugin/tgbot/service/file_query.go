@@ -222,5 +222,6 @@ func (s *TgBotService) GetTgFileConfig(ctx context.Context, owner, id uint) (mod
 	if err != nil {
 		return cfg, errStorage
 	}
-	return cfg, nil
+	err = loadAdminProfiles(s.db.WithContext(ctx), &cfg)
+	return cfg, err
 }

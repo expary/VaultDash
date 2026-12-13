@@ -29,6 +29,15 @@ type TgFileConfigReq struct {
 	RequiredChatID     string   `json:"requiredChatId" binding:"max=20"`
 }
 
+type TgUploadInviteReq struct {
+	BotRecordID uint `form:"botRecordId" json:"botRecordId" binding:"required"`
+}
+
+type RemoveTgUploadAdminReq struct {
+	BotRecordID uint   `form:"botRecordId" json:"botRecordId" binding:"required"`
+	UserID      string `form:"userId" json:"userId" binding:"required,max=20"`
+}
+
 type ReviewTgUploadApplicationReq struct {
 	ID          uint   `json:"id" binding:"required"`
 	BotRecordID uint   `json:"botRecordId" binding:"required"`

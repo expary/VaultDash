@@ -134,3 +134,42 @@ func TestUploadApplicationHTTP(t *testing.T) {
 	require.Equal(t, []any{"700", "801"}, reply["data"].(map[string]any)["adminIds"])
 	require.EqualValues(t, 0, send("GET", path, "")["data"].(map[string]any)["total"])
 }
+
+func TestUploadInviteHTTP(t *testing.T) {
+	db, bot, owner, send := botHTTPFixture(t)
+	const read = "getTgUploadInvite?botRecordId=1"
+	const change = "resetTgUploadInvite"
+	const remove = "removeTgUploadAdmin?botRecordId=1&userId=812"
+	const body = `{"botRecordId":1}`
+	require.EqualValues(t, 7, send("GET", "getTgUploadInvite", "")["code"])
+	require.EqualValues(t, 7, send("POST", change, "{}")["code"])
+	*owner = 2
+	require.EqualValues(t, 7, send("GET", read, "")["code"])
+	require.EqualValues(t, 7, send("POST", change, body)["code"])
+	*owner = 1
+	code := send("GET", read, "")["data"].(map[string]any)["code"]
+	require.Regexp(t, `^[0-9]{6}$`, code)
+	require.Equal(t, code, send("GET", read, "")["data"].(map[string]any)["code"])
+	require.EqualValues(t, 0, send("PUT", "updateTgFileConfig", `{"botRecordId":1,"mode":"all","adminIds":["700","812"]}`)["code"])
+	require.NoError(t, db.Model(&model.TgFileUploader{}).Where("bot_record_id=? AND user_id=?", bot.ID, "812").UpdateColumns(map[string]any{"avatar": []byte("thumb"), "avatar_key": "private-id"}).Error)
+	data := send("GET", "getTgFileConfig?botRecordId=1", "")["data"].(map[string]any)
+	profiles := data["adminProfiles"].([]any)
+	require.Len(t, profiles, 2)
+	raw, err := json.Marshal(data)
+	require.NoError(t, err)
+	require.Contains(t, string(raw), base64.StdEncoding.EncodeToString([]byte("thumb")))
+	for _, hidden := range []string{"private-id", "avatarKey", "inviteCode", "seed", "failures"} {
+		require.NotContains(t, string(raw), hidden)
+	}
+	*owner = 2
+	require.EqualValues(t, 7, send("DELETE", remove, "")["code"])
+	*owner = 1
+	require.EqualValues(t, 7, send("DELETE", "removeTgUploadAdmin?botRecordId=1&userId=-812", "")["code"])
+	require.EqualValues(t, 0, send("DELETE", remove, "")["code"])
+	updated := send("PUT", "updateTgFileConfig", `{"botRecordId":1,"mode":"page"}`)["data"].(map[string]any)
+	require.Equal(t, []any{"700"}, updated["adminIds"])
+	require.Equal(t, code, send("GET", read, "")["data"].(map[string]any)["code"])
+	fresh := send("POST", change, body)["data"].(map[string]any)["code"]
+	require.NotEqual(t, code, fresh)
+	require.Equal(t, fresh, send("GET", read, "")["data"].(map[string]any)["code"])
+}

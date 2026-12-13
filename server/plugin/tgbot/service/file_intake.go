@@ -34,7 +34,14 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 		// 隐藏命令只在私聊登记。群聊、重复申请和已有权限的用户一律静默。
 		if command == "/apply" {
 			if private && !admin {
-				return s.applyForFileUpload(ctx, bot, m.From)
+				if arg == "" {
+					return s.applyForFileUpload(ctx, bot, m.From)
+				}
+				joined, err := s.joinFileUpload(ctx, bot, m.From, arg)
+				if err == nil && joined {
+					say("通过")
+				}
+				return err
 			}
 			return nil
 		}

@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// 申请人仅取自私聊发送者，忽略命令附带的文字和转发来源。
+// 申请人仅取自私聊发送者，带加入码的消息由独立流程处理。
 func (s *TgBotService) applyForFileUpload(ctx context.Context, bot model.TgBot, from fileUser) error {
 	user := strconv.FormatInt(from.ID, 10)
 	if !validTelegramNumber(user) || from.IsBot {
@@ -29,7 +29,10 @@ func (s *TgBotService) applyForFileUpload(ctx context.Context, bot model.TgBot, 
 		}
 		name, username := uploaderNames(from)
 		application := model.TgUploadApplication{OwnerID: bot.OwnerID, BotRecordID: bot.ID, UserID: user, Name: name, Username: username}
-		return fileResult(tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&application).Error)
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&application).Error; err != nil {
+			return errStorage
+		}
+		return fileResult(saveFileUploader(tx, bot.OwnerID, bot.ID, from))
 	})
 }
 
@@ -41,7 +44,10 @@ func (s *TgBotService) GetTgUploadApplicationList(ctx context.Context, owner uin
 		return nil, 0, err
 	}
 	db := fileQuery(s.db.WithContext(ctx), "telegram_upload_applications", owner, q, "user_id", "name", "username")
-	return filePage[model.TgUploadApplication](db, "telegram_upload_applications.*", "id ASC", q)
+	const fields = `telegram_upload_applications.*, (SELECT p.avatar FROM telegram_file_uploaders p
+WHERE p.owner_id = telegram_upload_applications.owner_id AND p.bot_record_id = telegram_upload_applications.bot_record_id
+ AND p.user_id = telegram_upload_applications.user_id) AS avatar`
+	return filePage[model.TgUploadApplication](db, fields, "id ASC", q)
 }
 
 // 审批与名单写入原子提交。仅在允许后发送一次通知，失败不回滚已生效的决定。
@@ -67,18 +73,19 @@ func (s *TgBotService) ReviewTgUploadApplication(ctx context.Context, owner uint
 		if lookup.RowsAffected == 0 || !validTelegramNumber(application.UserID) {
 			return errors.New("申请已处理或不存在，请刷新列表")
 		}
-		if in.Decision == "allow" && !slices.Contains(cfg.AdminIDs, application.UserID) {
-			if len(cfg.AdminIDs) >= 100 {
-				return errors.New("上传管理员已达 100 人，请先移除不再需要的管理员")
-			}
-			cfg.AdminIDs = append(cfg.AdminIDs, application.UserID)
-			// 不改变接收器配置版本、租约或消息位置。下一条消息会读取当前名单。
-			if e := mutationResult(tx.Model(&cfg).Select("AdminIDs").UpdateColumns(&cfg)); e != nil {
-				return e
+		if in.Decision == "allow" {
+			if err := addUploadAdmin(tx, &cfg, application.UserID); err != nil {
+				return err
 			}
 		}
 		result.AdminIDs = cfg.AdminIDs
-		return mutationResult(tx.Where("owner_id = ? AND bot_record_id = ?", owner, bot.ID).Delete(&application))
+		if err := mutationResult(tx.Where("owner_id = ? AND bot_record_id = ?", owner, bot.ID).Delete(&application)); err != nil {
+			return err
+		}
+		if in.Decision == "reject" && !slices.Contains(cfg.AdminIDs, application.UserID) {
+			return removeUnusedUploadProfile(tx, owner, bot.ID, application.UserID)
+		}
+		return nil
 	})
 	if err != nil {
 		return res.TgUploadReview{}, err

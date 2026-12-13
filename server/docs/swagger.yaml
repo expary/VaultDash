@@ -969,6 +969,10 @@ definitions:
         items:
           type: string
         type: array
+      adminProfiles:
+        items:
+          $ref: '#/definitions/model.TgUploadProfile'
+        type: array
       autoCollect:
         type: boolean
       botRecordId:
@@ -1031,6 +1035,9 @@ definitions:
     properties:
       ID:
         type: integer
+      avatar:
+        format: byte
+        type: string
       botRecordId:
         type: integer
       createdAt:
@@ -1070,6 +1077,18 @@ definitions:
       received:
         type: integer
       sha256:
+        type: string
+    type: object
+  model.TgUploadProfile:
+    properties:
+      avatar:
+        format: byte
+        type: string
+      name:
+        type: string
+      userId:
+        type: string
+      username:
         type: string
     type: object
   request.AddMenuAuthorityInfo:
@@ -1650,6 +1669,13 @@ definitions:
     - fileName
     - sha256
     type: object
+  request.TgUploadInviteReq:
+    properties:
+      botRecordId:
+        type: integer
+    required:
+    - botRecordId
+    type: object
   request.TgUploadKeyReq:
     properties:
       allowedIps:
@@ -2096,6 +2122,11 @@ definitions:
       warehouseId:
         type: integer
       warehouseName:
+        type: string
+    type: object
+  response.TgUploadInviteCode:
+    properties:
+      code:
         type: string
     type: object
   response.TgUploadKeyInfo:
@@ -6971,6 +7002,36 @@ paths:
       summary: 分页查询上传接口调用记录
       tags:
       - TgBot
+  /tgBot/getTgUploadInvite:
+    get:
+      parameters:
+      - description: Bot 本地记录 ID
+        in: query
+        minimum: 1
+        name: botRecordId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgUploadInviteCode'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 读取本人的 Bot 上传加入码
+      tags:
+      - TgBot
   /tgBot/getTgUploadKeyList:
     get:
       parameters:
@@ -7201,6 +7262,37 @@ paths:
       summary: 分页查询本人的文件仓库
       tags:
       - TgBot
+  /tgBot/removeTgUploadAdmin:
+    delete:
+      parameters:
+      - description: Bot 本地记录 ID
+        in: query
+        minimum: 1
+        name: botRecordId
+        required: true
+        type: integer
+      - description: Telegram 用户数字 ID
+        in: query
+        maxLength: 20
+        name: userId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 立即移除指定 Bot 的上传管理员
+      tags:
+      - TgBot
   /tgBot/resetTgShare:
     post:
       consumes:
@@ -7231,6 +7323,38 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 重新生成分享码，旧链接失效
+      tags:
+      - TgBot
+  /tgBot/resetTgUploadInvite:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Bot 本地记录 ID
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgUploadInviteReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgUploadInviteCode'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 更换本人的 Bot 上传加入码，旧码立即失效
       tags:
       - TgBot
   /tgBot/retryTgUploadTask:
