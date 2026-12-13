@@ -1,7 +1,6 @@
 <template>
-  <section class="tg-files text-slate-900 dark:text-slate-100">
-    <h1 class="text-xl font-semibold mb-3">TG 文件管理</h1>
-    <el-tabs v-if="tabs.length" v-model="activeTab" class="tg-file-tabs">
+  <ManagementPage title="TG 文件管理" class="tg-files">
+    <el-tabs v-if="tabs.length" v-model="activeTab" class="mg-tabs">
       <el-tab-pane
         v-for="tab in tabs"
         :key="tab.key"
@@ -15,13 +14,14 @@
       v-else
       description="暂无可用的文件管理权限，请联系管理员分配权限。"
     />
-  </section>
+  </ManagementPage>
 </template>
 
 <script setup>
   import { computed, defineAsyncComponent } from 'vue'
   import { useRoute, useRouter } from 'vue-router'
   import { useBtnAuth } from '@/utils/btnAuth'
+  import ManagementPage from '@/components/management/management-page.vue'
   import { FILE_TABS } from '../file-tabs'
 
   defineOptions({ name: 'TelegramFiles' })
@@ -47,28 +47,3 @@
     }
   })
 </script>
-
-<style scoped>
-  .tg-files {
-    padding: 24px 20px;
-  }
-
-  .tg-file-tabs :deep(.el-tab-pane) {
-    padding-top: 16px;
-  }
-
-  .tg-file-tabs :deep(.el-tabs__nav-wrap::after) {
-    height: 1px;
-    background: var(--el-border-color);
-  }
-
-  @media (max-width: 720px) {
-    .tg-files {
-      padding: 16px 5px;
-    }
-
-    .tg-file-tabs :deep(.el-tabs__item) {
-      padding-inline: 9px;
-    }
-  }
-</style>

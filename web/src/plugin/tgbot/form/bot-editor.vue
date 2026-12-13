@@ -1,5 +1,6 @@
 <template>
   <el-dialog
+    class="mg-dialog"
     v-model="visible"
     :title="editing ? '编辑 Bot' : '添加 Bot'"
     width="min(480px, 92vw)"

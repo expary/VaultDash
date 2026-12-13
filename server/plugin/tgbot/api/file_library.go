@@ -285,7 +285,7 @@ func (a *TgBotApi) DeleteTgResource(c *gin.Context) {
 // @Param startCreatedAt query string false "创建时间起点，RFC 3339" format(date-time)
 // @Param endCreatedAt query string false "创建时间终点，RFC 3339" format(date-time)
 // @Param resourceId query int false "资源编号" minimum(1)
-// @Success 200 {object} response.Response{data=response.PageResult{list=[]response.TgShareInfo}}
+// @Success 200 {object} response.Response{data=response.PageResult{list=[]response.TgShareListItem}}
 // @Failure 401 {object} response.Response "未登录或登录已过期"
 // @Router /tgBot/getTgShareList [get]
 func (a *TgBotApi) GetTgShareList(c *gin.Context) {

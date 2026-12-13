@@ -58,5 +58,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Lint the Telegram plugin
         run: npm run lint:tgbot
+      - name: Check responsive management pages in Chrome
+        run: CHROME_BIN="$(command -v google-chrome)" npm run test:management
       - name: Build the web app
         run: npm run build

@@ -110,6 +110,40 @@ func (s *TgBotService) GetTgWarehouseList(ctx context.Context, owner uint, q req
 	return rows, total, nil
 }
 
+// 脚本以 document 发送原件。列表和筛选共用类型判断，不改变 Telegram 实际发放方式。
+const itemKind = `CASE
+ WHEN i.kind <> 'document' THEN i.kind
+ WHEN LOWER(i.mime_type) LIKE 'video/%' THEN 'video'
+ WHEN LOWER(i.mime_type) LIKE 'image/%' THEN 'photo'
+ WHEN LOWER(i.mime_type) LIKE 'audio/%' THEN 'audio'
+ WHEN LOWER(i.file_name) LIKE '%.mp4' OR LOWER(i.file_name) LIKE '%.mov' OR LOWER(i.file_name) LIKE '%.mkv' OR LOWER(i.file_name) LIKE '%.webm' THEN 'video'
+ WHEN LOWER(i.file_name) LIKE '%.jpg' OR LOWER(i.file_name) LIKE '%.jpeg' OR LOWER(i.file_name) LIKE '%.png' OR LOWER(i.file_name) LIKE '%.webp' OR LOWER(i.file_name) LIKE '%.gif' THEN 'photo'
+ WHEN LOWER(i.file_name) LIKE '%.mp3' OR LOWER(i.file_name) LIKE '%.m4a' OR LOWER(i.file_name) LIKE '%.wav' OR LOWER(i.file_name) LIKE '%.flac' THEN 'audio'
+ ELSE i.kind END`
+
+// 一次取回当前页所含类型，不把文件名、正文或媒体信息带到列表中。
+func (s *TgBotService) resourceKinds(ctx context.Context, owner uint, ids []uint) (map[uint][]string, error) {
+	kinds := make(map[uint][]string, len(ids))
+	if len(ids) == 0 {
+		return kinds, nil
+	}
+	var rows []struct {
+		ResourceID  uint
+		DisplayKind string
+	}
+	err := s.db.WithContext(ctx).Table("telegram_resource_items i").
+		Joins("JOIN telegram_resources r ON r.id = i.resource_id AND r.owner_id = i.owner_id AND r.bot_record_id = i.bot_record_id").
+		Select("DISTINCT i.resource_id, "+itemKind+" AS display_kind").
+		Where("i.owner_id = ? AND i.resource_id IN ?", owner, ids).Order("i.resource_id, display_kind").Scan(&rows).Error
+	if err != nil {
+		return nil, errStorage
+	}
+	for _, row := range rows {
+		kinds[row.ResourceID] = append(kinds[row.ResourceID], row.DisplayKind)
+	}
+	return kinds, nil
+}
+
 const resourceFields = `telegram_resources.*, w.name AS warehouse_name,
  u.name AS uploader_name, u.username AS uploader_username, u.avatar AS uploader_avatar,
  (SELECT COUNT(*) FROM telegram_deliveries d WHERE d.resource_id = telegram_resources.id AND d.owner_id = telegram_resources.owner_id AND d.status = 'success') AS claims`
@@ -127,9 +161,24 @@ func (s *TgBotService) GetTgResourceList(ctx context.Context, owner uint, q requ
 		db = db.Where("telegram_resources.warehouse_id = ?", q.WarehouseID)
 	}
 	if q.Kind != "" {
-		db = db.Where("EXISTS (SELECT 1 FROM telegram_resource_items i WHERE i.resource_id = telegram_resources.id AND i.kind = ?)", q.Kind)
+		db = db.Where("EXISTS (SELECT 1 FROM telegram_resource_items i WHERE i.resource_id = telegram_resources.id AND i.owner_id = telegram_resources.owner_id AND i.bot_record_id = telegram_resources.bot_record_id AND "+itemKind+" = ?)", q.Kind)
 	}
-	return filePage[res.TgResourceInfo](db, resourceFields, "telegram_resources.updated_at DESC, telegram_resources.id DESC", q)
+	rows, total, err := filePage[res.TgResourceInfo](db, resourceFields, "telegram_resources.updated_at DESC, telegram_resources.id DESC", q)
+	if err != nil {
+		return nil, 0, err
+	}
+	ids := make([]uint, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].ID
+	}
+	kinds, err := s.resourceKinds(ctx, owner, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range rows {
+		rows[i].Kinds = kinds[rows[i].ID]
+	}
+	return rows, total, nil
 }
 
 func shareURL(username, code string) string {
@@ -165,12 +214,29 @@ func shareQuery(db *gorm.DB, owner uint, q request.TgFileSearch) *gorm.DB {
 	return db
 }
 
-func (s *TgBotService) GetTgShareList(ctx context.Context, owner uint, q request.TgFileSearch) ([]res.TgShareInfo, int64, error) {
-	rows, total, err := filePage[res.TgShareInfo](shareQuery(s.db.WithContext(ctx), owner, q), shareFields, "telegram_shares.id DESC", q)
+func (s *TgBotService) GetTgShareList(ctx context.Context, owner uint, q request.TgFileSearch) ([]res.TgShareListItem, int64, error) {
+	// 当前分享码下至少成功一次的用户。重置前的记录和失败重试不影响人数或领取配额。
+	const fields = shareFields + `, (SELECT COUNT(DISTINCT d.user_id) FROM telegram_deliveries d
+ WHERE d.owner_id = telegram_shares.owner_id AND d.bot_record_id = telegram_shares.bot_record_id
+ AND d.share_id = telegram_shares.id AND d.resource_id = telegram_shares.resource_id
+ AND d.link_code = telegram_shares.code AND d.status = 'success' AND d.user_id <> '') AS recipient_count`
+	rows, total, err := filePage[res.TgShareListItem](shareQuery(s.db.WithContext(ctx), owner, q), fields, "telegram_shares.id DESC", q)
+	if err != nil {
+		return nil, 0, err
+	}
+	ids := make([]uint, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].ResourceID
+	}
+	kinds, err := s.resourceKinds(ctx, owner, ids)
+	if err != nil {
+		return nil, 0, err
+	}
 	for i := range rows {
 		rows[i].URL = shareURL(rows[i].Username, rows[i].Code)
+		rows[i].Kinds = kinds[rows[i].ResourceID]
 	}
-	return rows, total, err
+	return rows, total, nil
 }
 
 func (s *TgBotService) GetTgDeliveryList(ctx context.Context, owner uint, q request.TgFileSearch) ([]res.TgDeliveryInfo, int64, error) {

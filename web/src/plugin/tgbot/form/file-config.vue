@@ -1,6 +1,6 @@
 <template>
-  <el-drawer v-model="visible" title="文件管理设置" size="min(500px, 100vw)" append-to-body destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy">
-    <div v-if="failed" class="flex flex-col items-center gap-3 py-8">无法读取文件管理设置<el-button @click="open(bot)">重新加载</el-button></div>
+  <el-drawer class="mg-drawer" v-model="visible" title="文件管理设置" size="min(500px, 100vw)" append-to-body destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!busy" :show-close="!busy">
+    <div v-if="failed" class="flex flex-col items-center gap-2 py-8">无法读取文件管理设置<el-button @click="open(bot)">重新加载</el-button></div>
     <el-skeleton v-else-if="!config" animated :rows="8" />
     <el-form v-else label-position="top" :disabled="saving || managing" @submit.prevent="save">
       <div class="runtime-info">
@@ -16,7 +16,7 @@
         <span class="hint ml-3">{{ form.enabled ? '仅处理启用后的新消息' : '关闭时 Bot 不回复文件请求' }}</span>
       </el-form-item>
       <el-form-item v-if="form.enabled">
-        <div class="flex items-center flex-wrap gap-3">
+        <div class="flex items-center flex-wrap gap-2">
           <el-button native-type="button" :type="form.syncCommands ? 'primary' : 'default'"
             :icon="form.syncCommands ? Check : Refresh" :aria-pressed="form.syncCommands"
             :loading="config.commandStatus === 'pending'" @click="form.syncCommands = !form.syncCommands">
@@ -47,7 +47,7 @@
         <span class="hint ml-3">{{ form.autoCollect ? '单个文件或相册自动生成合集' : '用 /new 开始收录，/done 完成' }}</span>
       </el-form-item>
       <el-divider />
-      <h3 class="mb-4 font-semibold text-base">新分享的默认规则</h3>
+      <h3 class="mb-3 font-semibold text-sm">新分享的默认规则</h3>
       <SharePolicy v-model="form" defaults />
     </el-form>
     <template #footer>
@@ -183,7 +183,7 @@
   defineExpose({ open })
 </script>
 <style scoped>
-  .runtime-info { margin-bottom:20px; border-radius:12px; padding:16px; background:var(--el-fill-color-light);color:var(--el-text-color-primary) }
+  .runtime-info { margin-bottom:var(--mg-section); border-radius:var(--mg-radius); padding:12px; background:var(--el-fill-color-light);color:var(--el-text-color-primary) }
   .runtime-info p,.hint { margin-top:6px; font-size:13px;line-height:1.6; color:var(--el-text-color-regular); overflow-wrap:anywhere }
   .runtime-info .runtime-error {color:var(--el-color-danger)}
 </style>

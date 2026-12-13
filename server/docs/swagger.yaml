@@ -2022,6 +2022,10 @@ definitions:
         type: string
       fileCount:
         type: integer
+      kinds:
+        items:
+          type: string
+        type: array
       status:
         type: string
       title:
@@ -2066,6 +2070,45 @@ definitions:
         type: string
       protect:
         type: boolean
+      requiredChatId:
+        type: string
+      resourceId:
+        type: integer
+      resourceTitle:
+        type: string
+      updatedAt:
+        type: string
+      url:
+        type: string
+    type: object
+  response.TgShareListItem:
+    properties:
+      ID:
+        type: integer
+      botRecordId:
+        type: integer
+      claims:
+        type: integer
+      code:
+        type: string
+      createdAt:
+        type: string
+      enabled:
+        type: boolean
+      expiresAt:
+        type: string
+      kinds:
+        items:
+          type: string
+        type: array
+      maxClaims:
+        type: integer
+      mode:
+        type: string
+      protect:
+        type: boolean
+      recipientCount:
+        type: integer
       requiredChatId:
         type: string
       resourceId:
@@ -6871,7 +6914,7 @@ paths:
                   - properties:
                       list:
                         items:
-                          $ref: '#/definitions/response.TgShareInfo'
+                          $ref: '#/definitions/response.TgShareListItem'
                         type: array
                     type: object
               type: object

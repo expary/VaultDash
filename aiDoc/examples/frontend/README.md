@@ -6,6 +6,7 @@
 
 - `api-example.md`: 前端接口封装示例
 - `pinia-example.md`: Pinia store 示例
+- [统一管理列表](management-list.md) 提供紧凑列表、详情、操作菜单和验收示例
 - `view-example.md`: 页面组件示例
 - `utils-usage-example.md`: 工具函数复用示例
 

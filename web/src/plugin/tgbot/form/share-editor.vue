@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" :title="published ? '分享链接已创建' : form.id ? '编辑分享规则' : '创建分享链接'" width="min(480px,94vw)" align-center append-to-body destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
+  <el-dialog class="mg-dialog" v-model="visible" :title="published ? '分享链接已创建' : form.id ? '编辑分享规则' : '创建分享链接'" width="min(480px,94vw)" align-center append-to-body destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
     <div v-if="published">
       <p class="mb-3 break-words">{{ published.resourceTitle || '资源合集' }}</p>
       <el-input v-if="published.url" readonly :model-value="published.url" aria-label="分享链接" @focus="$event.target.select()" />

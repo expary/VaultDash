@@ -1,21 +1,15 @@
 <template>
   <section class="local-service" aria-label="本地 Bot API 服务">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2" aria-live="polite">
-        <h2 class="text-sm font-semibold">本地 Bot API 服务</h2>
-        <el-tag v-if="loading" size="small" type="info">检测中</el-tag>
-        <el-tag v-else-if="info?.localReady" size="small" type="success">已就绪</el-tag>
-        <el-tag v-else size="small" type="warning">{{ info ? '未就绪' : '检测失败' }}</el-tag>
-      </div>
-      <el-button link type="primary" :icon="Refresh" :loading="loading" @click="load">
-        检测连接
-      </el-button>
-    </div>
+    <h2>本地 Bot API</h2>
+    <span class="mg-status" aria-live="polite" :data-type="loading ? 'info' : info?.localReady ? 'success' : 'warning'">
+      {{ loading ? '检测中' : info?.localReady ? '已就绪' : info ? '未就绪' : '检测失败' }}
+    </span>
     <div v-if="info" class="service-details">
-      <span>所有 Bot 共用 <code>{{ info.localAddress }}</code></span>
+      <code :title="'所有 Bot 共用 ' + info.localAddress">{{ info.localAddress }}</code>
       <span>单文件上限 {{ info.maxFileSize / 1048576 }} MB</span>
     </div>
-    <p v-if="!loading && !info?.localReady" class="tg-muted">
+    <el-button link type="primary" :icon="Refresh" :loading="loading" @click="load">检测连接</el-button>
+    <p v-if="!loading && !info?.localReady">
       {{ info ? '请检查本地 Bot API 服务和文件目录配置。' : '无法读取服务状态，请检查权限和网络后重试。' }}
     </p>
   </section>
@@ -44,22 +38,12 @@
 </script>
 
 <style scoped>
-  .local-service {
-    display: grid;
-    gap: 4px;
-    min-width: 0;
-    padding: 9px 12px;
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 12px;
-    background: var(--el-bg-color);
-  }
-  .service-details {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 20px;
-    color: var(--el-text-color-regular);
-    font-size: 12px;
-    line-height: 1.6;
-    overflow-wrap: anywhere;
-  }
+  .local-service, .service-details { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px }
+  .local-service { min-width: 0; padding: 8px var(--mg-inset); border: 1px solid var(--mg-line); border-radius: 8px; background: var(--mg-panel) }
+  .local-service h2 { font-size: 13px; font-weight: 600; color: var(--mg-title); margin: 0 }
+  .local-service .el-button { margin-left: auto; padding: 0; height: 26px; font-size: 13px }
+  .local-service p { flex-basis: 100%; color: var(--mg-warning); margin: 0 }
+  .service-details { flex: 1; min-width: 0; color: var(--mg-muted); font-size: 12px }
+  .service-details code { overflow-wrap: anywhere }
+  @container mg-page (max-width: 590px) { .service-details { order: 1; flex-basis: 100% } }
 </style>

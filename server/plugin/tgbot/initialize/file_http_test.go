@@ -235,3 +235,73 @@ func TestUploadKeyListHidesRevokedAndPreservesCalls(t *testing.T) {
 	require.EqualValues(t, 1, send("GET", "getTgUploadKeyList?keyword=second&status=revoked", "")["data"].(map[string]any)["total"])
 	require.EqualValues(t, 1, send("GET", "getTgUploadCallList?keyId=2", "")["data"].(map[string]any)["total"])
 }
+
+func TestFileListKindsAndRecipients(t *testing.T) {
+	db, bot, _, send := botHTTPFixture(t)
+	for _, entry := range []any{
+		&model.TgWarehouse{OwnerID: 1, BotRecordID: bot.ID, ChatID: "-905", Enabled: true},
+		&model.TgResource{OwnerID: 1, BotRecordID: bot.ID, WarehouseID: 1, Title: "课程", Status: "ready"},
+		&model.TgShare{OwnerID: 1, BotRecordID: bot.ID, ResourceID: 1, Code: "old"},
+		&model.TgShare{OwnerID: 1, BotRecordID: bot.ID, ResourceID: 1, Code: "current", Claims: 4},
+	} {
+		require.NoError(t, db.Create(entry).Error)
+	}
+	for n, item := range []model.TgResourceItem{
+		{Kind: "document", FileName: "course.MP4"}, {Kind: "video"}, {Kind: "document", MimeType: "image/png"}, {Kind: "document", FileName: "guide.pdf"}, {Kind: "audio", OwnerID: 2}, {Kind: "text", BotRecordID: bot.ID + 1},
+	} {
+		if item.OwnerID == 0 {
+			item.OwnerID = 1
+		}
+		if item.BotRecordID == 0 {
+			item.BotRecordID = bot.ID
+		}
+		item.ResourceID = 1
+		item.SourceMessageID = int64(n + 1)
+		require.NoError(t, db.Create(&item).Error)
+	}
+	for n, d := range []model.TgDelivery{
+		{UserID: "1"}, {UserID: "1"}, {UserID: "2"}, {UserID: "1", Status: "failed"}, {UserID: "3", Status: "partial"}, {UserID: "4", Status: "failed"},
+		{UserID: "5", LinkCode: "previous"}, {UserID: "6", OwnerID: 2}, {UserID: "7", ShareID: 1}, {UserID: "8", BotRecordID: bot.ID + 1}, {UserID: "9", ResourceID: 2}, {UserID: ""},
+	} {
+		if d.OwnerID == 0 {
+			d.OwnerID = 1
+		}
+		if d.BotRecordID == 0 {
+			d.BotRecordID = bot.ID
+		}
+		if d.ShareID == 0 {
+			d.ShareID = 2
+		}
+		if d.Status == "" {
+			d.Status = "success"
+		}
+		if d.LinkCode == "" {
+			d.LinkCode = "current"
+		}
+		if d.ResourceID == 0 {
+			d.ResourceID = 1
+		}
+		d.UpdateID = int64(n + 1)
+		require.NoError(t, db.Create(&d).Error)
+	}
+	list := func(op string) []any {
+		t.Helper()
+		result := send("GET", op, "")
+		require.EqualValues(t, 0, result["code"], result["msg"])
+		return result["data"].(map[string]any)["list"].([]any)
+	}
+	shares := list("getTgShareList?page=1&pageSize=1")
+	require.Len(t, shares, 1)
+	row := shares[0].(map[string]any)
+	require.EqualValues(t, 2, row["recipientCount"])
+	require.EqualValues(t, 4, row["claims"])
+	require.Equal(t, "https://t.me/files_test_bot?start=current", row["url"])
+	require.EqualValues(t, 0, list("getTgShareList?page=2&pageSize=1")[0].(map[string]any)["recipientCount"])
+	kinds := []any{"document", "photo", "video"}
+	require.Equal(t, kinds, row["kinds"])
+	require.Equal(t, kinds, list("getTgResourceList?kind=photo")[0].(map[string]any)["kinds"])
+	require.Empty(t, list("getTgResourceList?kind=audio"))
+	require.Empty(t, list("getTgResourceList?kind=text"))
+	require.NoError(t, db.Model(&model.TgShare{}).Where("id = ?", 2).Update("code", "replacement").Error)
+	require.EqualValues(t, 0, list("getTgShareList")[0].(map[string]any)["recipientCount"])
+}

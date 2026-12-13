@@ -6,7 +6,8 @@
     "dev": "node openDocument.js && vite --host --mode development",
     "serve": "node openDocument.js && vite --host --mode development",
     "build": "vite build --mode production",
-    "lint:tgbot": "eslint src/plugin/tgbot",
+    "lint:tgbot": "eslint src/plugin/tgbot src/components/management tests/management",
+    "test:management": "node tests/management/layout.mjs",
     "limit-build": "npm install increase-memory-limit-fixbug cross-env -g && npm run fix-memory-limit && node ./limit && npm run build",
     "preview": "vite preview --host --mode development",
     "fix-memory-limit": "cross-env LIMIT=4096 increase-memory-limit"
@@ -70,6 +71,7 @@
     "eslint": "^9.39.5",
     "eslint-plugin-vue": "^9.19.2",
     "globals": "^17.15.0",
+    "playwright-core": "1.66.0",
     "sass": "^1.78.0",
     "vite": "^8.0.10",
     "vite-plugin-banner": "^0.8.0",

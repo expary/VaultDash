@@ -23,11 +23,12 @@ type TgUploadReview struct {
 
 type TgResourceInfo struct {
 	model.TgResource
-	UploaderName     string `json:"uploaderName"`
-	UploaderUsername string `json:"uploaderUsername"`
-	UploaderAvatar   []byte `json:"uploaderAvatar" swaggertype:"string" format:"byte"`
-	WarehouseName    string `json:"warehouseName"`
-	Claims           int64  `json:"claims"`
+	Kinds            []string `json:"kinds" gorm:"-"`
+	UploaderName     string   `json:"uploaderName"`
+	UploaderUsername string   `json:"uploaderUsername"`
+	UploaderAvatar   []byte   `json:"uploaderAvatar" swaggertype:"string" format:"byte"`
+	WarehouseName    string   `json:"warehouseName"`
+	Claims           int64    `json:"claims"`
 }
 
 type TgShareInfo struct {
@@ -35,6 +36,12 @@ type TgShareInfo struct {
 	ResourceTitle string `json:"resourceTitle"`
 	URL           string `json:"url" gorm:"-"`
 	Username      string `json:"-"`
+}
+
+type TgShareListItem struct {
+	TgShareInfo
+	Kinds          []string `json:"kinds" gorm:"-"`
+	RecipientCount int64    `json:"recipientCount"`
 }
 
 type TgDeliveryInfo struct {

@@ -2,11 +2,11 @@
   <el-avatar
     class="chat-avatar"
     :title="hint"
-    :size="46"
+    :size="size"
     :src="group?.avatar ? 'data:image/jpeg;base64,' + group.avatar : ''"
     :alt="(group?.title || '群聊') + ' 的头像'"
   >
-    <el-icon :size="22">
+    <el-icon :size="Math.round(size / 2)">
       <component :is="group?.type === 'channel' ? Bell : ChatDotRound" />
     </el-icon>
   </el-avatar>
@@ -17,7 +17,7 @@
   import { Bell, ChatDotRound } from '@element-plus/icons-vue'
 
   defineOptions({ name: 'TgGroupAvatar' })
-  const props = defineProps({ group: Object })
+  const props = defineProps({ group: Object, size: { type: Number, default: 46 } })
   const hint = computed(() => {
     const group = props.group
     if (group?.avatarStatus === 'none') return '暂未设置头像'

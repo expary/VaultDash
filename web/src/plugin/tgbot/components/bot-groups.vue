@@ -48,66 +48,70 @@
     </div>
     <ul v-else class="group-list">
       <li v-for="group in groups" :key="group.chatId">
-        <div class="chat-profile">
-          <GroupAvatar :group="group" />
-          <div class="chat-info">
-            <div class="group-title">
-              <strong>{{ group.title }}</strong>
-              <el-tag
-                size="small"
-                :type="admin(group) ? 'success' : 'info'"
-                effect="light"
-              >
-                {{
-                  group.type === 'channel' && group.role === 'creator'
-                    ? '频道所有者'
-                    : ROLES[group.role]
-                }}
-              </el-tag>
-            </div>
-            <div class="chat-facts">
-              <span class="chat-kind">{{ CHAT_TYPES[group.type] }}</span>
-              <span class="visibility" :title="VISIBILITY_HINT">
-                <el-icon
-                  ><component
-                    :is="
-                      group.visibility === 'public'
-                        ? Unlock
-                        : group.visibility === 'private'
-                        ? Lock
-                        : QuestionFilled
-                    "
-                /></el-icon>
-                {{ VISIBILITY[group.visibility] || '待确认' }}
+        <details>
+          <summary class="chat-profile" :title="group.title" :aria-label="group.title + '，查看群组资料和权限'">
+            <GroupAvatar :group="group" :size="34" />
+            <span class="chat-info">
+              <span class="group-title">
+                <strong>{{ group.title }}</strong>
+                <el-tag
+                  size="small"
+                  :type="admin(group) ? 'success' : 'info'"
+                  effect="light"
+                >
+                  {{
+                    group.type === 'channel' && group.role === 'creator'
+                      ? '频道所有者'
+                      : ROLES[group.role]
+                  }}
+                </el-tag>
               </span>
-              <span class="member-count"
-                ><el-icon><User /></el-icon>{{ memberCount(group) }}</span
-              >
-            </div>
+              <span class="chat-facts">
+                <span class="chat-kind">{{ CHAT_TYPES[group.type] }}</span>
+                <span class="visibility" :title="VISIBILITY_HINT">
+                  <el-icon
+                    ><component
+                      :is="
+                        group.visibility === 'public'
+                          ? Unlock
+                          : group.visibility === 'private'
+                          ? Lock
+                          : QuestionFilled
+                      "
+                  /></el-icon>
+                  {{ VISIBILITY[group.visibility] || '待确认' }}
+                </span>
+                <span class="member-count"
+                  ><el-icon><User /></el-icon>{{ memberCount(group) }}</span
+                >
+              </span>
+            </span>
+            <el-icon class="group-caret"><ArrowDown /></el-icon>
+          </summary>
+          <div class="group-full-name">{{ group.title }}</div>
+          <div class="group-meta">
+            <span>ID {{ group.chatId }}</span>
+            <a
+              v-if="group.username"
+              :href="'https://t.me/' + group.username"
+              target="_blank"
+              rel="noopener noreferrer"
+              >@{{ group.username }}</a
+            >
           </div>
-        </div>
-        <div class="group-meta">
-          <span>ID {{ group.chatId }}</span>
-          <a
-            v-if="group.username"
-            :href="'https://t.me/' + group.username"
-            target="_blank"
-            rel="noopener noreferrer"
-            >@{{ group.username }}</a
-          >
-        </div>
-        <GroupPermissions :group="group" />
-        <div class="group-time">
-          <span>上次核验 {{ formatDate(group.verifiedAt) }}</span>
-          <el-button
-            link
-            type="primary"
-            :loading="busy === group.chatId"
-            :disabled="!!busy"
-            @click="verify(group.chatId)"
-            >重新核验</el-button
-          >
-        </div>
+          <GroupPermissions :group="group" />
+          <div class="group-time">
+            <span>上次核验 {{ formatDate(group.verifiedAt) }}</span>
+            <el-button
+              link
+              type="primary"
+              :loading="busy === group.chatId"
+              :disabled="!!busy"
+              @click="verify(group.chatId)"
+              >重新核验</el-button
+            >
+          </div>
+        </details>
       </li>
     </ul>
   </section>
@@ -116,6 +120,7 @@
 <script setup>
   import { computed, onBeforeUnmount, ref, watch } from 'vue'
   import {
+    ArrowDown,
     ChatDotRound,
     Lock,
     QuestionFilled,
@@ -173,12 +178,12 @@
     conflict: '其他服务正在接收更新。已停止查找新邀请，请在下方补充核验。',
     unavailable: '暂时无法查找新邀请，已保留上次核验结果。可稍后再同步。',
     backlog:
-      '待处理更新超过 100 条，本次只检查前 100 条。缺少的群聊或频道可在下方核验。'
+      '待处理更新超过 100 条，本次只检查前 100 条。缺少的群聊或频道可在下方核验。点击群名查看权限。'
   }
   const guidance = computed(
     () =>
       DISCOVERY_NOTICES[discovery.value] ||
-      '进入此页时检查新邀请并更新权限。Telegram 不提供完整历史列表，缺少的群聊或频道可在下方核验。'
+      '进入此页时检查新邀请并更新权限。Telegram 不提供完整历史列表，缺少的群聊或频道可在下方核验。点击群名查看权限。'
   )
   const loaded = ref(false)
   const failed = ref(false)
@@ -280,7 +285,7 @@
   .group-meta {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
   header,
   .group-title,
@@ -301,10 +306,10 @@
     line-height: 1.65;
   }
   .hint {
-    margin: 10px 0 14px;
+    margin: 8px 0 12px;
   }
   .group-lookup {
-    margin-bottom: 16px;
+    margin-bottom: 12px;
   }
   .feedback {
     background: var(--el-fill-color-light);
@@ -316,7 +321,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 48px 0;
+    padding: 24px 0;
     gap: 5px;
     text-align: center;
   }
@@ -333,25 +338,32 @@
     padding: 0;
     margin: 0;
     list-style: none;
-  }
-  li {
     border: 1px solid var(--el-border-color-lighter);
-    border-radius: 10px;
-    padding: 15px;
-    margin-top: 10px;
+    border-radius: var(--mg-radius);
+  }
+  li { padding: 12px }
+  li + li {
+    border-top: 1px solid var(--el-border-color-lighter);
   }
   .group-title strong {
-    font-size: 15px;
-    overflow-wrap: anywhere;
+    font-size: 14px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
     font-weight: 600;
   }
   .group-title .el-tag {
     flex: none;
   }
+  .group-full-name { margin-top: 10px; overflow-wrap: anywhere; font-size: 13px; font-weight: 600 }
+  .group-caret { flex: none; color: var(--el-text-color-secondary) }
+  details[open] .group-caret { transform: rotate(180deg) }
+  .chat-profile::-webkit-details-marker { display: none }
   .chat-profile {
     display: flex;
+    cursor: pointer;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
   }
   .chat-info {
     flex: 1;
@@ -361,7 +373,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px 12px;
-    margin-top: 6px;
+    margin-top: 3px;
     font-size: 12px;
     color: var(--el-text-color-regular);
     line-height: 1.5;
@@ -374,7 +386,7 @@
   .group-meta {
     flex-wrap: wrap;
     gap: 2px 12px;
-    margin: 10px 0;
+    margin: 6px 0;
     font-size: 12px;
     overflow-wrap: anywhere;
   }

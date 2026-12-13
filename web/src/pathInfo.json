@@ -95,6 +95,7 @@
   "/src/plugin/tgbot/components/bot-capabilities.vue": "BotCapabilities",
   "/src/plugin/tgbot/components/bot-endpoint.vue": "TgBotEndpoint",
   "/src/plugin/tgbot/components/bot-groups.vue": "BotGroups",
+  "/src/plugin/tgbot/components/file-kind.vue": "TgFileKind",
   "/src/plugin/tgbot/components/file-list.vue": "TgFileList",
   "/src/plugin/tgbot/components/group-avatar.vue": "TgGroupAvatar",
   "/src/plugin/tgbot/components/group-permissions.vue": "GroupPermissions",

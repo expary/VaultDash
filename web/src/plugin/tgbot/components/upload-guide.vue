@@ -1,5 +1,6 @@
 <template>
   <el-dialog
+    class="mg-dialog"
     v-model="open"
     title="批量上传开发文档"
     width="min(720px, 94vw)"
@@ -13,7 +14,7 @@
         <div class="guide-body">
           <p class="intro">个人账号直接私聊目标 Bot。文件通过 Telegram 送到服务器，不需要连接本地端口或填写接口密钥。</p>
           <h3>首次使用</h3>
-          <p>在「文件仓库 → 接收设置」选择默认仓库、开启接收并保存。已经是上传管理员的账号可直接开始。</p>
+          <p>在「文件仓库 → 操作 → 接收设置」选择默认仓库、开启接收并保存。已经是上传管理员的账号可直接开始。</p>
           <p>新账号私聊发送 <code>/apply</code> 等待管理员允许，或发送 <code>/apply 六位加入码</code> 直接加入。将占位文字换成该 Bot 的加入码。只有新授权成功才回复「通过」。</p>
           <h3>一次上传一个合集</h3>
           <ol>

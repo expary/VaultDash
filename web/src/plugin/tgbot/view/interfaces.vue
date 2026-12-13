@@ -1,11 +1,10 @@
 <template>
-  <section class="tg-file-page tg-interface-page">
+  <section class="tg-interface-page">
     <BotEndpoint />
     <FileList
       ref="keyList"
-      class="tg-compact tg-keys"
+      class="tg-keys" :columns="keyColumns"
       title="上传接口密钥"
-      description="上传接口密钥"
       placeholder="搜索接口名称或编号"
       :request="getActiveKeys"
       :icon="Key"
@@ -13,58 +12,29 @@
       @change-bot="loadKeyOptions"
     >
       <template #action>
-        <div class="flex items-center">
-          <el-button :icon="Document" @click="guideOpen = true">开发文档</el-button>
-          <el-button type="primary" :icon="Plus" :loading="optionsLoading" @click="openCreate">
-            创建接口密钥
-          </el-button>
-        </div>
+        <el-button :icon="Document" @click="guideOpen = true">开发文档</el-button>
+        <el-button type="primary" :icon="Plus" :loading="optionsLoading" @click="openCreate">
+          创建接口密钥
+        </el-button>
       </template>
       <template #empty>
         <p>脚本上传时，给目标仓库创建密钥并保存一次性显示的明文。</p>
       </template>
-      <template #default="{ row, bot }">
-        <div class="tg-identity">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <span class="tg-label" :title="row.name">{{ row.name }}</span>
-              <el-tag size="small" type="info">接口 #{{ row.ID }}</el-tag>
-            </div>
-            <div class="tg-subline">
-              <span class="truncate" :title="bot">{{ bot }}</span>
-              <span class="truncate" :title="row.warehouseName">
-                仓库 #{{ row.warehouseId }} · {{ row.warehouseName || '未命名' }}
-              </span>
-            </div>
-          </div>
-        </div>
-        <div class="tg-facts">
-          <el-popover v-if="row.allowedIps?.length > 1" trigger="click" placement="top-start" :width="260">
-            <template #reference>
-              <el-button link type="primary" size="small">允许 IP · {{ row.allowedIps.length }} 个</el-button>
-            </template>
-            <div class="allowed-ips">
-              <div v-for="ip in row.allowedIps" :key="ip">{{ ip }}</div>
-            </div>
-          </el-popover>
-          <span v-else>允许 IP {{ row.allowedIps?.[0] || '—' }}</span>
-          <span class="tg-time" :title="'创建于 ' + fileDate(row.createdAt)">
-            {{ row.lastUsedAt ? '最近调用 ' + fileDate(row.lastUsedAt) : '尚未调用' }}
-          </span>
-        </div>
-        <div class="tg-controls">
-          <el-button link type="danger" :disabled="!!pendingKey" :loading="pendingKey === row.ID" @click="revokeKey(row)">
-            撤销密钥
-          </el-button>
-        </div>
+      <template #name="{ row, bot }"><ShortName :name="row.name" @click="showKey(row, bot)" /></template>
+      <template #warehouse="{ row }"><span class="mg-clip" :title="row.warehouseName">{{ row.warehouseName || '仓库 #' + row.warehouseId }}</span></template>
+      <template #ips="{ row }"><span :title="row.allowedIps?.join('、')">{{ row.allowedIps?.length || 0 }} 个 IP</span></template>
+      <template #time="{ row }"><time :title="fileDate(row.lastUsedAt)">{{ row.lastUsedAt ? shortDate(row.lastUsedAt) : '尚未调用' }}</time></template>
+      <template #actions="{ row, bot }">
+        <RecordActions :name="row.name" :disabled="!!pendingKey" @detail="showKey(row, bot)" @command="revokeKey(row)">
+          <el-dropdown-item command="revoke"><span class="tg-file-danger">撤销密钥</span></el-dropdown-item>
+        </RecordActions>
       </template>
     </FileList>
 
     <FileList
       ref="callList"
-      class="tg-compact tg-calls"
+      class="tg-calls" :columns="callColumns"
       title="接口调用记录"
-      description="接口调用记录"
       placeholder="搜索来源 IP 或接口动作"
       :request="getTgUploadCallList"
       :filters="callFilters"
@@ -82,28 +52,20 @@
           />
         </el-select>
       </template>
-      <template #default="{ row, bot }">
-        <div class="tg-identity">
-          <div class="min-w-0">
-            <div class="flex items-center gap-2">
-              <span class="tg-label" :title="row.action">{{ row.action }}</span>
-              <el-tag size="small" :type="row.success ? 'success' : 'danger'">
-                {{ row.success ? '成功' : '拒绝或失败' }}
-              </el-tag>
-            </div>
-            <div class="tg-subline">
-              <span class="truncate" :title="bot">{{ bot }}</span>
-              <span>接口 #{{ row.keyId }}</span>
-              <span class="truncate" :title="row.address">{{ row.address }}</span>
-            </div>
-          </div>
-        </div>
-        <div class="tg-controls"><time>{{ fileDate(row.createdAt) }}</time></div>
+      <template #actionName="{ row, bot }">
+        <button type="button" class="mg-name" :title="row.action" @click="showCall(row, bot)"><span class="mg-clip">{{ row.action }}</span></button>
       </template>
+      <template #keyId="{ row }">#{{ row.keyId }}</template>
+      <template #result="{ row }"><span class="mg-status" :data-type="row.success ? 'success' : 'danger'">{{ row.success ? '成功' : '拒绝或失败' }}</span></template>
+      <template #time="{ row }"><time :title="fileDate(row.createdAt)">{{ shortDate(row.createdAt) }}</time></template>
+      <template #actions="{ row, bot }"><RecordActions :name="'调用 ' + row.ID" @detail="showCall(row, bot)" /></template>
     </FileList>
+    <RecordDetail ref="details" />
     <UploadGuide v-model="guideOpen" :keys="keys" />
 
     <el-dialog
+      class="mg-dialog"
+      append-to-body
       v-model="createDialog"
       title="创建上传接口密钥"
       width="min(520px, 94vw)"
@@ -141,7 +103,7 @@
             :rows="3"
             placeholder="127.0.0.1&#10;10.20.0.0/16"
           />
-          <div class="tg-muted mt-1">
+          <div class="tg-file-hint mt-1">
             每行一个地址或网段，只接受回环地址、私有 IPv4 和 ULA IPv6。
           </div>
         </el-form-item>
@@ -159,6 +121,8 @@
     </el-dialog>
 
     <el-dialog
+      class="mg-dialog"
+      append-to-body
       v-model="secretDialog"
       title="请立即保存接口密钥"
       width="min(600px, 94vw)"
@@ -194,6 +158,9 @@
   import { ElMessage } from 'element-plus'
   import { Connection, Document, Key, Plus } from '@element-plus/icons-vue'
   import { sha256 } from '@noble/hashes/sha2.js'
+  import RecordActions from '@/components/management/record-actions.vue'
+  import RecordDetail from '@/components/management/record-detail.vue'
+  import ShortName from '@/components/management/short-name.vue'
   import FileList from '../components/file-list.vue'
   import UploadGuide from '../components/upload-guide.vue'
   import BotEndpoint from '../components/bot-endpoint.vue'
@@ -208,11 +175,27 @@
     confirmFileAction,
     copyFileText,
     fileDate,
+    shortDate,
     fileOptions
   } from '../utils/file-library'
 
   defineOptions({ name: 'TelegramInterfaces' })
 
+  const keyColumns = { name: '接口名称', warehouse: '授权仓库', ips: '允许 IP', time: '最近调用', actions: '操作' }
+  const callColumns = { actionName: '接口动作', keyId: '接口编号', result: '调用结果', time: '调用时间', actions: '操作' }
+  const details = ref()
+  function showKey(row, bot) {
+    details.value.open('接口详情 #' + row.ID, row.name, [
+      ['所属 Bot', bot], ['授权仓库', '#' + row.warehouseId + ' ' + (row.warehouseName || '未命名')],
+      ['允许 IP', row.allowedIps?.join('\n') || '—'], ['最近调用', row.lastUsedAt ? fileDate(row.lastUsedAt) : '尚未调用'], ['创建时间', fileDate(row.createdAt)]
+    ])
+  }
+  function showCall(row, bot) {
+    details.value.open('调用详情 #' + row.ID, row.action, [
+      ['所属 Bot', bot], ['接口编号', row.keyId], ['来源 IP', row.address],
+      ['调用结果', row.success ? '成功' : '拒绝或失败'], ['调用时间', fileDate(row.createdAt)]
+    ])
+  }
   const guideOpen = ref(false)
   const getActiveKeys = (params) => getTgUploadKeyList({ ...params, status: 'enabled' })
   const keys = ref([])
@@ -371,25 +354,7 @@
 </script>
 
 <style scoped>
-  .tg-interface-page {
-    display: grid;
-    gap: 14px;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .tg-interface-page :deep(header) { gap: 8px; margin-bottom: 8px; }
-  .tg-interface-page :deep(header > p) { color: var(--el-text-color-primary); font-weight: 600; }
-  .tg-interface-page :deep(.tg-results) { min-height: 0; }
-  .tg-interface-page :deep(.tg-empty) { gap: 4px; padding: 12px; min-height: 94px; font-size: 12px; }
-  .tg-interface-page :deep(.tg-empty .el-icon) { font-size: 22px !important; }
-  .tg-interface-page :deep(.tg-empty h3) { font-size: 14px; }
-  .tg-interface-page :deep(footer) { padding: 5px 12px; }
-  .tg-calls :deep(.tg-row) { grid-template-columns: minmax(0, 1fr) auto; }
-  .tg-calls .tg-controls { grid-area: 1 / 2; color: var(--el-text-color-secondary); font-size: 12px; }
-  .tg-keys .tg-subline > :first-child { flex: none; max-width: 42%; }
-  .tg-calls .tg-subline > :nth-child(2) { flex: none; }
-  .allowed-ips { max-height: 180px; overflow: auto; overflow-wrap: anywhere; }
-  @container (max-width: 480px) {
-    .tg-calls :deep(.tg-row) { grid-template-columns: minmax(0, 1fr); }
-    .tg-calls .tg-controls { grid-area: auto / 1; justify-content: flex-start; }
-  }
+  .tg-interface-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mg-inset) }
+  .tg-keys { --mg-category: clamp(90px, 17cqi, 210px) }
+  .tg-calls { --mg-actions: 52px }
 </style>

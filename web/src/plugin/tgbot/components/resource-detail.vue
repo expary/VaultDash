@@ -1,16 +1,18 @@
 <template>
-  <el-drawer v-model="visible" size="min(660px, 100vw)" append-to-body destroy-on-close
+  <el-drawer class="mg-drawer" v-model="visible" size="min(660px, 100vw)" append-to-body destroy-on-close
     title="资源详情" :before-close="beforeClose" :close-on-click-modal="false">
     <el-skeleton v-if="loading" animated :rows="8" />
     <div v-else-if="!resource" class="tg-file-hint">无法读取资源信息 <el-button link type="primary" @click="reload">重试</el-button></div>
     <div v-else class="resource-detail">
-      <div class="summary">
-        <strong>{{ resource.warehouseName }}</strong>
-        <span>编号 {{ resource.ID }}</span>
-        <span>上传者 {{ uploaderInfo(resource) }}</span>
-        <span>{{ count }} 个文件，共 {{ fileSize(size) }}</span>
-        <el-tag size="small">{{ RESOURCE_STATUS[resource.status] }}</el-tag>
-      </div>
+      <h3 class="resource-name">{{ resource.title || '资源 #' + resource.ID }}</h3>
+      <dl class="summary">
+        <div><dt>资源编号</dt><dd>#{{ resource.ID }} · {{ RESOURCE_STATUS[resource.status] }}</dd></div>
+        <div><dt>所属仓库</dt><dd>{{ botName }} / {{ resource.warehouseName }}</dd></div>
+        <div><dt>上传者</dt><dd>{{ uploaderInfo(resource) }}</dd></div>
+        <div><dt>文件类型</dt><dd>{{ kindNames(resource.kinds) }}</dd></div>
+        <div><dt>收录统计</dt><dd>{{ count }} 个文件，{{ fileSize(size) }} · 成功领取 {{ resource.claims }} 次</dd></div>
+        <div><dt>创建时间</dt><dd>{{ fileDate(resource.createdAt) }}</dd></div>
+      </dl>
       <el-form label-position="top" :disabled="draft || saving" @submit.prevent="save">
         <el-form-item label="合集名称"><el-input v-model="form.title" maxlength="128" show-word-limit /></el-form-item>
         <el-form-item label="资源描述"><el-input v-model="form.description" :rows="2" type="textarea" maxlength="1000" show-word-limit placeholder="选填，领取时随合集信息展示" /></el-form-item>
@@ -72,10 +74,11 @@
   import { ElMessage } from 'element-plus'
   import { ArrowUp, ArrowDown, Delete } from '@element-plus/icons-vue'
   import { getTgResource, updateTgResource } from '../api/tg-file'
-  import { FILE_KINDS, RESOURCE_STATUS, fileSize, uploaderInfo, copyFileText, copyAppendCommand, confirmFileAction, shareState } from '../utils/file-library'
+  import { FILE_KINDS, RESOURCE_STATUS, fileSize, fileDate, kindNames, uploaderInfo, copyFileText, copyAppendCommand, confirmFileAction, shareState } from '../utils/file-library'
   import ShareEditor from '../form/share-editor.vue'
   defineOptions({ name: 'TgResourceDetail' })
   const emit = defineEmits(['saved'])
+  const botName = ref('')
   const visible = ref(false), loading = ref(false), saving = ref(false), id = ref(), editor = ref()
   const resource = ref(), items = ref([]), shares = ref([]), form = ref({}), original = ref([])
   const drag = ref(), dragOver = ref()
@@ -91,7 +94,7 @@
   const dirty = computed(() => !!resource.value && (changed.value || form.value.title !== resource.value.title || form.value.description !== resource.value.description))
   const label = (item) => item.fileName || item.text || item.caption || FILE_KINDS[item.kind] || item.kind
   let seq = 0
-  function open(row) { id.value = row.ID; visible.value = true; reload() }
+  function open(row, bot) { botName.value = bot; id.value = row.ID; visible.value = true; reload() }
   async function reload() {
     const current = ++seq
     resource.value = null
@@ -144,8 +147,12 @@
 </script>
 <style scoped>
   .resource-detail { font-size:14px; color:var(--el-text-color-primary) }
-  .summary,.heading,.share-row,.item-list li,.item-actions { display:flex; align-items:center; gap:10px }
-  .summary { flex-wrap:wrap; background:var(--el-fill-color-light); border-radius:10px; margin-bottom:18px; padding:14px; font-size:13px; overflow-wrap:anywhere }
+  .heading,.share-row,.item-list li,.item-actions { display:flex; align-items:center; gap:10px }
+  .resource-name { font-size: 15px; font-weight: 600; margin: 0 0 10px; overflow-wrap: anywhere }
+  .summary { background: var(--el-fill-color-light); border-radius: 8px; margin: 0 0 16px; padding: 12px; font-size: 13px; overflow-wrap: anywhere }
+  .summary > div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 8px; line-height: 1.8 }
+  .summary dt { color: var(--el-text-color-regular) }
+  .summary dd { margin: 0 }
   .heading { justify-content:space-between; margin-bottom:8px }
   .heading h3 { font-size:15px; font-weight:600 }
   .item-list { list-style:none; padding:0; margin:0 }

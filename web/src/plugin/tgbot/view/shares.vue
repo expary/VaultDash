@@ -1,57 +1,60 @@
 <template>
-  <FileList ref="list" class="tg-compact" title="分享管理" description="每个链接可单独设置发放方式、领取次数和有效期。" placeholder="搜索合集或链接标识" :request="getTgShareList" :states="states" :icon="Link" empty="还没有分享链接">
+  <FileList ref="list" :columns="columns" title="分享管理" description="同一链接，每位成功领取的用户只计一次。" placeholder="搜索合集或链接标识" :request="getTgShareList" :states="states" :icon="Link" empty="还没有分享链接">
     <template #action><el-button type="primary" :icon="Plus" @click="editor.open()">创建分享</el-button></template>
     <template #empty><p>收录合集后，可在此创建新链接或管理 Bot 生成的链接。</p></template>
-    <template #default="{ row, bot }">
-      <div class="tg-identity">
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <span class="tg-label" :title="row.resourceTitle">{{ row.resourceTitle || '资源编号 ' + row.resourceId }}</span>
-            <el-tag size="small" :type="shareState(row).type">{{ shareState(row).label }}</el-tag>
-          </div>
-          <div class="tg-subline">
-            <span class="truncate" :title="bot">{{ bot }}</span>
-            <span class="truncate" :title="row.url || row.code">{{ row.code }}</span>
-          </div>
-        </div>
-      </div>
-      <div class="tg-facts">
-        <span>{{ SEND_MODES[row.mode] }}</span>
-        <span>已领 {{ row.claims }} / {{ row.maxClaims || '不限' }}</span>
-        <span v-if="row.requiredChatId">验证成员</span>
-        <span v-if="row.protect">内容保护</span>
-        <span class="tg-time" :title="'创建于 ' + fileDate(row.createdAt)">{{ row.expiresAt ? fileDate(row.expiresAt) + ' 到期' : '永久有效' }}</span>
-      </div>
-      <div class="tg-controls">
-        <el-button link type="primary" :disabled="!row.url || !!pending" @click="copyFileText(row.url)">复制链接</el-button>
-        <el-button link type="primary" :disabled="!!pending" @click="editor.open(null, row)">编辑</el-button>
-        <el-button link type="primary" :disabled="!!pending" @click="operate(row,'toggle')">{{ row.enabled ? '暂停' : '恢复' }}</el-button>
-        <el-dropdown trigger="click" :disabled="!!pending" @command="operate(row,$event)">
-          <el-button type="primary" link>更多<el-icon><ArrowDown /></el-icon></el-button>
-          <template #dropdown><el-dropdown-menu>
-            <el-dropdown-item command="append">复制追加命令</el-dropdown-item>
-            <el-dropdown-item command="reset">重置链接</el-dropdown-item>
-            <el-dropdown-item command="remove" divided><span class="tg-file-danger">删除链接</span></el-dropdown-item>
-          </el-dropdown-menu></template>
-        </el-dropdown>
+    <template #name="{ row, bot }">
+      <div class="share-name">
+        <span class="share-id" :title="'分享编号 ' + row.ID">#{{ row.ID }}</span>
+        <ShortName :name="resourceName(row)" @click="showDetails(row, bot)" />
       </div>
     </template>
+    <template #kind="{ row }"><FileKind :kinds="row.kinds" /></template>
+    <template #status="{ row }"><span class="mg-status" :data-type="shareState(row).type">{{ shareState(row).label }}</span></template>
+    <template #count="{ row }">{{ row.recipientCount ?? '—' }} 人领取</template>
+    <template #actions="{ row, bot }">
+      <RecordActions :name="'分享 ' + row.ID" :disabled="!!pending" @detail="showDetails(row, bot)" @command="operate(row, $event)">
+        <el-dropdown-item command="copy" :disabled="!row.url">复制链接</el-dropdown-item>
+        <el-dropdown-item command="append">复制追加命令</el-dropdown-item>
+        <el-dropdown-item command="edit" divided>编辑分享</el-dropdown-item>
+        <el-dropdown-item command="toggle">{{ row.enabled ? '暂停分享' : '恢复分享' }}</el-dropdown-item>
+        <el-dropdown-item command="reset">重置链接</el-dropdown-item>
+        <el-dropdown-item command="remove" divided><span class="tg-file-danger">删除链接</span></el-dropdown-item>
+      </RecordActions>
+    </template>
   </FileList>
+  <RecordDetail ref="details" />
   <ShareEditor ref="editor" @saved="list.load()" />
 </template>
 <script setup>
   import { ref } from 'vue'
   import { ElMessage } from 'element-plus'
-  import { Plus, Link, ArrowDown } from '@element-plus/icons-vue'
+  import { Plus, Link } from '@element-plus/icons-vue'
   import { getTgShareList, updateTgShare, resetTgShare, deleteTgShare } from '../api/tg-file'
-  import { SEND_MODES, fileDate, shareInput, shareState, confirmFileAction, copyFileText, copyAppendCommand } from '../utils/file-library'
+  import { SEND_MODES, fileDate, kindNames, resourceName, shareInput, shareState, confirmFileAction, copyFileText, copyAppendCommand } from '../utils/file-library'
+  import RecordActions from '@/components/management/record-actions.vue'
+  import ShortName from '@/components/management/short-name.vue'
+  import RecordDetail from '@/components/management/record-detail.vue'
+  import FileKind from '../components/file-kind.vue'
   import FileList from '../components/file-list.vue'
   import ShareEditor from '../form/share-editor.vue'
   defineOptions({ name: 'TelegramShares' })
   const list = ref(), editor = ref(), pending = ref()
+  const columns = { name: '分享名称', kind: '类型', status: '状态', count: '领取人数', actions: '操作' }
+  const details = ref()
+  function showDetails(row, bot) {
+    details.value.open('分享详情 #' + row.ID, resourceName(row), [
+      ['文件类型', kindNames(row.kinds)], ['所属 Bot', bot], ['资源编号', row.resourceId],
+      ['分享链接', row.url || row.code], ['状态', shareState(row).label], ['发放方式', SEND_MODES[row.mode]],
+      ['当前链接领取', (row.recipientCount ?? '—') + ' 人'], ['累计领取次数', row.claims + ' / ' + (row.maxClaims || '不限')],
+      ['成员验证', row.requiredChatId || '不限制'], ['内容保护', row.protect ? '开启' : '关闭'],
+      ['有效期', row.expiresAt ? fileDate(row.expiresAt) : '永久有效'], ['创建时间', fileDate(row.createdAt)]
+    ])
+  }
   const states = { enabled: '已启用', disabled: '已暂停', expired: '已过期', exhausted: '已领完' }
   async function operate(row, action) {
     if (pending.value) return
+    if (action === 'copy') return copyFileText(row.url)
+    if (action === 'edit') return editor.value.open(null, row)
     if (action === 'append') return copyAppendCommand(row.code)
     const id = row.ID
     if (action !== 'toggle' && !await confirmFileAction(action === 'reset' ? '重置链接' : '删除链接', '当前链接「' + row.code + '」将永久失效，其他分享和合集原件会保留。')) return
@@ -68,3 +71,7 @@
     } finally { pending.value = null }
   }
 </script>
+<style scoped>
+  .share-name { display: flex; min-width: 0; align-items: center; gap: 8px }
+  .share-id { color: var(--mg-muted); font-size: 12px; min-width: 4ch; flex: none }
+</style>

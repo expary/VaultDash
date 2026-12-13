@@ -105,3 +105,7 @@ export function shareInput(share) {
   const { ID, resourceId, mode, protect, requiredChatId, maxClaims, expiresAt, enabled } = share
   return { id: ID, resourceId, mode, protect, requiredChatId, maxClaims, expiresAt, enabled }
 }
+
+export const kindNames = (kinds) => kinds?.map(kind => FILE_KINDS[kind] || kind).join('、') || '暂无内容'
+export const resourceName = (row) => row.resourceTitle || '资源 #' + row.resourceId
+export const shortDate = (value) => fileDate(value).slice(5, 16) || '—'

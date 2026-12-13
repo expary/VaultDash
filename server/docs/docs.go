@@ -7228,7 +7228,7 @@ const docTemplate = `{
                                                         "list": {
                                                             "type": "array",
                                                             "items": {
-                                                                "$ref": "#/definitions/response.TgShareInfo"
+                                                                "$ref": "#/definitions/response.TgShareListItem"
                                                             }
                                                         }
                                                     }
@@ -12121,6 +12121,12 @@ const docTemplate = `{
                 "fileCount": {
                     "type": "integer"
                 },
+                "kinds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "status": {
                     "type": "string"
                 },
@@ -12186,6 +12192,65 @@ const docTemplate = `{
                 },
                 "protect": {
                     "type": "boolean"
+                },
+                "requiredChatId": {
+                    "type": "string"
+                },
+                "resourceId": {
+                    "type": "integer"
+                },
+                "resourceTitle": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                }
+            }
+        },
+        "response.TgShareListItem": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "type": "integer"
+                },
+                "botRecordId": {
+                    "type": "integer"
+                },
+                "claims": {
+                    "type": "integer"
+                },
+                "code": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "kinds": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "maxClaims": {
+                    "type": "integer"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "protect": {
+                    "type": "boolean"
+                },
+                "recipientCount": {
+                    "type": "integer"
                 },
                 "requiredChatId": {
                     "type": "string"

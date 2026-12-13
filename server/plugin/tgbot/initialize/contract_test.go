@@ -63,8 +63,9 @@ func TestTgBotApiContract(t *testing.T) {
 		"model.TgUploadApplication": model.TgUploadApplication{}, "response.TgUploadReview": tgRes.TgUploadReview{},
 		"response.TgWarehouseInfo": tgRes.TgWarehouseInfo{}, "response.TgResourceInfo": tgRes.TgResourceInfo{},
 		"response.TgResourceDetail": tgRes.TgResourceDetail{}, "response.TgShareInfo": tgRes.TgShareInfo{},
-		"response.TgDeliveryInfo": tgRes.TgDeliveryInfo{},
-		"response.TgUploadInfo":   tgRes.TgUploadInfo{}, "response.TgUploadKeyInfo": tgRes.TgUploadKeyInfo{}, "model.TgUploadFile": model.TgUploadFile{}, "model.TgUploadCall": model.TgUploadCall{}, "response.TgBotEndpoint": tgRes.TgBotEndpoint{},
+		"response.TgShareListItem": tgRes.TgShareListItem{},
+		"response.TgDeliveryInfo":  tgRes.TgDeliveryInfo{},
+		"response.TgUploadInfo":    tgRes.TgUploadInfo{}, "response.TgUploadKeyInfo": tgRes.TgUploadKeyInfo{}, "model.TgUploadFile": model.TgUploadFile{}, "model.TgUploadCall": model.TgUploadCall{}, "response.TgBotEndpoint": tgRes.TgBotEndpoint{},
 	} {
 		data, err := json.Marshal(value)
 		require.NoError(t, err)

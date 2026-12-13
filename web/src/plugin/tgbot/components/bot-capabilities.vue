@@ -108,7 +108,7 @@
   .capabilities {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0 22px;
+    gap: 0 16px;
     margin: 0;
   }
   .capability,
@@ -120,7 +120,7 @@
   }
   .capability {
     justify-content: space-between;
-    padding: 11px 0;
+    padding: 8px 0;
     font-size: 13px;
     border-bottom: 1px solid var(--el-border-color-lighter);
   }
