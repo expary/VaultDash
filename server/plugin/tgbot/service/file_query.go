@@ -175,13 +175,22 @@ func (s *TgBotService) GetTgShareList(ctx context.Context, owner uint, q request
 
 func (s *TgBotService) GetTgDeliveryList(ctx context.Context, owner uint, q request.TgFileSearch) ([]res.TgDeliveryInfo, int64, error) {
 	db := fileQuery(s.db.WithContext(ctx), "telegram_deliveries", owner, q, "r.title", "telegram_deliveries.user_id", "telegram_deliveries.link_code").Joins("LEFT JOIN telegram_resources r ON r.id = telegram_deliveries.resource_id AND r.owner_id = telegram_deliveries.owner_id")
+	// 先取每个用户在同一分享码下的最新任务，再筛选、计数和分页。重置链接后新旧码分开。
+	db = db.Where(`NOT EXISTS (SELECT 1 FROM telegram_deliveries newer
+		WHERE newer.owner_id = telegram_deliveries.owner_id
+		AND newer.bot_record_id = telegram_deliveries.bot_record_id
+		AND newer.share_id = telegram_deliveries.share_id
+		AND newer.user_id = telegram_deliveries.user_id
+		AND newer.link_code = telegram_deliveries.link_code
+		AND (newer.created_at > telegram_deliveries.created_at OR
+			(newer.created_at = telegram_deliveries.created_at AND newer.id > telegram_deliveries.id)))`)
 	if q.Status != "" {
 		db = db.Where("telegram_deliveries.status = ?", q.Status)
 	}
 	if q.ResourceID != 0 {
 		db = db.Where("telegram_deliveries.resource_id = ?", q.ResourceID)
 	}
-	return filePage[res.TgDeliveryInfo](db, "telegram_deliveries.*, r.title AS resource_title, telegram_deliveries.link_code AS share_code", "telegram_deliveries.id DESC", q)
+	return filePage[res.TgDeliveryInfo](db, "telegram_deliveries.*, r.title AS resource_title, telegram_deliveries.link_code AS share_code", "telegram_deliveries.created_at DESC, telegram_deliveries.id DESC", q)
 }
 
 func (s *TgBotService) GetTgResource(ctx context.Context, owner, id uint) (res.TgResourceDetail, error) {

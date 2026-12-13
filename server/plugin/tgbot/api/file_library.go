@@ -370,9 +370,9 @@ func (a *TgBotApi) DeleteTgShare(c *gin.Context) {
 	finish(c, tgBotService.DeleteTgShare(c.Request.Context(), utils.GetUserID(c), in.Uint()))
 }
 
-// GetTgDeliveryList 分页查询资源领取与发放进度
+// GetTgDeliveryList 按用户和分享链接分页查询最新领取进度
 // @Tags TgBot
-// @Summary 分页查询资源领取与发放进度
+// @Summary 按用户和分享链接分页查询最新领取进度
 // @Security ApiKeyAuth
 // @Produce application/json
 // @Param page query int false "页码" default(1) minimum(1) maximum(1000000)

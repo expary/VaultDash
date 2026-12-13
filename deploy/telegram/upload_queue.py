@@ -6,7 +6,9 @@ import http.client
 import ipaddress
 import json
 import os
+import re
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -15,7 +17,7 @@ CHUNK_SIZE = 16 * 1024 * 1024
 MAX_FILE_SIZE = 2000 * 1024 * 1024
 
 
-def request(host, port, key, action, body):
+def request(host, port, key, action, body=None):
     binary = isinstance(body, bytes)
     headers = {
         "X-Upload-Key": key,
@@ -23,8 +25,8 @@ def request(host, port, key, action, body):
     }
     conn = http.client.HTTPConnection(host, port, timeout=300)
     try:
-        payload = body if binary else json.dumps(body).encode()
-        conn.request("POST", "/tgBot/" + action, payload, headers)
+        payload = body if binary or body is None else json.dumps(body).encode()
+        conn.request("GET" if body is None else "POST", "/tgBot/" + action, payload, headers)
         response = conn.getresponse()
         if response.status != 200:
             raise RuntimeError(f"HTTP {response.status}")
@@ -51,8 +53,7 @@ def submit(job, post):
     manifest["items"] = [describe(path) for path in paths]
     task = post("createTgUploadTask", manifest)
     task_id = task["ID"]
-    status = task["status"]
-    if status == "receiving":
+    if task["status"] == "receiving":
         for path, remote in zip(paths, task["files"], strict=True):
             offset = remote["received"]
             with path.open("rb") as src:
@@ -65,10 +66,20 @@ def submit(job, post):
                         raise RuntimeError("分片偏移不一致，请重新运行清单核对进度")
                     offset = confirmed
         post("completeTgUploadTask", {"id": task_id})
-        status = "queued"
-    if status not in ("queued", "sending", "success"):
-        raise RuntimeError(f"任务 #{task_id} 状态为 {status}，请在上传任务页核对")
-    print(f"仓库 #{job['warehouseId']}  {job['requestId']}  任务 #{task_id}  {status}", flush=True)
+        task["status"] = "queued"
+    return task
+
+
+def report(task, show_link):
+    line = (f"仓库 #{task['warehouseId']}  {task['requestId']}  任务 #{task['ID']}  "
+            f"{task['status']}  已发 {task['sentFiles']}/{task['fileCount']}")
+    if task["resourceId"]:
+        line += f"  资源 #{task['resourceId']}"
+    if show_link and task.get("shareUrl"):
+        line += "  " + task["shareUrl"]
+    if task["status"] in ("failed", "uncertain", "cancelled"):
+        raise RuntimeError(line + "  " + (task.get("lastError") or "请核对任务状态"))
+    print(line, flush=True)
 
 
 def run_queue(args, warehouse, jobs):
@@ -78,40 +89,88 @@ def run_queue(args, warehouse, jobs):
         print(f"未设置 {key_name}", file=sys.stderr)
         return False
 
-    def post(action, body):
+    def call(action, body=None):
         return request(args.host, args.port, key, action, body)
 
-    for job in jobs:
-        try:
-            submit(job, post)
-        except (OSError, http.client.HTTPException, ValueError, KeyError, RuntimeError) as exc:
-            print(f"仓库 #{warehouse} 暂停在 {job['requestId']}，{exc}", file=sys.stderr)
-            return False
-    return True
+    pending = {}
+    label = ""
+    try:
+        # 同一仓库先按清单顺序提交，再轮询，避免等待前一项入库才提交下一项。
+        for job in jobs:
+            label = job["requestId"]
+            task = submit(job, call)
+            report(task, args.show_link)
+            if args.wait and task["status"] != "success":
+                pending[task["ID"]] = (task["status"], task["sentFiles"])
+        if args.status:
+            pending[args.status[1]] = None
+        deadline = time.monotonic() + args.timeout
+        while pending:
+            for task_id in list(pending):
+                label = f"任务 #{task_id}"
+                task = call(f"getTgUploadTask?id={task_id}")
+                progress = (task["status"], task["sentFiles"])
+                if pending[task_id] != progress:
+                    report(task, args.show_link)
+                if not args.wait or task["status"] == "success":
+                    del pending[task_id]
+                elif task["status"] == "receiving":
+                    raise RuntimeError("请用原清单继续上传文件")
+                else:
+                    pending[task_id] = progress
+            if pending:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    label = "任务 " + ", ".join(map(str, pending))
+                    raise RuntimeError("等待超时，后台仍会处理，可用 --status 查询")
+                time.sleep(min(3, remaining))
+        return True
+    except (OSError, http.client.HTTPException, ValueError, KeyError, RuntimeError) as exc:
+        print(f"仓库 #{warehouse} 暂停在 {label}，{exc}", file=sys.stderr)
+        return False
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("manifest", type=Path, help="JSON 任务清单")
+    parser.add_argument("manifest", type=Path, nargs="?", help="JSON 任务清单")
+    parser.add_argument("--status", type=int, nargs=2, metavar=("仓库编号", "任务编号"), help="只查询已有任务")
+    parser.add_argument("--wait", action="store_true", help="等待任务入库并显示进度")
+    parser.add_argument("--timeout", type=int, default=1800, help="每个仓库提交后的轮询等待秒数，默认 1800")
+    parser.add_argument("--show-link", action="store_true", help="显示已生成的分享链接，请勿用于公开日志")
     parser.add_argument("--host", default="127.0.0.1", help="上传监听器的回环或内网 IP")
     parser.add_argument("--port", type=int, default=9034)
     args = parser.parse_args()
-    address = ipaddress.ip_address(args.host)
+    if bool(args.manifest) == bool(args.status) or (args.status and min(args.status) <= 0):
+        parser.error("请指定清单，或使用 --status 仓库编号 任务编号")
+    if args.timeout <= 0 or not 1 <= args.port <= 65535:
+        parser.error("等待秒数必须为正数，端口应在 1 至 65535 之间")
+    try:
+        address = ipaddress.ip_address(args.host)
+    except ValueError:
+        parser.error("请填写有效的回环或内网 IP")
     if not address.is_loopback and not any(address in ipaddress.ip_network(net) for net in (
         "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"
     )):
         parser.error("仅可使用回环或内网 IP")
-    jobs = json.loads(args.manifest.read_text(encoding="utf-8"))
+    if args.status:
+        return 0 if run_queue(args, args.status[0], []) else 1
+    try:
+        jobs = json.loads(args.manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        parser.error(f"无法读取任务清单，{exc}")
     if not isinstance(jobs, list) or not jobs:
         parser.error("清单应为非空任务数组")
     queues = {}
     for job in jobs:
         if (not isinstance(job, dict) or type(job.get("warehouseId")) is not int
                 or job["warehouseId"] <= 0 or not isinstance(job.get("requestId"), str)
-                or not job["requestId"] or not isinstance(job.get("autoShare"), bool)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", job["requestId"])
+                or not isinstance(job.get("title", ""), str) or len(job.get("title", "")) > 128
+                or not isinstance(job.get("autoShare"), bool)
                 or not isinstance(job.get("paths"), list) or not 1 <= len(job["paths"]) <= 1000
                 or not all(isinstance(p, str) and p for p in job["paths"])):
-            parser.error("每项需要 warehouseId、固定 requestId、布尔值 autoShare 和 1 至 1000 个文件路径 paths")
+            parser.error("请检查 warehouseId、requestId（1 至 80 位英文、数字、短横线或下划线）、"
+                         "title（最多 128 字）、布尔值 autoShare 和 paths（1 至 1000 个文件路径）")
         queues.setdefault(job["warehouseId"], []).append(job)
     with ThreadPoolExecutor(max_workers=4) as workers:
         results = [workers.submit(run_queue, args, w, batch) for w, batch in queues.items()]

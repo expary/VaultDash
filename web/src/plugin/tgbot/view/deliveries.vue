@@ -1,5 +1,5 @@
 <template>
-  <FileList class="tg-compact tg-deliveries" title="领取记录" description="这里统计 Bot 成功发送的文件数量，无法判断用户是否已下载。" placeholder="搜索合集、用户 ID 或链接标识" :request="getTgDeliveryList" :states="DELIVERY_STATUS" :icon="DocumentChecked" empty="还没有领取记录">
+  <FileList class="tg-compact tg-deliveries" title="领取记录" description="同一用户在每个分享链接下只显示最新一次领取。进度按 Bot 发送结果统计。" placeholder="搜索合集、用户 ID 或链接标识" :request="getTgDeliveryList" :states="DELIVERY_STATUS" :icon="DocumentChecked" empty="还没有领取记录">
     <template #empty><p>用户通过分享链接领取文件后，可在此查看发送进度。</p></template>
     <template #default="{ row, bot }">
       <div class="tg-identity">

@@ -29,6 +29,8 @@ jobs:
         with:
           go-version-file: server/go.mod
           cache-dependency-path: server/go.sum
+      - name: Test Telegram account upload example offline
+        run: python3 -B -m unittest discover -s ../deploy/telegram
       - name: Run all Go tests
         run: go test -mod=readonly -count=1 ./...
       - name: Vet the Telegram plugin

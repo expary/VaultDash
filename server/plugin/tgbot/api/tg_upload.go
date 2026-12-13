@@ -185,9 +185,9 @@ func (a *TgBotApi) GetTgUploadTaskList(c *gin.Context) {
 	listFiles(c, tgBotService.GetTgUploadTaskList)
 }
 
-// GetTgUploadKeyList 分页查询上传接口及授权范围
+// GetTgUploadKeyList 分页查询上传接口及授权范围，默认仅可用密钥
 // @Tags TgBot
-// @Summary 分页查询上传接口及授权范围
+// @Summary 分页查询上传接口及授权范围，默认仅可用密钥
 // @Security ApiKeyAuth
 // @Produce application/json
 // @Param page query int false "页码" default(1)
@@ -196,7 +196,7 @@ func (a *TgBotApi) GetTgUploadTaskList(c *gin.Context) {
 // @Param botRecordId query int false "Bot 本地记录 ID"
 // @Param startCreatedAt query string false "开始时间"
 // @Param endCreatedAt query string false "结束时间"
-// @Param status query string false "状态"
+// @Param status query string false "默认仅可用密钥，传 revoked 查看已撤销密钥"
 // @Success 200 {object} response.Response{data=response.PageResult{list=[]response.TgUploadKeyInfo}}
 // @Failure 401 {object} response.Response "未登录或登录已过期"
 // @Router /tgBot/getTgUploadKeyList [get]

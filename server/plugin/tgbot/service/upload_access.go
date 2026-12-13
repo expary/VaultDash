@@ -94,10 +94,10 @@ func (s *TgBotService) RevokeTgUploadKey(ctx context.Context, owner, id uint) er
 }
 func (s *TgBotService) GetTgUploadKeyList(ctx context.Context, owner uint, q request.TgFileSearch) ([]res.TgUploadKeyInfo, int64, error) {
 	db := fileQuery(s.db.WithContext(ctx), "telegram_upload_keys", owner, q, "telegram_upload_keys.name", "w.name").Joins("LEFT JOIN telegram_warehouses w ON w.id = telegram_upload_keys.warehouse_id AND w.owner_id = telegram_upload_keys.owner_id")
-	if q.Status == "enabled" {
-		db = db.Where("revoked_at IS NULL")
-	} else if q.Status == "revoked" {
+	if q.Status == "revoked" {
 		db = db.Where("revoked_at IS NOT NULL")
+	} else {
+		db = db.Where("revoked_at IS NULL")
 	}
 	return filePage[res.TgUploadKeyInfo](db, "telegram_upload_keys.*,w.name AS warehouse_name", "telegram_upload_keys.id DESC", q)
 }

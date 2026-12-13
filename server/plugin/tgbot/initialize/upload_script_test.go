@@ -96,4 +96,36 @@ func TestUploadQueueScript(t *testing.T) {
 		require.False(t, task.AutoShare)
 	}
 	require.EqualValues(t, 4, chunkCount.Load())
+
+	check := func(args ...string) (string, error) {
+		args = append([]string{"../../../../deploy/telegram/upload_queue.py", "--port", port}, args...)
+		out, err := exec.CommandContext(t.Context(), python, args...).CombinedOutput()
+		require.NotContains(t, string(out), "vd_")
+		return string(out), err
+	}
+	first := results[0]
+	status := []string{"--status", fmt.Sprint(first.WarehouseID), fmt.Sprint(first.ID)}
+	out, err := check(status...)
+	require.NoError(t, err, out)
+	require.Contains(t, out, "queued")
+	out, err = check(append(status, "--wait", "--timeout", "1")...)
+	require.Error(t, err)
+	require.Contains(t, out, "等待超时")
+	share := model.TgShare{OwnerID: a.OwnerID, BotRecordID: a.ID, ResourceID: 42, Code: "R_demo", Enabled: true}
+	require.NoError(t, db.Create(&share).Error)
+	require.NoError(t, db.Model(&first).Updates(map[string]any{
+		"status": "success", "resource_id": share.ResourceID, "share_id": share.ID, "sent_files": 1,
+	}).Error)
+	out, err = check(status...)
+	require.NoError(t, err, out)
+	require.Contains(t, out, "资源 #42")
+	require.NotContains(t, out, "R_demo")
+	out, err = check(append(status, "--wait", "--show-link")...)
+	require.NoError(t, err, out)
+	require.Contains(t, out, "https://t.me/files_test_bot?start=R_demo")
+	require.NoError(t, db.Model(&first).Update("status", "uncertain").Error)
+	out, err = check(status...)
+	require.Error(t, err)
+	require.Contains(t, out, "uncertain")
+	require.EqualValues(t, 4, chunkCount.Load())
 }

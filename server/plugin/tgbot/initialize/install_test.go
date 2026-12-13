@@ -40,14 +40,14 @@ func TestInstallRespectsExistingPermissions(t *testing.T) {
 	require.Equal(t, "files", menus[2].Path)
 	var buttons []string
 	require.NoError(t, db.Model(&system.SysBaseMenuBtn{}).Where("sys_base_menu_id = ?", menus[2].ID).Order("id").Pluck("name", &buttons).Error)
-	require.Equal(t, []string{"warehouses", "resources", "shares", "deliveries", "uploads", "interfaces"}, buttons)
+	require.Equal(t, []string{"warehouses", "resources", "shares", "deliveries", "interfaces"}, buttons)
 	var count int64
 	require.NoError(t, db.Model(&system.SysApi{}).Count(&count).Error)
 	require.EqualValues(t, 43, count)
 	require.NoError(t, db.Model(&system.SysAuthorityMenu{}).Where("sys_authority_authority_id = ?", "888").Count(&count).Error)
 	require.EqualValues(t, 3, count)
 	require.NoError(t, db.Model(&system.SysAuthorityBtn{}).Where("authority_id = ? AND sys_menu_id = ?", 888, menus[2].ID).Count(&count).Error)
-	require.EqualValues(t, 6, count)
+	require.EqualValues(t, 5, count)
 	require.NoError(t, db.Model(&adapter.CasbinRule{}).Where("v0 = ?", "888").Count(&count).Error)
 	require.EqualValues(t, 43, count)
 	// An administrator can revoke access to the menu and individual operations.
@@ -167,4 +167,26 @@ func TestInstallRetiresOnlyEndpointSwitch(t *testing.T) {
 		require.NoError(t, db.Model(&adapter.CasbinRule{}).Where("v1 IN ?", []string{status, retired}).Pluck("v0", &allowed).Error)
 		require.Equal(t, []string{"129"}, allowed)
 	}
+}
+
+func TestRetireOnlyFileUploadTab(t *testing.T) {
+	db := installTestDB(t)
+	require.NoError(t, Install(db))
+	var menu system.SysBaseMenu
+	require.NoError(t, db.Where("name = ?", "TelegramFiles").First(&menu).Error)
+	for _, id := range []uint{menu.ID, menu.ID + 1} {
+		btn := system.SysBaseMenuBtn{SysBaseMenuID: id, Name: "uploads"}
+		require.NoError(t, db.Create(&btn).Error)
+		require.NoError(t, db.Create(&system.SysAuthorityBtn{SysMenuID: id, AuthorityId: 123, SysBaseMenuBtnID: btn.ID}).Error)
+	}
+	require.NoError(t, Install(db))
+	require.NoError(t, Install(db))
+	var btns []system.SysBaseMenuBtn
+	require.NoError(t, db.Where("name = ?", "uploads").Find(&btns).Error)
+	require.Len(t, btns, 1)
+	require.Equal(t, menu.ID+1, btns[0].SysBaseMenuID)
+	var grants []system.SysAuthorityBtn
+	require.NoError(t, db.Where("authority_id = ?", 123).Find(&grants).Error)
+	require.Len(t, grants, 1)
+	require.Equal(t, btns[0].ID, grants[0].SysBaseMenuBtnID)
 }

@@ -6,6 +6,8 @@
 
 ## Done
 
+- [Telegram 批量上传与接口管理](done/telegram-batch-guide.md)（2026-12-14）移除上传任务标签，隐藏撤销密钥，精简列表，新增弹窗文档、账号上传示例和脚本结果查询。
+- [Telegram 领取记录仅显示最新一次](done/telegram-latest-deliveries.md)（2026-12-14）按用户和分享链接展示最新进度，保留历史与计数。
 - [Telegram 文件管理紧凑列表](done/telegram-compact-lists.md)（2026-12-14）收紧资源、分享、领取记录和筛选区，保留常用操作与状态。
 - [Telegram 连续发放节奏](done/telegram-delivery-pacing.md)（2026-12-14）少量文件维持原速，同一收件人连续收到多条后短暂停顿，再自动继续。
 - [Telegram 上传管理员头像与免审加入码](done/telegram-upload-invite.md)（2026-12-14）管理员和待审用户头像、直接移除、六位码免审加入，修复本地服务下资源上传者头像缺失。

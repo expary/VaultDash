@@ -2,7 +2,7 @@
   <section class="local-service" aria-label="本地 Bot API 服务">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="flex flex-wrap items-center gap-2" aria-live="polite">
-        <h2 class="text-base font-semibold">本地 Bot API 服务</h2>
+        <h2 class="text-sm font-semibold">本地 Bot API 服务</h2>
         <el-tag v-if="loading" size="small" type="info">检测中</el-tag>
         <el-tag v-else-if="info?.localReady" size="small" type="success">已就绪</el-tag>
         <el-tag v-else size="small" type="warning">{{ info ? '未就绪' : '检测失败' }}</el-tag>
@@ -46,9 +46,9 @@
 <style scoped>
   .local-service {
     display: grid;
-    gap: 8px;
+    gap: 4px;
     min-width: 0;
-    padding: 16px;
+    padding: 9px 12px;
     border: 1px solid var(--el-border-color-lighter);
     border-radius: 12px;
     background: var(--el-bg-color);
@@ -58,7 +58,8 @@
     flex-wrap: wrap;
     gap: 4px 20px;
     color: var(--el-text-color-regular);
-    font-size: 13px;
+    font-size: 12px;
     line-height: 1.6;
+    overflow-wrap: anywhere;
   }
 </style>

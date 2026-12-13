@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
 	"github.com/stretchr/testify/require"
@@ -172,4 +173,65 @@ func TestUploadInviteHTTP(t *testing.T) {
 	fresh := send("POST", change, body)["data"].(map[string]any)["code"]
 	require.NotEqual(t, code, fresh)
 	require.Equal(t, fresh, send("GET", read, "")["data"].(map[string]any)["code"])
+}
+
+func TestLatestDeliveriesBeforeFilteringAndPaging(t *testing.T) {
+	db, bot, owner, send := botHTTPFixture(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	add := func(n int64, account, botID, share uint, user, code, status string, seconds int) {
+		t.Helper()
+		row := model.TgDelivery{CreatedAt: now.Add(time.Duration(seconds) * time.Second), UpdateID: n, OwnerID: account, BotRecordID: botID, ShareID: share, ResourceID: 1, UserID: user, LinkCode: code, Mode: "catalog", Status: status}
+		require.NoError(t, db.Create(&row).Error)
+	}
+	add(1, 1, bot.ID, 1, "700", "alpha", "success", 0)
+	add(2, 1, bot.ID, 1, "700", "alpha", "success", 1)
+	add(3, 1, bot.ID, 1, "700", "alpha", "failed", 1)
+	add(4, 1, bot.ID, 1, "701", "alpha", "success", 2)
+	add(5, 1, bot.ID, 2, "700", "beta", "success", 3)
+	add(6, 1, bot.ID, 1, "700", "reset", "success", 4)
+	add(7, 1, bot.ID+1, 1, "700", "alpha", "success", 5)
+	add(8, 2, bot.ID, 1, "700", "alpha", "success", 6)
+	add(9, 1, bot.ID, 1, "700", "alpha", "success", 0)
+	check := func(query string, total int, ids ...int) {
+		t.Helper()
+		result := send("GET", "getTgDeliveryList?"+query, "")
+		require.EqualValues(t, 0, result["code"])
+		data := result["data"].(map[string]any)
+		require.EqualValues(t, total, data["total"])
+		list := data["list"].([]any)
+		require.Len(t, list, len(ids))
+		for i, id := range ids {
+			require.EqualValues(t, id, list[i].(map[string]any)["ID"])
+		}
+	}
+	check("pageSize=3", 5, 7, 6, 5)
+	check("pageSize=3&page=2", 5, 4, 3)
+	check("botRecordId=1&status=success&keyword=alpha", 1, 4)
+	check("botRecordId=1&keyword=700&status=failed", 1, 3)
+	check("botRecordId=1&endCreatedAt="+now.Format(time.RFC3339), 0)
+	*owner = 2
+	check("", 1, 8)
+	var n int64
+	require.NoError(t, db.Model(&model.TgDelivery{}).Count(&n).Error)
+	require.EqualValues(t, 9, n)
+}
+
+func TestUploadKeyListHidesRevokedAndPreservesCalls(t *testing.T) {
+	db, bot, _, send := botHTTPFixture(t)
+	for i, name := range []string{"first", "second"} {
+		key := model.TgUploadKey{OwnerID: 1, BotRecordID: bot.ID, WarehouseID: 1, Name: name, Digest: name, AllowedIPs: []string{"127.0.0.1"}}
+		require.NoError(t, db.Create(&key).Error)
+		if i == 1 {
+			require.NoError(t, db.Create(&model.TgUploadCall{OwnerID: 1, BotRecordID: bot.ID, KeyID: key.ID, Success: true, Action: "getTgUploadTask"}).Error)
+		}
+	}
+	require.EqualValues(t, 0, send("DELETE", "revokeTgUploadKey?id=2", "")["code"])
+	for _, q := range []string{"", "&status=enabled"} {
+		data := send("GET", "getTgUploadKeyList?pageSize=1"+q, "")["data"].(map[string]any)
+		require.EqualValues(t, 1, data["total"])
+		require.Equal(t, "first", data["list"].([]any)[0].(map[string]any)["name"])
+	}
+	require.EqualValues(t, 0, send("GET", "getTgUploadKeyList?keyword=second", "")["data"].(map[string]any)["total"])
+	require.EqualValues(t, 1, send("GET", "getTgUploadKeyList?keyword=second&status=revoked", "")["data"].(map[string]any)["total"])
+	require.EqualValues(t, 1, send("GET", "getTgUploadCallList?keyId=2", "")["data"].(map[string]any)["total"])
 }

@@ -6763,7 +6763,7 @@ const docTemplate = `{
                 "tags": [
                     "TgBot"
                 ],
-                "summary": "分页查询资源领取与发放进度",
+                "summary": "按用户和分享链接分页查询最新领取进度",
                 "parameters": [
                     {
                         "maximum": 1000000,
@@ -7510,7 +7510,7 @@ const docTemplate = `{
                 "tags": [
                     "TgBot"
                 ],
-                "summary": "分页查询上传接口及授权范围",
+                "summary": "分页查询上传接口及授权范围，默认仅可用密钥",
                 "parameters": [
                     {
                         "type": "integer",
@@ -7553,7 +7553,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "状态",
+                        "description": "默认仅可用密钥，传 revoked 查看已撤销密钥",
                         "name": "status",
                         "in": "query"
                     }

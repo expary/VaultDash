@@ -1,0 +1,150 @@
+# 批量上传到 Telegram 文件 Bot
+
+本地 Bot API 运行在 VaultDash 所在的服务器上。你可以从手机或电脑用自己的 Telegram 账号给 Bot 发文件，也可以让程序直接提交文件清单。一个合集交给一个 Bot，需要分流时按合集选择不同 Bot。
+
+| 文件从哪里来 | 使用方式 | 需要的授权 | 去哪里看结果 |
+| --- | --- | --- | --- |
+| Telegram 个人账号，手工发送或已有账号程序 | 私聊目标 Bot，或调用 [account_upload.py](account_upload.py) | 每个目标 Bot 的上传管理员权限 | 私聊里的「已保存」、分享 ID 和可用链接 |
+| 电脑或服务器上的一批文件 | [upload_queue.py](upload_queue.py) + [jobs.json 示例](jobs.example.json) | 对应仓库的接口密钥、允许的来源 IP | 命令行 `--wait` 或 `--status` |
+| 已有业务后端 | 直接调用下方六个 HTTP 接口 | 同上 | `getTgUploadTask` |
+
+VaultDash 后台账号用于管理 Bot、仓库和密钥。个人账号的六位加入码只在 Telegram 私聊里使用。脚本接口用仓库密钥，不需要后台登录凭据或 Bot Token。`127.0.0.1:8081` 只供服务器内部的 VaultDash 使用。
+
+## 一、用个人账号给 Bot 发一批文件
+
+### 首次授权
+
+1. 在「Bot 管理」同步用户名，在「文件仓库」为目标 Bot 绑定已启用的私密群。进入「接收设置」，选择默认仓库并开启接收。先确认没有别的程序同时接收这个 Bot 的更新。
+2. 已经在该 Bot 的「上传管理员」中可以跳过申请。其他账号私聊发送 `/apply`，由管理员在「接收设置 → 上传申请」允许。持有该 Bot 免审加入码的账号也可发送 `/apply ` 后接六位数字，保留前导零。加入码由管理员手动刷新，刷新后旧码失效。
+3. 申请命令隐藏。只有新授权成功才回复「通过」。等待审批、被拒绝、错码、重复操作或已有权限时保持静默。用 `/help` 检查是否能看到「文件收录」。不要把加入码放进群聊、代码或日志。
+
+### 先在私聊走通一个合集
+
+| 顺序 | 在同一私聊里操作 | 应看到的结果 |
+| --- | --- | --- |
+| 1 | 单独发 `/new 课程 A` | Bot 显示「课程 A」和「已收录 0 个文件」 |
+| 2 | 依次发送 `01.mp4`、`02.mp4`，等客户端传完 | 进度更新为 2 个文件。Bot 通常编辑原消息 |
+| 3 | 发 `/preview` | 核对文件总数和顺序，预览最多列出前 30 项 |
+| 4 | 确认无误后发一次 `/done` | 「已保存」、分享 ID，分享可用时显示领取链接 |
+
+课程 B 上传给另一个 Bot，重复这四步即可。每个 Bot 单独授权，私聊新建合集进入该 Bot 的默认仓库。同一账号在同一个私聊同时只保留一个手动草稿。收录中发送的普通文字也会进入合集，文字不计入文件数。若已开启自动收录，草稿之外的单个文件和相册会各自成集，跨多批文件请先发 `/new`。
+
+- 改标题用 `/title 新标题`。追加时用 `/list` 找到目标，发送 `/append R_…`，把 `R_…` 换成分享链接 `start=` 后的完整分享 ID，保留 `R_`。追加完再发 `/done`，指向该合集的链接共用更新后的目录。
+- 放弃本次草稿用 `/cancel`，原始群消息仍保留。网络中断先核对 `/preview`、`/list` 和后台资源，避免重复发送已收录文件。
+
+### 接入已经登录的个人账号程序
+
+[account_upload.py](account_upload.py) 面向 Python 3.11+ 和 Telethon 1.x 的已登录个人账号客户端。把它放在现有程序旁边，由现有程序传入已连接的 `client`。示例不读取登录资料，也不会代替你申请权限。只在你控制的客户端中操作，先核对 Bot 用户名和目标仓库。
+
+```python
+import asyncio
+from account_upload import upload_collection
+
+async def upload_courses(client):
+    # 替换成已授权的两个文件 Bot 和本地路径。同一 Bot 的多个合集依次执行。
+    batches = {
+        "@your_a_bot": [("课程 A", ["a/01.mp4", "a/02.mp4"]), ("课程 C", ["c/01.mp4"])],
+        "@your_b_bot": [("课程 B", ["b/01.mp4"])],
+    }
+
+    async def send_one_queue(bot, jobs):
+        results = []
+        for title, paths in jobs:
+            result = await upload_collection(client, bot, title, paths, timeout=180)
+            # result["shareId"] 和 result["shareUrl"] 可写入自己的业务记录，勿输出到公共日志。
+            results.append((title, result))
+        return results
+
+    return await asyncio.gather(*(send_one_queue(bot, jobs) for bot, jobs in batches.items()),
+                                return_exceptions=True)
+```
+
+在已有异步程序中调用 `results = await upload_courses(client)`。每个返回项与一个 Bot 队列对应，失败的队列返回异常对象并停止，其他队列继续。示例以原文件形式逐个上传，间隔一秒。核对收录数后才发 `/done`，同时检查进度消息的编辑和新消息。`timeout` 是每次等待 Bot 回复的秒数。遇到已存在草稿、超时、限流或跳过文件时，先检查该私聊的状态。账号方式没有 HTTP 的 `requestId` 去重，勿自动重放整批。
+
+## 二、用仓库密钥从电脑或服务器批量上传
+
+### 连接和分流
+
+1. 打开「TG 文件管理 → 接口管理 → 创建接口密钥」。仓库 A 绑定 Bot A，仓库 B 绑定 Bot B，分别创建密钥。明文只显示一次，保存到安全位置。撤销后密钥从列表和筛选项中移除，历史调用记录保留。
+2. 本机执行指在 VaultDash 服务器上执行。默认地址是 `http://127.0.0.1:9034`，允许来源填 `127.0.0.1`。个人电脑上的 `127.0.0.1` 指向电脑自己。可以将文件和脚本放到服务器，或按[部署说明](README.md)通过受信内网或 VPN 接入。
+3. 异机模式下管理员将 `VAULTDASH_TG_UPLOAD_LISTEN` 设成服务器私网地址，如 `10.20.0.5:9034`，重启 VaultDash 并限制防火墙和密钥允许的直连来源 IP。调用时追加 `--host 10.20.0.5 --port 9034`。独立入口使用 HTTP，只在受信网络使用。不要在公网开放 8081 或 9034。
+
+### 准备清单
+
+示例使用 Python 3.11+ 标准库。在 `upload_queue.py` 所在目录运行下列命令。以下用 23 和 45 举例，替换成页面的**仓库编号**，不要填接口编号、Bot 编号或群 ID。只有一个仓库时，删除另一项任务和它的环境变量。用 Bash 依次输入密钥，避免写入命令历史。
+
+```bash
+read -rsp '仓库 23 密钥 ' VAULTDASH_UPLOAD_KEY_23
+echo
+export VAULTDASH_UPLOAD_KEY_23
+read -rsp '仓库 45 密钥 ' VAULTDASH_UPLOAD_KEY_45
+echo
+export VAULTDASH_UPLOAD_KEY_45
+```
+
+将 [jobs.example.json](jobs.example.json) 复制为 `jobs.json`，填写真实文件路径。相对路径从运行命令时的工作目录解析。
+
+```json
+[
+  {"warehouseId": 23, "requestId": "course-a-001", "title": "课程 A", "autoShare": true, "paths": ["a/01.mp4", "a/02.mp4"]},
+  {"warehouseId": 45, "requestId": "course-b-001", "title": "课程 B", "autoShare": false, "paths": ["b/01.mp4"]}
+]
+```
+
+- 每一项对应一个合集，`paths` 按发送顺序填写。每项 1 至 1000 个文件，单文件大于 0 且最多 2000 MiB。`title` 最多 128 个字符，省略时取第一个文件名。
+- `autoShare` 在脚本清单中必填。课程 A 入库并按 Bot 默认规则生成分享，需要同步 Bot 用户名并开启接收。课程 B 只入库，稍后可在「资源管理」分享，不要求开启接收。
+- `requestId` 由 1 至 80 个英文字母、数字、下划线或短横线组成。同一密钥下新合集换新编号。断线用相同密钥和原清单重跑，程序从服务端确认的偏移继续。修改文件内容、标题或顺序后复用原编号会被拒绝。
+- 脚本最多同时提交 4 个仓库，同一仓库按清单顺序提交。服务端按 Bot 排队，每个进程最多并行处理 4 个 Bot。一个 Bot 被限流不会把它的文件改投给其他 Bot。
+
+### 提交和查询
+
+```bash
+# 只提交，记下每行返回的任务编号
+python3 upload_queue.py jobs.json
+
+# 也可以提交后等待入库，私密终端需要查看链接时才加 --show-link
+python3 upload_queue.py jobs.json --wait --timeout 1800 --show-link
+
+# 单独查看仓库 23 的任务 123，不需要原文件或清单
+python3 upload_queue.py --status 23 123
+python3 upload_queue.py --status 23 123 --wait --show-link
+```
+
+`queued` 表示文件已交给后台排队。`--wait` 在每个仓库提交后轮询，进度变化时输出已发文件数，`success` 时输出资源编号。默认等待 1800 秒，超时退出不会取消后台任务。带 `--show-link` 才会打印可用链接。遇到错误脚本返回非零退出码。完成后可用 `unset VAULTDASH_UPLOAD_KEY_23 VAULTDASH_UPLOAD_KEY_45` 清理当前 Shell 的变量。
+
+## 三、自己的程序直接调用 HTTP
+
+默认基址为 `http://127.0.0.1:9034/tgBot/`，路径不加 `/api`。以下请求都带 `X-Upload-Key: <对应仓库密钥>`。服务端校验直连 IP，同一任务只能用创建它的密钥操作。JSON 请求使用 `Content-Type: application/json`。检查 HTTP 状态和响应的 `code`，只有 `code == 0` 才读取 `data`，否则查看 `msg`。不要记录请求头或完整的含链接响应。
+
+### 可复现的 3 字节示例
+
+1. `POST createTgUploadTask`，下例文件为 ASCII 文本 `abc`，无换行。实际接入请对每个文件计算完整 SHA-256，填写字节数、纯文件名和 64 位小写十六进制摘要。
+
+```json
+{
+  "warehouseId": 23,
+  "requestId": "demo-001",
+  "title": "资料",
+  "autoShare": false,
+  "items": [{"fileName":"demo.txt","fileSize":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]
+}
+```
+
+2. 读取响应 `data.ID`，用它替换下文的 123。若状态为 `receiving`，按 `data.files` 中的 `position` 和 `received` 继续。第一次调用 `POST uploadTgFileChunk?id=123&position=1&offset=0`，请求类型为 `application/octet-stream`，正文恰好是 `abc` 三个字节。成功响应的 `data` 为数字 `3`。每片最多 16 MiB，每个文件位置从 1 开始、字节偏移从 0 开始，按返回的偏移继续。
+3. 所有文件传完后 `POST completeTgUploadTask`，正文 `{"id":123}`。若创建时已返回 `queued`、`sending` 或 `success`，直接查询结果即可。
+4. `GET getTgUploadTask?id=123` 查询状态。`data.files[].received` 是每个文件的断点，`sentFiles/fileCount` 是发送进度。收到 `success` 后读取 `resourceId` 和可选的 `shareUrl`。未自动分享或分享已停用时链接可能为空。
+
+服务端已配置 `VAULTDASH_TG_IMPORT_DIR` 且文件就在服务器上时，创建请求可把 `items` 换成 `"files":["a/01.mp4","a/02.mp4"]`。文件必须位于 `VAULTDASH_TG_IMPORT_DIR/<VaultDash 账号编号>/<仓库编号>/` 下，使用相对路径。两种字段只能选一种。目录导入创建后直接排队，入库前保留原文件。
+
+### 失败、超时与取消
+
+| 现象或状态 | 处理方法 |
+| --- | --- |
+| 无法连接 | 检查脚本运行位置、监听地址及内网连接。未配置 `VAULTDASH_TG_UPLOAD_LISTEN` 时独立入口关闭 |
+| 密钥或来源 IP 未获授权 | 检查密钥是否已撤销、所属仓库和实际来源 IP。新密钥无法接管旧密钥的任务 |
+| `receiving` | 继续分片或重跑原清单，传完再提交 |
+| `queued`、`sending` | 等待或稍后再次查询，发送多个文件时可能重新进入队列 |
+| `failed` | 查看 `lastError`，修复仓库权限、文件或接收设置后，向 `POST retryTgUploadTask` 提交 `{"id":123}` |
+| `uncertain` | Telegram 回执不明，先人工检查仓库。只有确认需要重发且接受可能重复时，才向重试接口传 `{"id":123,"confirm":true}` |
+| 取消 | `POST cancelTgUploadTask`，正文 `{"id":123}`。发送中和已成功的任务不能取消。取消只清理本地暂存，已发出的群消息仍保留 |
+| `cancelled` | 任务已取消。确需重新导入时核对仓库并用新请求编号创建 |

@@ -25,9 +25,6 @@ export const FILE_TABS = [
     load: () => import('./view/deliveries.vue')
   },
   {
-    key: 'uploads', label: '上传任务', name: 'TelegramUploads', load: () => import('./view/uploads.vue')
-  },
-  {
     key: 'interfaces', label: '接口管理', name: 'TelegramInterfaces', load: () => import('./view/interfaces.vue')
   }
 ]
@@ -38,3 +35,11 @@ export const fileRedirects = FILE_TABS.map(({ key, name }) => ({
   meta: { closeTab: true },
   redirect: { path: '/layout/telegram/files', hash: '#' + key }
 }))
+
+// 旧书签转到批量接口说明，仍由文件管理页面校验标签权限。
+fileRedirects.push({
+  name: 'TelegramUploads',
+  path: '/layout/telegram/uploads',
+  meta: { closeTab: true },
+  redirect: { path: '/layout/telegram/files', hash: '#interfaces' }
+})

@@ -37,8 +37,9 @@
   // GVA 顶部页签按路由名、query 和 params 区分，使用 hash 让各项共用一个页签。
   const activeTab = computed({
     get() {
+      const hash = route.hash === '#uploads' ? '#interfaces' : route.hash
       return (
-        tabs.find((tab) => '#' + tab.key === route.hash)?.key || tabs[0]?.key
+        tabs.find((tab) => '#' + tab.key === hash)?.key || tabs[0]?.key
       )
     },
     set(key) {

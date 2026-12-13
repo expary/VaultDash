@@ -37,26 +37,34 @@ func Menu(tx *gorm.DB) error {
 			return err
 		}
 	}
-	return installUploadTabs(tx, menus[2].ID)
+	return installInterfaceTab(tx, menus[2].ID)
 }
 
-// 升级旧页面时只添加新按钮，不恢复已被管理员撤销的权限。
-func installUploadTabs(tx *gorm.DB, menuID uint) error {
+// 只移除旧上传页的按钮和关联授权，保留脚本接口、任务及其他标签的权限。
+func installInterfaceTab(tx *gorm.DB, menuID uint) error {
+	var obsolete []uint
+	if err := tx.Model(&system.SysBaseMenuBtn{}).Where("sys_base_menu_id = ? AND name = ?", menuID, "uploads").Pluck("id", &obsolete).Error; err != nil {
+		return err
+	}
+	if len(obsolete) > 0 {
+		if err := tx.Where("sys_menu_id = ? AND sys_base_menu_btn_id IN ?", menuID, obsolete).Delete(&system.SysAuthorityBtn{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Delete(&system.SysBaseMenuBtn{}, obsolete).Error; err != nil {
+			return err
+		}
+	}
+	btn := system.SysBaseMenuBtn{SysBaseMenuID: menuID, Name: "interfaces", Desc: "接口管理"}
+	r := tx.Where("sys_base_menu_id = ? AND name = ?", menuID, btn.Name).FirstOrCreate(&btn)
+	if r.Error != nil || r.RowsAffected == 0 {
+		return r.Error
+	}
 	var granted int64
 	if err := tx.Model(&system.SysAuthorityMenu{}).Where("sys_base_menu_id = ? AND sys_authority_authority_id = ?", menuID, 888).Count(&granted).Error; err != nil {
 		return err
 	}
-	for _, tab := range []struct{ key, title string }{{"uploads", "上传任务"}, {"interfaces", "接口管理"}} {
-		btn := system.SysBaseMenuBtn{SysBaseMenuID: menuID, Name: tab.key, Desc: tab.title}
-		r := tx.Where("sys_base_menu_id = ? AND name = ?", menuID, tab.key).FirstOrCreate(&btn)
-		if r.Error != nil {
-			return r.Error
-		}
-		if r.RowsAffected > 0 && granted != 0 {
-			if err := tx.Create(&system.SysAuthorityBtn{AuthorityId: 888, SysMenuID: menuID, SysBaseMenuBtnID: btn.ID}).Error; err != nil {
-				return err
-			}
-		}
+	if granted != 0 {
+		return tx.Create(&system.SysAuthorityBtn{AuthorityId: 888, SysMenuID: menuID, SysBaseMenuBtnID: btn.ID}).Error
 	}
 	return nil
 }

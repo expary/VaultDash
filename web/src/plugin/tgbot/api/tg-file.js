@@ -138,7 +138,7 @@ export const resetTgShare = (data) => fileRequest('post', 'resetTgShare', data)
 export const deleteTgShare = (params) => fileRequest('delete', 'deleteTgShare', params)
 
 // @Tags TgBot
-// @Summary 分页查询资源领取与发放进度
+// @Summary 按用户和分享链接分页查询最新领取进度
 // @Security ApiKeyAuth
 // @Router /tgBot/getTgDeliveryList [get]
 export const getTgDeliveryList = (params) => fileRequest('get', 'getTgDeliveryList', params)

@@ -61,12 +61,12 @@ func Api(tx *gorm.DB) error {
 		{"POST", "/tgBot/cancelTgUploadTask", "", "取消上传并删除任务临时文件"},
 		{"GET", "/tgBot/getTgUploadTask", "", "查询上传任务及文件进度"},
 		{"GET", "/tgBot/getTgUploadTaskList", "", "分页查询上传任务"},
-		{"GET", "/tgBot/getTgUploadKeyList", "", "分页查询上传接口及授权范围"},
+		{"GET", "/tgBot/getTgUploadKeyList", "", "分页查询上传接口及授权范围，默认仅可用密钥"},
 		{"GET", "/tgBot/getTgUploadCallList", "", "分页查询上传接口调用记录"},
 		{"POST", "/tgBot/createTgUploadKey", "", "登记仓库上传密钥摘要及 IP 白名单"},
 		{"DELETE", "/tgBot/revokeTgUploadKey", "", "撤销上传密钥"},
 		{"GET", "/tgBot/getTgBotEndpoint", "", localStatusDescription},
-		{"GET", "/tgBot/getTgDeliveryList", "", "分页查询资源领取与发放进度"},
+		{"GET", "/tgBot/getTgDeliveryList", "", "按用户和分享链接分页查询最新领取进度"},
 	}
 	for _, endpoint := range endpoints {
 		api := system.SysApi{ApiGroup: "Telegram Bot", Method: endpoint.method, Path: endpoint.path, Description: endpoint.description}
