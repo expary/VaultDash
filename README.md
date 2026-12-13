@@ -4,11 +4,11 @@
 </div>
 
 <div align=center>
-<img src="https://img.shields.io/badge/golang-1.20-blue"/>
-<img src="https://img.shields.io/badge/gin-1.9.1-lightBlue"/>
+<img src="https://img.shields.io/badge/golang-1.26.10-blue"/>
+<img src="https://img.shields.io/badge/gin-1.12.0-lightBlue"/>
 <img src="https://img.shields.io/badge/vue-3.3.4-brightgreen"/>
 <img src="https://img.shields.io/badge/element--plus-2.3.8-green"/>
-<img src="https://img.shields.io/badge/gorm-1.25.2-red"/>
+<img src="https://img.shields.io/badge/gorm-1.31.2-red"/>
 <img src="https://gitcode.com/flipped-aurora/gin-vue-admin/star/badge.svg"/>
 </div>
 
@@ -102,8 +102,8 @@ Gin-vue-admin 的成长离不开大家的支持，如果你愿意为 gin-vue-adm
 ## 2. 使用说明
 
 ```
-- node版本 > v18.16.0
-- golang版本 >= v1.22
+- Node.js 版本 ^22.22.2 || ^24.15.0 || >=26.0.0（CI 使用 Node.js 22）
+- Go 版本 >= 1.26.10
 - IDE推荐：Goland
 ```
 
