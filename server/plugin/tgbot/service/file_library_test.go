@@ -36,8 +36,8 @@ func newFileFixture(t *testing.T) *fileFixture {
 	require.NoError(t, s.db.Create(&f.warehouse).Error)
 	f.cfg = model.TgFileConfig{OwnerID: 10, BotRecordID: id, DefaultWarehouseID: f.warehouse.ID, AdminIDs: []string{"700"}, Enabled: true, Mode: "all", Status: "running", Protect: true}
 	s.client.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
-		require.Equal(t, "https", r.URL.Scheme)
-		require.Equal(t, "api.telegram.org", r.URL.Host)
+		require.Equal(t, "http", r.URL.Scheme)
+		require.Equal(t, "127.0.0.1:8081", r.URL.Host)
 		method := path.Base(r.URL.Path)
 		var data map[string]any
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&data))

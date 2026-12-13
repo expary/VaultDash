@@ -263,43 +263,16 @@ func (a *TgBotApi) RevokeTgUploadKey(c *gin.Context) {
 	finish(c, tgBotService.RevokeTgUploadKey(c.Request.Context(), utils.GetUserID(c), in.ID))
 }
 
-// GetTgBotEndpoint 检查本地 Telegram 服务及 Bot API 模式
+// GetTgBotEndpoint 检查本地 Telegram Bot API 服务
 // @Tags TgBot
-// @Summary 检查本地 Telegram 服务及 Bot API 模式
+// @Summary 检查本地 Telegram Bot API 服务
 // @Security ApiKeyAuth
 // @Produce application/json
-// @Param id query int true "记录 ID" minimum(1)
 // @Success 200 {object} response.Response{data=response.TgBotEndpoint}
 // @Failure 401 {object} response.Response "未登录或登录已过期"
 // @Router /tgBot/getTgBotEndpoint [get]
 func (a *TgBotApi) GetTgBotEndpoint(c *gin.Context) {
-	var in request.TgUploadAction
-	if c.ShouldBindQuery(&in) != nil {
-		response.FailWithMessage("请检查记录编号", c)
-		return
-	}
-	data, err := tgBotService.GetTgBotEndpoint(c.Request.Context(), utils.GetUserID(c), in.ID)
-	uploadResponse(c, data, err)
-}
-
-// SwitchTgBotEndpoint 确认退出原服务并切换 Bot API 模式
-// @Tags TgBot
-// @Summary 确认退出原服务并切换 Bot API 模式
-// @Security ApiKeyAuth
-// @Produce application/json
-// @Accept application/json
-// @Param data body request.TgBotEndpointReq true "确认退出原服务并切换 Bot API 模式"
-// @Success 200 {object} response.Response
-// @Failure 401 {object} response.Response "未登录或登录已过期"
-// @Router /tgBot/switchTgBotEndpoint [put]
-func (a *TgBotApi) SwitchTgBotEndpoint(c *gin.Context) {
-	var in request.TgBotEndpointReq
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2<<20)
-	if c.ShouldBindJSON(&in) != nil {
-		response.FailWithMessage("请检查请求参数", c)
-		return
-	}
-	finish(c, tgBotService.SwitchTgBotEndpoint(c.Request.Context(), utils.GetUserID(c), in))
+	response.OkWithData(tgBotService.GetTgBotEndpoint(c.Request.Context()), c)
 }
 
 func uploadResponse(c *gin.Context, data any, err error) {

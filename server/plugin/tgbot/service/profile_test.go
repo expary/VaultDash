@@ -23,6 +23,7 @@ func TestProfileSync(t *testing.T) {
 	require.NoError(t, s.db.First(&bot).Error)
 	var buf bytes.Buffer
 	require.NoError(t, jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 320, 320)), nil))
+	fileReply := testLocalPhoto(t, "test.jpg", buf.Bytes())
 	const initial = `{"ok":true,"result":{"id":123456789,"is_bot":true,"first_name":"订单","last_name":"通知","username":"Shop_Vault_bot","can_join_groups":true,"can_read_all_group_messages":false,"supports_inline_queries":false,"has_main_web_app":true,"can_connect_to_business":false}}`
 	const photos = `{"ok":true,"result":{"photos":[[{"file_id":"small","file_unique_id":"s","width":80,"height":80},{"file_id":"large","file_unique_id":"a1","width":320,"height":320}]]}}`
 	user, photo := initial, photos
@@ -30,8 +31,8 @@ func TestProfileSync(t *testing.T) {
 	full := `{"ok":true,"result":{"description":"订阅订单状态变化"}}`
 	downloads := 0
 	s.client.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
-		require.Equal(t, "https", r.URL.Scheme)
-		require.Equal(t, "api.telegram.org", r.URL.Host)
+		require.Equal(t, "http", r.URL.Scheme)
+		require.Equal(t, "127.0.0.1:8081", r.URL.Host)
 		var body string
 		switch r.URL.Path {
 		case "/bot" + mockToken + "/getMe":
@@ -49,11 +50,8 @@ func TestProfileSync(t *testing.T) {
 			args, err := io.ReadAll(r.Body)
 			require.NoError(t, err)
 			require.JSONEq(t, `{"file_id":"large"}`, string(args))
-			body = `{"ok":true,"result":{"file_path":"photos/test.jpg"}}`
-		case "/file/bot" + mockToken + "/photos/test.jpg":
-			require.Equal(t, http.MethodGet, r.Method)
 			downloads++
-			body = buf.String()
+			body = fileReply
 		default:
 			t.Fatal("unexpected request")
 		}
@@ -100,7 +98,7 @@ func TestProfileSync(t *testing.T) {
 	}
 	encoded, err := json.Marshal(h)
 	require.NoError(t, err)
-	for _, field := range []string{mockToken, "api.telegram.org", "avatarKey", "test.jpg", "file_id"} {
+	for _, field := range []string{mockToken, "127.0.0.1:8081", "avatarKey", "test.jpg", "file_id"} {
 		require.NotContains(t, string(encoded), field)
 	}
 	require.Equal(t, "ready", sync().AvatarStatus)

@@ -2,7 +2,7 @@
   <FileList
     ref="list"
     title="上传任务"
-    description="选择原文件上传到已启用的 Telegram 仓库。大文件按 16 MiB 分片传输，中断后可重新选择原文件续传。"
+    description="单文件上限 2000 MB，按 16 MiB 分片传输。中断后可重新选择原文件续传。"
     placeholder="搜索合集标题或请求编号"
     :request="getTgUploadTaskList"
     :states="UPLOAD_STATES"
@@ -174,6 +174,7 @@
         <el-checkbox v-model="form.autoShare"
           >上传完成后自动创建分享链接</el-checkbox
         >
+        <p class="tg-muted">自动分享需要开启 Bot 接收。仅上传入库时可取消勾选，保留原有 Webhook。</p>
       </el-form>
 
       <div class="file-picker">
@@ -365,6 +366,7 @@
 
   defineOptions({ name: 'TelegramUploads' })
 
+  const MAX_FILE_SIZE = 2000 * 1024 * 1024
   const CHUNK_SIZE = 16 * 1024 * 1024
   const HASH_CHUNK_SIZE = 4 * 1024 * 1024
   const UPLOAD_STATES = {
@@ -502,6 +504,8 @@
       }
       if (!Number.isSafeInteger(item.file.size) || item.file.size <= 0)
         throw new Error('文件大小无效：' + name)
+      if (item.file.size > MAX_FILE_SIZE)
+        throw new Error('单文件超过 2000 MB 上限：' + name)
     }
   }
 

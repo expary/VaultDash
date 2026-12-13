@@ -18,6 +18,7 @@ func TestChatProfileRefresh(t *testing.T) {
 	s, id := groupStore(t)
 	var buf bytes.Buffer
 	require.NoError(t, jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 160, 160)), nil))
+	fileReply := testLocalPhoto(t, "c.jpg", buf.Bytes())
 	photo := `,"photo":{"small_file_id":"chat-img","small_file_unique_id":"photo-A"}`
 	address := `,"active_usernames":["ExampleChat"]`
 	downloads := 0
@@ -43,10 +44,8 @@ func TestChatProfileRefresh(t *testing.T) {
 			if fail {
 				return testTelegramReply(429, `{"ok":false,"error_code":429}`)
 			}
-			return testTelegramReply(200, `{"ok":true,"result":{"file_path":"photos/c.jpg"}}`)
-		case "/file/bot" + mockToken + "/photos/c.jpg":
 			downloads++
-			return testTelegramReply(200, buf.String())
+			return testTelegramReply(200, fileReply)
 		default:
 			t.Fatal("unexpected method")
 		}

@@ -73,7 +73,7 @@
   async function loadBots() {
     const current = ++botsSeq
     try {
-      const result = await fileOptions(getTgBotList, {}, b => ({ ID: b.ID, label: botLabel(b), username: b.username, occupied: b.occupied, apiMode: b.apiMode }))
+      const result = await fileOptions(getTgBotList, {}, b => ({ ID: b.ID, label: botLabel(b), username: b.username, occupied: b.occupied }))
       if (current === botsSeq) {
         bots.value = result
         optionsFailed.value = false

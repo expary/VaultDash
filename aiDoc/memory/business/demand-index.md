@@ -6,6 +6,9 @@
 
 ## Done
 
+- [Telegram 多 Bot 上传队列](done/telegram-upload-routing.md)（2026-12-14）脚本按资源指定仓库，跨 Bot 并行上传，区分接收冲突原因。
+- [Telegram Bot 统一使用本地服务](done/telegram-local-only.md)（2026-12-14）所有 Bot 仅连接本地服务，移除云端模式及切换入口。
+
 - [修复 Dependabot 依赖告警](done/dependabot-remediation.md)（2026-12-14）升级后端依赖，替换前端旧依赖并验证相关功能。
 
 - [本地批量上传原文件接入方案](done/telegram-local-upload-plan.md)（2026-12-13）评估原生部署本地 Bot API、接入现有文件仓库和批量上传 50 至 2000 MB 原件的方式，另评估 4 GB 方案，未切换线上 Bot。

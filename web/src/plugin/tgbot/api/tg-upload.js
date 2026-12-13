@@ -69,13 +69,7 @@ export const createTgUploadKey = (payload)=>uploadRequest('post','createTgUpload
 export const revokeTgUploadKey = (payload)=>uploadRequest('delete','revokeTgUploadKey',payload)
 
 // @Tags TgBot
-// @Summary 检查本地 Telegram 服务及 Bot API 模式
+// @Summary 检查本地 Telegram Bot API 服务
 // @Security ApiKeyAuth
 // @Router /tgBot/getTgBotEndpoint [get]
-export const getTgBotEndpoint = (payload)=>uploadRequest('get','getTgBotEndpoint',payload)
-
-// @Tags TgBot
-// @Summary 确认退出原服务并切换 Bot API 模式
-// @Security ApiKeyAuth
-// @Router /tgBot/switchTgBotEndpoint [put]
-export const switchTgBotEndpoint = (payload)=>uploadRequest('put','switchTgBotEndpoint',payload)
+export const getTgBotEndpoint = ()=>uploadRequest('get','getTgBotEndpoint')

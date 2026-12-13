@@ -127,7 +127,7 @@ func (s *TgBotService) UpdateTgBot(ctx context.Context, owner, id uint, input re
 		changes["checked_at"] = nil
 	}
 	return fileTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
-		if err := mutationResult(tx.Model(&model.TgBot{}).Where("owner_id = ? AND id = ? AND api_mode <> ?", owner, id, "switching").Updates(changes)); err != nil {
+		if err := mutationResult(tx.Model(&model.TgBot{}).Where("owner_id = ? AND id = ?", owner, id).Updates(changes)); err != nil {
 			return err
 		}
 		if input.SealedToken != "" {
@@ -141,7 +141,7 @@ func (s *TgBotService) UpdateTgBot(ctx context.Context, owner, id uint, input re
 // DeleteTgBot 移除本地密文及其群聊缓存，避免软删除后仍保留密文。
 func (s *TgBotService) DeleteTgBot(ctx context.Context, owner, id uint) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := mutationResult(tx.Unscoped().Where("id = ? AND owner_id = ? AND api_mode <> ?", id, owner, "switching").Delete(&model.TgBot{})); err != nil {
+		if err := mutationResult(tx.Unscoped().Where("id = ? AND owner_id = ?", id, owner).Delete(&model.TgBot{})); err != nil {
 			return err
 		}
 		var count int64

@@ -43,13 +43,13 @@ func TestInstallRespectsExistingPermissions(t *testing.T) {
 	require.Equal(t, []string{"warehouses", "resources", "shares", "deliveries", "uploads", "interfaces"}, buttons)
 	var count int64
 	require.NoError(t, db.Model(&system.SysApi{}).Count(&count).Error)
-	require.EqualValues(t, 39, count)
+	require.EqualValues(t, 38, count)
 	require.NoError(t, db.Model(&system.SysAuthorityMenu{}).Where("sys_authority_authority_id = ?", "888").Count(&count).Error)
 	require.EqualValues(t, 3, count)
 	require.NoError(t, db.Model(&system.SysAuthorityBtn{}).Where("authority_id = ? AND sys_menu_id = ?", 888, menus[2].ID).Count(&count).Error)
 	require.EqualValues(t, 6, count)
 	require.NoError(t, db.Model(&adapter.CasbinRule{}).Where("v0 = ?", "888").Count(&count).Error)
-	require.EqualValues(t, 39, count)
+	require.EqualValues(t, 38, count)
 	// An administrator can revoke access to the menu and individual operations.
 	require.NoError(t, db.Where("sys_base_menu_id = ?", menus[1].ID).Delete(&system.SysAuthorityMenu{}).Error)
 	require.NoError(t, db.Where("v1 = ?", "/tgBot/deleteTgBot").Delete(&adapter.CasbinRule{}).Error)
@@ -57,7 +57,7 @@ func TestInstallRespectsExistingPermissions(t *testing.T) {
 	require.NoError(t, db.Model(&system.SysAuthorityMenu{}).Count(&count).Error)
 	require.EqualValues(t, 2, count)
 	require.NoError(t, db.Model(&adapter.CasbinRule{}).Count(&count).Error)
-	require.EqualValues(t, 38, count)
+	require.EqualValues(t, 37, count)
 }
 
 func TestInstallMigratesFileTabsByRole(t *testing.T) {
@@ -138,6 +138,33 @@ func TestInstallMigratesExistingApiGrants(t *testing.T) {
 		require.NoError(t, db.Model(&adapter.CasbinRule{}).Where("v1 = ?", "/tgBot/checkTgBot").Count(&count).Error)
 		require.EqualValues(t, 1, count)
 		require.NoError(t, db.Model(&system.SysApi{}).Count(&count).Error)
-		require.EqualValues(t, 39, count)
+		require.EqualValues(t, 38, count)
+	}
+}
+
+func TestInstallRetiresOnlyEndpointSwitch(t *testing.T) {
+	db := installTestDB(t)
+	const retired = "/tgBot/switchTgBotEndpoint"
+	const status = "/tgBot/getTgBotEndpoint"
+	require.NoError(t, db.Create(&system.SysApi{Method: "PUT", Path: retired}).Error)
+	require.NoError(t, db.Create(&system.SysApi{Method: "GET", Path: status, Description: "检查本地 Telegram 服务及 Bot API 模式"}).Error)
+	for _, rule := range []adapter.CasbinRule{
+		{Ptype: "p", V0: "888", V1: retired, V2: "PUT"},
+		{Ptype: "p", V0: "129", V1: retired, V2: "PUT"},
+		{Ptype: "p", V0: "129", V1: status, V2: "GET"},
+	} {
+		require.NoError(t, db.Create(&rule).Error)
+	}
+	for range 2 {
+		require.NoError(t, Install(db))
+		var count int64
+		require.NoError(t, db.Model(&system.SysApi{}).Where("path = ?", retired).Count(&count).Error)
+		require.Zero(t, count)
+		var row system.SysApi
+		require.NoError(t, db.Where("path = ?", status).Take(&row).Error)
+		require.Equal(t, "检查本地 Telegram Bot API 服务", row.Description)
+		var allowed []string
+		require.NoError(t, db.Model(&adapter.CasbinRule{}).Where("v1 IN ?", []string{status, retired}).Pluck("v0", &allowed).Error)
+		require.Equal(t, []string{"129"}, allowed)
 	}
 }

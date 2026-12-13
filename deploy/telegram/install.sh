@@ -33,11 +33,10 @@ install -D -o root -g root -m 0644 "$repo_root/deploy/telegram/telegram.conf" /e
 systemd-analyze verify /etc/systemd/system/vaultdash-telegram.service
 systemctl daemon-reload
 systemctl enable --now vaultdash-telegram.service
-systemctl restart vaultdash-api.service
-
 for _ in {1..20}; do
   if curl --silent --output /dev/null --max-time 1 --write-out '%{http_code}' http://127.0.0.1:8081/ | grep -qx 404; then
     echo 'Local Telegram Bot API is responding on 127.0.0.1:8081.'
+    systemctl restart vaultdash-api.service
     exit 0
   fi
   sleep 1

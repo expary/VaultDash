@@ -1,0 +1,4 @@
+[
+  {"warehouseId": 23, "requestId": "course-a-001", "title": "课程 A", "autoShare": true, "paths": ["a/01.mp4", "a/02.mp4"]},
+  {"warehouseId": 45, "requestId": "course-b-001", "title": "课程 B", "autoShare": false, "paths": ["b/01.mp4"]}
+]

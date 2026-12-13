@@ -44,8 +44,8 @@ func TestBotHealth(t *testing.T) {
 			calls := 0
 			s.client.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
 				calls++
-				require.Equal(t, "api.telegram.org", r.URL.Host)
-				require.Equal(t, "https", r.URL.Scheme)
+				require.Equal(t, "127.0.0.1:8081", r.URL.Host)
+				require.Equal(t, "http", r.URL.Scheme)
 				require.Equal(t, http.MethodPost, r.Method)
 				require.Equal(t, "/bot"+mockToken+"/getMe", r.URL.Path)
 				if tc.code == 0 {

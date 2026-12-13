@@ -1,35 +1,6 @@
 <template>
   <section class="tg-file-page tg-interface-page">
-    <div class="mb-5">
-      <h2 class="text-base font-semibold mb-2">Bot API 服务</h2>
-      <p class="tg-muted mb-3">
-        每个 Bot 可单独选择云端或本地 API。切换前需停止接收，且退出云端后 10
-        分钟内无法切回。
-      </p>
-      <div v-if="botsLoading" class="py-4">
-        <el-skeleton :rows="2" animated />
-      </div>
-      <el-alert
-        v-else-if="botsError"
-        type="error"
-        :closable="false"
-        title="Bot 列表加载失败"
-        class="mb-3"
-      >
-        <el-button link type="primary" @click="loadBots">重试</el-button>
-      </el-alert>
-      <el-empty
-        v-else-if="!bots.length"
-        description="请先添加并核验 Bot"
-        :image-size="64"
-      />
-      <div v-else class="grid gap-3 xl:grid-cols-2">
-        <article v-for="bot in bots" :key="bot.ID" class="bot-card">
-          <div class="font-medium mb-2">{{ bot.label }}</div>
-          <BotEndpoint :id="bot.ID" @changed="refreshBots" />
-        </article>
-      </div>
-    </div>
+    <BotEndpoint />
 
     <FileList
       ref="keyList"
@@ -62,7 +33,7 @@
             <span class="tg-label" :title="row.name">{{ row.name }}</span>
             <div class="tg-muted truncate" :title="bot">{{ bot }}</div>
             <div class="tg-muted truncate">
-              仓库：{{ row.warehouseName || '编号 ' + row.warehouseId }}
+              仓库 #{{ row.warehouseId }} · {{ row.warehouseName || '未命名' }}
             </div>
           </div>
         </div>
@@ -150,7 +121,11 @@
       </template>
     </FileList>
     <el-card shadow="never" class="api-guide">
-      <h2 class="font-semibold mb-2">调用方式</h2>
+      <h2 class="font-semibold mb-2">按仓库分流上传</h2>
+      <p class="tg-muted mb-3">
+        每个仓库绑定一个 Bot。脚本按资源选择仓库编号（warehouseId）和对应密钥，
+        将每个合集提交为一个任务。不同 Bot 可并行上传，同一 Bot 按队列顺序发送。
+      </p>
       <p class="tg-muted mb-3">
         默认地址为 http://127.0.0.1:9034，仅服务器本机可访问。其他机器需通过 VPN
         或私有网络连接到配置的内网地址，不能直接暴露到公网。
@@ -181,7 +156,7 @@ Content-Type: application/json
       >
       <p class="tg-muted mt-2">
         每次分片响应会返回已确认的字节偏移。断线后查询 getTgUploadTask
-        并从对应文件的 received 偏移继续。
+        并从对应文件的 received 偏移继续。仅需入库时，设置 autoShare 为 false，无需开启 Bot 接收。
       </p>
     </el-card>
 
@@ -212,7 +187,7 @@ Content-Type: application/json
               v-for="warehouse in warehouses"
               :key="warehouse.ID"
               :value="warehouse.ID"
-              :label="warehouse.name + ' · ' + warehouse.botLabel"
+              :label="'#' + warehouse.ID + ' · ' + warehouse.name + ' · ' + warehouse.botLabel"
             />
           </el-select>
         </el-form-item>
@@ -278,7 +253,6 @@ Content-Type: application/json
   import { sha256 } from '@noble/hashes/sha2.js'
   import FileList from '../components/file-list.vue'
   import BotEndpoint from '../components/bot-endpoint.vue'
-  import { getTgBotList } from '../api/tg-bot'
   import { getTgWarehouseList } from '../api/tg-file'
   import {
     createTgUploadKey,
@@ -287,7 +261,6 @@ Content-Type: application/json
     revokeTgUploadKey
   } from '../api/tg-upload'
   import {
-    botLabel,
     confirmFileAction,
     copyFileText,
     fileDate,
@@ -297,11 +270,8 @@ Content-Type: application/json
   defineOptions({ name: 'TelegramInterfaces' })
 
   const KEY_STATUS = { enabled: '可用', revoked: '已撤销' }
-  const bots = ref([])
   const keys = ref([])
   const warehouses = ref([])
-  const botsLoading = ref(false)
-  const botsError = ref(false)
   const optionsLoading = ref(false)
   const keyList = ref()
   const callList = ref()
@@ -329,25 +299,6 @@ Content-Type: application/json
     return 'vd_' + toHex(globalThis.crypto.getRandomValues(new Uint8Array(32)))
   }
 
-  async function loadBots() {
-    botsLoading.value = true
-    botsError.value = false
-    try {
-      bots.value = await fileOptions(getTgBotList, {}, (bot) => ({
-        ...bot,
-        label: botLabel(bot)
-      }))
-    } catch {
-      botsError.value = true
-    } finally {
-      botsLoading.value = false
-    }
-  }
-
-  async function refreshBots() {
-    await loadBots()
-  }
-
   async function loadKeyOptions() {
     try {
       keys.value = await fileOptions(getTgUploadKeyList, {}, (key) => key)
@@ -357,7 +308,8 @@ Content-Type: application/json
   }
 
   async function loadWarehouses() {
-    const botNames = new Map(bots.value.map((bot) => [bot.ID, bot.label]))
+    const bots = await keyList.value.loadBots()
+    const botNames = new Map((bots || []).map((bot) => [bot.ID, bot.label]))
     warehouses.value = await fileOptions(
       getTgWarehouseList,
       { status: 'enabled' },
@@ -374,7 +326,6 @@ Content-Type: application/json
     if (optionsLoading.value) return
     optionsLoading.value = true
     try {
-      await Promise.all([loadBots(), loadKeyOptions()])
       await loadWarehouses()
       form.name = ''
       form.warehouseId = warehouses.value[0]?.ID
@@ -467,23 +418,13 @@ Content-Type: application/json
     }
   }
 
-  onMounted(async () => {
-    await loadBots()
-    await loadKeyOptions()
-  })
+  onMounted(loadKeyOptions)
 </script>
 
 <style scoped>
   .tg-interface-page {
     display: grid;
     gap: 16px;
-  }
-  .bot-card {
-    min-width: 0;
-    padding: 16px;
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: 12px;
-    background: var(--el-bg-color);
   }
   .api-guide {
     min-width: 0;

@@ -50,7 +50,9 @@ func TestTgBotApiContract(t *testing.T) {
 			require.Contains(t, operation.Security, map[string][]string{"ApiKeyAuth": {}})
 		}
 	}
-	require.Len(t, paths, 39)
+	require.Len(t, paths, 38)
+	require.NotContains(t, registered, "PUT /tgBot/switchTgBotEndpoint")
+	require.NotContains(t, spec.Definitions, "request.TgBotEndpointReq")
 	require.ElementsMatch(t, paths, registered)
 	require.ElementsMatch(t, paths, documented)
 	// 包括 GVA_MODEL 的时间字段，防止生成文档时改变字段大小写。
@@ -125,9 +127,18 @@ func TestTgBotListAndDelete(t *testing.T) {
 	require.EqualValues(t, bot.ID, item["ID"])
 	require.NotContains(t, item, "sealedToken")
 	require.NotContains(t, item, "ownerId")
+	require.NotContains(t, item, "apiMode")
 	require.EqualValues(t, 7, send("DELETE", "deleteTgBot", `{"id":1}`)["code"])
 	require.EqualValues(t, 0, send("DELETE", "deleteTgBot?id="+strconv.Itoa(int(bot.ID)), "")["code"])
 	var count int64
 	require.NoError(t, db.Unscoped().Model(&model.TgBot{}).Count(&count).Error)
 	require.Zero(t, count)
+}
+
+func TestSharedEndpointHTTP(t *testing.T) {
+	t.Setenv("VAULTDASH_TG_FILES_DIR", "")
+	_, _, _, send := botHTTPFixture(t)
+	result := send(http.MethodGet, "getTgBotEndpoint", "")
+	require.EqualValues(t, 0, result["code"])
+	require.Equal(t, map[string]any{"localReady": false, "localAddress": "http://127.0.0.1:8081", "maxFileSize": float64(2000 << 20)}, result["data"])
 }

@@ -4,7 +4,7 @@
 
 前端入口为 `web/src/plugin/tgbot/view/index.vue`，动态路由为 `#/layout/telegram/bots`。后台由 `server/plugin/tgbot/plugin.go` 加载。在初始化时向角色 `888` 授予新建菜单和接口，后续重启保留管理员对已有菜单与接口的授权调整。允许其他角色访问时，需要同时授予父子菜单和下表中的接口权限。
 
-所有接口经过 JWT 和 Casbin 鉴权。记录所有者取自登录用户 ID。本地数字主键在列表响应中为 `ID`，单条操作按框架通用请求使用 `id`。`botId` 是 Token 冒号前的数字字符串。同一用户不能重复添加同一个 `botId`。保存只做本地校验，检测时通过 Telegram 的 getMe 核对身份，该操作不会开启消息接收。文件管理需要在「文件设置」中单独启用，详见 [Telegram 文件仓库与分享](telegram-files.md)。
+所有接口经过 JWT 和 Casbin 鉴权。记录所有者取自登录用户 ID。本地数字主键在列表响应中为 `ID`，单条操作按框架通用请求使用 `id`。`botId` 是 Token 冒号前的数字字符串。同一用户不能重复添加同一个 `botId`。保存只做本地校验，检测时通过 Telegram 的 getMe 核对身份，该操作不会开启消息接收。接收消息和自动分享需要在「文件设置」中单独启用，纯入库可独立使用，详见 [Telegram 文件仓库与分享](telegram-files.md)。
 
 ## 接口升级范围
 
@@ -39,7 +39,7 @@
 ## Telegram 资料与头像
 
 - 检测接口返回 `status`、`checkedAt`、`telegramName`、`username`、`profileSyncedAt`、`avatar` 与 `avatarStatus`。时间使用 RFC 3339，缺失时为 null。`username` 不含 @，前端添加前缀并生成 Telegram 主页链接。`name` 保留本地别名，更新 Telegram 资料不覆盖别名和备注。
-- 服务端通过 `getMe` 获取姓名和用户名，通过 `getUserProfilePhotos` 读取最新头像。仅在头像变化或缺失时通过 `getFile` 下载并生成最大 160 像素的 JPEG 缩略图。`avatar` 为 Base64 内容或 null。前端只收到图片数据，列表左侧与右侧详情抽屉复用该图片。
+- 服务端通过 `getMe` 获取姓名和用户名，通过 `getUserProfilePhotos` 读取最新头像。仅在头像变化或缺失时通过 `getFile` 取得绝对路径，在 `VAULTDASH_TG_FILES_DIR` 内对应 Bot 的子目录读取文件并生成最大 160 像素的 JPEG 缩略图。`avatar` 为 Base64 内容或 null。前端只收到图片数据，列表左侧与右侧详情抽屉复用该图片。
 - `avatarStatus` 为 `ready` 时使用缩略图，为 `none` 时表示 Telegram 已确认没有头像，为 `unknown` 时保留旧图并提示稍后重试。头像同步失败不影响 Token 可用性。点击头像或「详情」可打开抽屉，通过「同步资料」手动更新。
 
 ## 详情中的文字与功能
@@ -60,7 +60,7 @@
 
 - 列表会自动检测新添加、替换 Token 或从旧版本升级后尚未检测的记录。当前页面可见时，每分钟检查上次检测时间，结果已满 5 分钟才自动复查。行内「检测」可单独重试，工具栏刷新按钮重新检测当前页。
 - `unchecked` 表示待检测，`checkedAt` 为 null。检测中由前端临时展示。`available` 表示 Telegram 确认 Token 且返回了匹配的 Bot ID。`invalid` 表示 Telegram 返回明确的 401 或 404 错误。超时、限流、响应异常及身份不匹配均为 `unknown`。检测结果只反映 Token 可用性，无法判断 Bot 进程是否运行。
-- 服务端只访问 Telegram 官方 API，单次请求超时为 6 秒，整次同步最多等待 10 秒，不跟随重定向。不得记录外部请求地址、网络错误原文或响应原文。检测不更改本地编辑时间。更换 Token 时重置检测状态，旧密文对应的检测结果不能覆盖新状态。
+- 服务端只访问本机 `http://127.0.0.1:8081` 上的 Telegram Bot API，常规请求超时为 6 秒，整次同步最多等待 10 秒，不跟随重定向。不得记录外部请求地址、网络错误原文或响应原文。检测不更改本地编辑时间。更换 Token 时重置检测状态，旧密文对应的检测结果不能覆盖新状态。
 
 ## Token 和持久化
 

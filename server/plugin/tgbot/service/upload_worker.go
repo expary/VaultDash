@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
@@ -18,40 +19,85 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-// 每次只处理一个文件，不占用 getUpdates 或领取任务的工作协程。
+// 每个 Bot 一次只发送一个文件。限制并行的 Bot 数量，避免大量任务同时读盘。
+const maxUploadWorkers = 4
+
 func (s *TgBotService) RunUploadTasks(ctx context.Context) {
+	var workers sync.WaitGroup
+	defer workers.Wait()
+	slots := make(chan struct{}, maxUploadWorkers)
 	for ctx.Err() == nil {
-		s.processUploadTask(ctx)
+		for _, task := range s.pendingUploads(ctx, cap(slots)-len(slots)) {
+			if !s.claimUpload(ctx, &task) {
+				continue
+			}
+			slots <- struct{}{}
+			workers.Go(func() {
+				defer func() { <-slots }()
+				s.processUploadTask(ctx, task)
+			})
+		}
 		if !waitFile(ctx, time.Second) {
 			return
 		}
 	}
 }
-func (s *TgBotService) processUploadTask(ctx context.Context) {
+
+// 按 Bot 取队首后再判断时间。正在发送或限流等待中的队首会阻止本 Bot 的后续任务插队。
+func (s *TgBotService) pendingUploads(ctx context.Context, limit int) []model.TgUploadTask {
+	if limit <= 0 {
+		return nil
+	}
 	db := s.db.WithContext(ctx)
-	now := time.Now().UTC()
-	var task model.TgUploadTask
-	if db.Where("status IN ? AND next_at <= ?", []string{"queued", "sending"}, now).Order("next_at,id").Limit(1).Find(&task).Error != nil || task.ID == 0 {
-		return
+	heads := db.Model(&model.TgUploadTask{}).
+		Select("COALESCE(MIN(CASE WHEN status = 'sending' THEN id END), MIN(id))").
+		Where("status IN ?", []string{"queued", "sending"}).Group("bot_record_id")
+	var tasks []model.TgUploadTask
+	if db.Where("id IN (?) AND next_at <= ?", heads, time.Now().UTC()).Order("next_at,id").Limit(limit).Find(&tasks).Error != nil {
+		return nil
 	}
+	return tasks
+}
+
+// 多个调度进程可能读到同一个快照。锁住 Bot 再复核队首和租约，不持锁进行文件或网络操作。
+func (s *TgBotService) claimUpload(ctx context.Context, task *model.TgUploadTask) bool {
 	lease := randomFileCode()
-	if db.Model(&task).Where("status = ? AND next_at <= ? AND lease = ?", task.Status, now, task.Lease).Updates(map[string]any{"status": "sending", "next_at": now.Add(2 * time.Minute), "lease": lease}).RowsAffected != 1 {
-		return
-	}
-	task.Lease = lease
+	err := fileTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
+		var bot model.TgBot
+		if tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id = ? AND owner_id = ?", task.BotRecordID, task.OwnerID).Take(&bot).Error != nil {
+			return errStorage
+		}
+		var head model.TgUploadTask
+		if tx.Where("bot_record_id = ? AND status IN ?", bot.ID, []string{"queued", "sending"}).
+			Order("CASE WHEN status = 'sending' THEN 0 ELSE 1 END, id").Take(&head).Error != nil || head.ID != task.ID {
+			return errUploadState
+		}
+		now := time.Now().UTC()
+		if tx.Model(&head).Where("status = ? AND next_at <= ? AND lease = ?", head.Status, now, head.Lease).
+			Updates(map[string]any{"status": "sending", "next_at": now.Add(2 * time.Minute), "lease": lease}).RowsAffected != 1 {
+			return errUploadState
+		}
+		*task = head
+		return nil
+	})
+	return err == nil
+}
+
+func (s *TgBotService) processUploadTask(ctx context.Context, task model.TgUploadTask) {
+	db := s.db.WithContext(ctx)
 	// 租约定时续期。若在 Telegram 返回消息之前失去租约，需核对仓库才能再次发送。
 	work, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	defer func() { stop(); <-done }()
-	go func() {
+	go func(leased model.TgUploadTask) {
 		defer close(done)
 		for waitFile(work, 30*time.Second) {
-			if uploadLease(s.db.WithContext(work), task).UpdateColumn("next_at", time.Now().UTC().Add(2*time.Minute)).RowsAffected != 1 {
+			if uploadLease(s.db.WithContext(work), leased).UpdateColumn("next_at", time.Now().UTC().Add(2*time.Minute)).RowsAffected != 1 {
 				stop()
 				return
 			}
 		}
-	}()
+	}(task)
 	saveState := func(status, msg string, delay int) {
 		uploadLease(s.db, task).Updates(map[string]any{"status": status, "last_error": msg, "lease": "", "next_at": time.Now().UTC().Add(time.Duration(delay) * time.Second), "pending_receipt": status == "uncertain"})
 	}
@@ -63,7 +109,7 @@ func (s *TgBotService) processUploadTask(ctx context.Context) {
 		return
 	}
 	actor := UploadActor{OwnerID: task.OwnerID, KeyID: task.KeyID, WarehouseID: task.WarehouseID}
-	w, bot, cfg, err := s.uploadTarget(work, actor, task.WarehouseID)
+	w, bot, err := s.uploadTarget(work, actor, task.WarehouseID, task.AutoShare)
 	if err != nil {
 		saveState("failed", err.Error(), 0)
 		return
@@ -78,11 +124,10 @@ func (s *TgBotService) processUploadTask(ctx context.Context) {
 		saveState("failed", errToken.Error(), 0)
 		return
 	}
-	workCtx := botContext(work, bot.APIMode)
 	token := string(raw)
 	if task.SentFiles < task.FileCount {
 		var file model.TgUploadFile
-		if db.Where("task_id = ? AND owner_id = ? AND position = ?", task.ID, task.OwnerID, task.SentFiles+1).Take(&file).Error != nil || file.MessageID != 0 || file.FileSize > uploadLimit(bot.APIMode) {
+		if db.Where("task_id = ? AND owner_id = ? AND position = ?", task.ID, task.OwnerID, task.SentFiles+1).Take(&file).Error != nil || file.MessageID != 0 || file.FileSize > maxUploadFileSize {
 			saveState("failed", errUploadFile.Error(), 0)
 			return
 		}
@@ -92,7 +137,7 @@ func (s *TgBotService) processUploadTask(ctx context.Context) {
 			return
 		}
 		defer src.Close()
-		if err = s.checkIntakeTarget(workCtx, bot, token, w); err != nil {
+		if err = s.checkIntakeTarget(work, bot, token, w); err != nil {
 			saveState("failed", err.Error(), 0)
 			return
 		}
@@ -103,7 +148,7 @@ func (s *TgBotService) processUploadTask(ctx context.Context) {
 		if uploadLease(db, task).UpdateColumn("pending_receipt", true).RowsAffected != 1 {
 			return
 		}
-		message, code, delay := s.sendUploadDocument(workCtx, token, w.ChatID, file, src)
+		message, code, delay := s.sendUploadDocument(work, token, w.ChatID, file, src)
 		if code == 429 {
 			saveState("queued", "Telegram 限流，稍后自动继续", max(1, delay))
 			return
@@ -133,7 +178,7 @@ func (s *TgBotService) processUploadTask(ctx context.Context) {
 			return
 		}
 	}
-	if err = s.finishUpload(db, task, w, cfg); err != nil {
+	if err = s.finishUpload(db, task, w); err != nil {
 		saveState("failed", err.Error(), 0)
 		return
 	}
@@ -168,7 +213,7 @@ func (s *TgBotService) openUpload(task model.TgUploadTask, f *model.TgUploadFile
 	return src, nil
 }
 
-// 原文件通过已打开的文件描述符发送。只在内存中构造 multipart 头尾，两种模式均无需暴露服务器文件路径。
+// 原文件通过已打开的文件描述符发送。只在内存中构造 multipart 头尾，无需暴露服务器文件路径。
 func (s *TgBotService) sendUploadDocument(ctx context.Context, token, chat string, f model.TgUploadFile, src io.Reader) (fileMessage, int, int) {
 	var buf bytes.Buffer
 	m := multipart.NewWriter(&buf)
@@ -183,7 +228,7 @@ func (s *TgBotService) sendUploadDocument(ctx context.Context, token, chat strin
 		return fileMessage{}, 400, 0
 	}
 	stream := io.MultiReader(bytes.NewReader(buf.Bytes()[:idx]), io.LimitReader(src, f.FileSize), bytes.NewReader(buf.Bytes()[idx:]))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, botEndpoint(ctx)+"/bot"+token+"/sendDocument", stream)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, localBotEndpoint+"/bot"+token+"/sendDocument", stream)
 	if err != nil {
 		return fileMessage{}, 400, 0
 	}
@@ -195,13 +240,10 @@ func (s *TgBotService) sendUploadDocument(ctx context.Context, token, chat strin
 }
 
 // 整批回执齐全后一次事务生成可见资源、目录和默认分享。失败只重试本地入库。
-func (s *TgBotService) finishUpload(db *gorm.DB, t model.TgUploadTask, w model.TgWarehouse, cfg model.TgFileConfig) error {
+func (s *TgBotService) finishUpload(db *gorm.DB, t model.TgUploadTask, w model.TgWarehouse) error {
 	return fileTransaction(db, func(tx *gorm.DB) error {
 		var warehouse model.TgWarehouse
 		if tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND enabled = ? AND bot_record_id = ?", w.ID, t.OwnerID, true, t.BotRecordID).Take(&warehouse).Error != nil {
-			return errUploadAccess
-		}
-		if tx.Where("owner_id = ? AND bot_record_id = ? AND enabled = ?", t.OwnerID, t.BotRecordID, true).Take(&cfg).Error != nil {
 			return errUploadAccess
 		}
 		var files []model.TgUploadFile
@@ -224,6 +266,10 @@ func (s *TgBotService) finishUpload(db *gorm.DB, t model.TgUploadTask, w model.T
 		}
 		var share model.TgShare
 		if t.AutoShare {
+			var cfg model.TgFileConfig
+			if tx.Where("owner_id = ? AND bot_record_id = ? AND enabled = ?", t.OwnerID, t.BotRecordID, true).Take(&cfg).Error != nil {
+				return errUploadAccess
+			}
 			var err error
 			share, err = createDefaultShare(tx, cfg, r.ID)
 			if err != nil {

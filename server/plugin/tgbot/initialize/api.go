@@ -8,6 +8,19 @@ import (
 
 // Api 为首次安装的接口授予默认权限。已有接口仅迁移路径，避免重置各角色授权。
 func Api(tx *gorm.DB) error {
+	// 移除旧版服务切换操作，保留各角色对查询接口的原有授权。
+	const retired = "/tgBot/switchTgBotEndpoint"
+	const localStatusDescription = "检查本地 Telegram Bot API 服务"
+	if err := tx.Where("path = ? AND method = ?", retired, "PUT").Delete(&system.SysApi{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("ptype = ? AND v1 = ? AND v2 = ?", "p", retired, "PUT").Delete(&adapter.CasbinRule{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Model(&system.SysApi{}).Where("path = ? AND method = ? AND description = ?", "/tgBot/getTgBotEndpoint", "GET", "检查本地 Telegram 服务及 Bot API 模式").Update("description", localStatusDescription).Error; err != nil {
+		return err
+	}
+
 	endpoints := []struct {
 		method, path, previous, description string
 	}{
@@ -47,8 +60,7 @@ func Api(tx *gorm.DB) error {
 		{"GET", "/tgBot/getTgUploadCallList", "", "分页查询上传接口调用记录"},
 		{"POST", "/tgBot/createTgUploadKey", "", "登记仓库上传密钥摘要及 IP 白名单"},
 		{"DELETE", "/tgBot/revokeTgUploadKey", "", "撤销上传密钥"},
-		{"GET", "/tgBot/getTgBotEndpoint", "", "检查本地 Telegram 服务及 Bot API 模式"},
-		{"PUT", "/tgBot/switchTgBotEndpoint", "", "确认退出原服务并切换 Bot API 模式"},
+		{"GET", "/tgBot/getTgBotEndpoint", "", localStatusDescription},
 		{"GET", "/tgBot/getTgDeliveryList", "", "分页查询资源领取与发放进度"},
 	}
 	for _, endpoint := range endpoints {

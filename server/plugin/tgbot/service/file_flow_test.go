@@ -85,7 +85,7 @@ func TestFileConfigAndOffsets(t *testing.T) {
 		return 0, ""
 	}
 	_, err := s.UpdateTgFileConfig(ctx, 10, in)
-	require.ErrorIs(t, err, errFileConflict)
+	require.ErrorIs(t, err, errFileWebhook)
 	cfg, err := s.GetTgFileConfig(ctx, 10, f.bot.ID)
 	require.NoError(t, err)
 	require.False(t, cfg.Enabled)
@@ -285,4 +285,38 @@ func TestFileMixedIntakeAndRevokedWarehouse(t *testing.T) {
 	require.NotContains(t, f.calls, "copyMessage")
 	require.NoError(t, f.s.db.First(&share, share.ID).Error)
 	require.Zero(t, share.Reserved)
+}
+
+func TestReceiverExplainsConflictsWithoutChangingSubscriptions(t *testing.T) {
+	f := newFileFixture(t)
+	ctx := t.Context()
+	in := request.TgFileConfigReq{BotRecordID: f.bot.ID, DefaultWarehouseID: f.warehouse.ID, Enabled: true, Mode: "all"}
+	for _, test := range []struct {
+		response string
+		want     error
+	}{
+		{`{"url":"https://example.invalid/previous-service"}`, errFileWebhook},
+		{`{"url":"","allowed_updates":["message"]}`, errFileSubscription},
+		{`{"url":"","allowed_updates":["callback_query"]}`, errFileSubscription},
+		{`{}`, errFileProbe},
+	} {
+		f.reply = func(method string, _ map[string]any) (int, string) {
+			require.Equal(t, "getWebhookInfo", method)
+			return 200, `{"ok":true,"result":` + test.response + "}"
+		}
+		_, err := f.s.UpdateTgFileConfig(ctx, 10, in)
+		require.ErrorIs(t, err, test.want)
+		require.NotContains(t, err.Error(), "example.invalid")
+	}
+	f.reply = nil
+	other := model.TgFileConfig{OwnerID: 11, BotRecordID: 99, Enabled: true, ActiveBotID: &f.bot.BotID}
+	require.NoError(t, f.s.db.Create(&other).Error)
+	_, err := f.s.UpdateTgFileConfig(ctx, 10, in)
+	require.ErrorIs(t, err, errFileReceiver)
+	require.NotContains(t, f.calls, "deleteWebhook")
+	require.NotContains(t, f.calls, "getUpdates")
+	require.NoError(t, f.s.db.Delete(&other).Error)
+	require.NoError(t, f.s.db.Exec("CREATE TRIGGER fail_config BEFORE INSERT ON telegram_file_configs BEGIN SELECT RAISE(ABORT, 'failed'); END").Error)
+	_, err = f.s.UpdateTgFileConfig(ctx, 10, in)
+	require.ErrorIs(t, err, errStorage)
 }

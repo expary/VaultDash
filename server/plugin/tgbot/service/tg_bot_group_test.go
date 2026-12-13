@@ -32,7 +32,7 @@ func TestGroupDiscoveryAndIsolation(t *testing.T) {
 	calls := 0
 	s.client.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
 		calls++
-		require.Equal(t, "api.telegram.org", r.URL.Host)
+		require.Equal(t, "127.0.0.1:8081", r.URL.Host)
 		input, err := io.ReadAll(r.Body)
 		require.NoError(t, err)
 		switch r.URL.Path {

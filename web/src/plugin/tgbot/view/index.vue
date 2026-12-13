@@ -148,7 +148,6 @@
                   >
                     {{ displayName(item) }}
                   </h3>
-                  <el-tag v-if="item.apiMode === 'local'" size="small" type="primary">本地 API</el-tag>
                   <span
                     class="health"
                     :data-status="health(item).key"

@@ -2,15 +2,15 @@
 
 ## 页面与授权
 
-「Telegram」下有「Bot 管理」和「TG 文件管理」两个二级页面。进入「TG 文件管理」后，按顺序展示已授权的「文件仓库」「资源管理」「分享管理」「领取记录」。默认打开文件仓库，未获该项授权时打开首个可用标签。旧页面链接会跳转到对应标签。
+「Telegram」下有「Bot 管理」和「TG 文件管理」两个二级页面。进入「TG 文件管理」后，按顺序展示已授权的「文件仓库」「资源管理」「分享管理」「领取记录」「上传任务」「接口管理」。默认打开文件仓库，未获该项授权时打开首个可用标签。旧页面链接会跳转到对应标签。
 
-新页面路由为 `TelegramFiles`，路径为 `/layout/telegram/files`。在角色管理中勾选「TG 文件管理」，通过「分配按钮」选择标签权限 `warehouses`、`resources`、`shares`、`deliveries`，再授予对应的 API 权限。升级时按旧菜单逐项迁移角色授权，原来指向旧页面的默认首页改为「TG 文件管理」。后续启动保留管理员的授权调整。
+新页面路由为 `TelegramFiles`，路径为 `/layout/telegram/files`。在角色管理中勾选「TG 文件管理」，通过「分配按钮」选择标签权限 `warehouses`、`resources`、`shares`、`deliveries`、`uploads`、`interfaces`，再授予对应的 API 权限。升级时按旧菜单逐项迁移角色授权，原来指向旧页面的默认首页改为「TG 文件管理」。后续启动保留管理员的授权调整。
 
 ## 从私密群生成一个分享链接
 
 1. 在 Telegram 创建私密群组，将专用 Bot 设为群管理员。在 VaultDash 的「Telegram → Bot 管理」添加该 Bot 并检测，确认已同步用户名。在「详情 → 群聊与频道」核验该群。
 2. 在「TG 文件管理 → 文件仓库」选择未占用的 Bot 和私密群，绑定并启用仓库。文件仓库只支持普通群和超级群。请限制仓库成员范围，群内成员能看到原文件和在群内生成的链接。
-3. 在仓库列表点击「接收设置」，或从「Bot 管理 → 文件设置」进入。选择默认仓库，确认没有其他程序在接收该 Bot 的消息，再打开「接收文件与领取请求」并保存。仓库状态和 Bot 接收状态分开显示。上传管理员可暂时留空，此时任何人都无法上传，但仍可通过链接领取。需要上传时，私聊 Bot 发送 `/id` 获取自己的 Telegram 用户数字 ID，再将该 ID 填入「上传管理员」并保存。
+3. 在仓库列表点击「接收设置」，或从「Bot 管理 → 文件设置」进入。选择默认仓库，确认没有其他程序在接收该 Bot 的消息，再打开「接收文件与领取请求」并保存。仓库状态和 Bot 接收状态分开显示。上传管理员可暂时留空，此时无人能通过 Telegram 聊天收录文件，但仍可通过链接领取。需要上传时，私聊 Bot 发送 `/id` 获取自己的 Telegram 用户数字 ID，再将该 ID 填入「上传管理员」并保存。
 4. 管理员在仓库群或 Bot 私聊中发送 `/new 摄影课程`，依次上传多批文件、相册和说明文字。等 Telegram 发完全部消息后，发送 `/preview` 核对，再发送 `/done`。Bot 会给出分享 ID 和一个可复制的链接。整个合集没有预设文件数量上限，20 个和 103 个文件均为测试示例。实际吞吐量受 Telegram 限流、数据库和服务器资源影响。
 5. 领取者打开 `https://t.me/<Bot用户名>?start=R_<随机码>`，按 Telegram 客户端提示点「开始」。Bot 在私聊收到带参数的 `/start` 后按顺序发放。领取者无需加入仓库。配置了成员要求时，领取者需先加入管理员指定的另一个群组或频道。
 
@@ -54,7 +54,7 @@
 - 每个 Bot 默认关闭接收。开启前核验 Webhook、更新订阅、默认仓库和已填写的管理员 ID。不会删除已有 Webhook 或改写更新订阅。发生轮询冲突时停止该 Bot 的接收器。更换 Token 后需要重新核验并启用。消息接收开启期间，群组同步复用已有接收器，避免再次轮询。接收器会确认该 Bot 的更新，请使用专用 Bot。
 - 在「接收设置」点击「更新机器人键盘」，按钮高亮并显示「保存后更新」。再次点击取消本次选择。确认保存后，按钮旁显示「更新中」，完成后显示「已更新」。重新打开时保留上次结果，普通保存不会重复提交更新。接收器首次成功轮询后会替换默认、全部私聊和全部群聊的通用命令，并将默认菜单按钮改为命令列表。指定语言或单个聊天的专属菜单保留。同步失败时接收器继续运行，可以再次选择「更新机器人键盘」并保存重试。服务重启不会重复覆盖已同步的菜单。
 - 启用前的普通消息会跳过。启动后请在私聊重新发送 `/start` 或 `/help` 获取领取说明，授权管理员还会看到收录命令。私聊未授权上传和旧命令会收到提示，旧自定义键盘会随普通文本回复移除。带分享码的 `/start` 继续走领取流程。
-- 上传权限以 Telegram 用户 ID 白名单为准。收录会话按 Bot、来源聊天、管理员和相册隔离。仓库绑定、重新启用、私聊转存、群内发布时核验私密性和管理权限。确认仓库公开、Bot 离开或失去管理员身份时停用仓库，恢复权限后需重新启用。Webhook 及临时异常可从「文件设置」查看。
+- 聊天上传权限以 Telegram 用户 ID 白名单为准。收录会话按 Bot、来源聊天、管理员和相册隔离。仓库绑定、重新启用、私聊转存、群内发布时核验私密性和管理权限。确认仓库公开、Bot 离开或失去管理员身份时停用仓库，恢复权限后需重新启用。Webhook 及临时异常可从「文件设置」查看。
 - 仅在数据库中有启用配置时启动对应 Bot 的轮询。活跃 Telegram Bot ID 唯一，数据库租约避免多个实例同时接收。同一 Bot 的更新按 `update_id` 推进，忽略启用前积压的普通消息。上传以 Bot、来源聊天和消息 ID 去重。每分钟同一领取者最多新建 20 个任务，单个任务中的文件数不受此频率限制。
 - 插件启动时迁移 `telegram_file_configs`、`telegram_warehouses`、`telegram_resources`、`telegram_resource_items`、`telegram_file_drafts`、`telegram_shares` 和 `telegram_deliveries`。角色 `888` 获得新建菜单与接口的初始授权。其他角色需授予相应菜单及 API。登录身份由 JWT 与 Casbin 校验，业务数据按登录账号隔离。
 - 删除合集只清理本地索引与关联分享，保留历史领取记录和群消息。先处理未完成的追加，再删除合集。只有空仓库可解绑，启用中的默认仓库应先切换或关闭接收。移除 Bot 前需解绑所有仓库，移除时会清理其本地配置和领取记录。
@@ -77,4 +77,31 @@
 | POST / PUT | `createTgShare` / `updateTgShare` | 提交 `resourceId`、`mode`、`enabled`、`protect`、`requiredChatId`、`maxClaims`、可空的 `expiresAt`。更新另传 `id` |
 | POST / DELETE | `resetTgShare` / `deleteTgShare` | 重置使用 JSON 正文 `id`，删除使用查询参数 `id` |
 
-四个列表共用 `page`、`pageSize`、`keyword`、`botRecordId`、`status`、`startCreatedAt` 和 `endCreatedAt`。默认每页 10 条，最多 100 条，返回 `{ page, pageSize, total, list }`。状态枚举及详细字段见 Swagger。接口与消息测试使用独立 SQLite 和模拟 Telegram API，不需要真实 Token。
+上述四个列表共用 `page`、`pageSize`、`keyword`、`botRecordId`、`status`、`startCreatedAt` 和 `endCreatedAt`。默认每页 10 条，最多 100 条，返回 `{ page, pageSize, total, list }`。状态枚举及详细字段见 Swagger。接口与消息测试使用独立 SQLite 和模拟 Telegram API，不需要真实 Token。
+
+## 本地 Bot API 和接收状态
+
+所有 Bot 共享一个本地服务。接口管理页单次调用 `GET /tgBot/getTgBotEndpoint`，无需 Bot 编号。返回的 `localAddress`、`localReady` 和 `maxFileSize` 分别为固定回环地址、探测结果和单文件字节上限。探测根路径时不发送 Token，服务就绪不代表每个 Bot 都已核验。已移除模式切换接口及其角色授权，列表不再返回 `apiMode`。旧数据库中的模式和切换字段不再参与运行。首次迁移请先阅读[部署与脚本说明](../../deploy/telegram/README.md)。
+
+- 一个 Bot 只能有一个更新接收入口。Webhook 已启用时保留原配置并拒绝启动长轮询。若有明确的非空更新订阅，须同时包含 `message` 和 `callback_query`。启用接收前还会检查 VaultDash 里的重复接收。
+- 轮询遇到 HTTP 409 时会再次核验 Webhook 和订阅，停止该 Bot 的接收并记录原因。界面不会显示 Webhook URL。数据库保存失败和探测失败分别提示。
+- 使用原有 Webhook 的 Bot 可以仅上传入库。必须显式传 `autoShare: false`，上传过程不改订阅、不拉取更新、不生成链接。省略该参数或设为 `true` 时，要求已同步用户名并开启文件接收。绑定仓库、私密性和管理员权限始终需要核验。
+
+## 上传与多 Bot 队列
+
+管理端通过 `web/src/plugin/tgbot/api/tg-upload.js` 调用。独立监听器只开放下表前六项，路径前缀同为 `/tgBot/`，按直连来源 IP 与 `X-Upload-Key` 鉴权。每个密钥只能操作自己在授权仓库中创建的任务。网页使用 JWT 和 Casbin，无需上传密钥。
+
+| 方法 | 操作 | 参数与结果 |
+| --- | --- | --- |
+| POST | `createTgUploadTask` | `warehouseId` 指向已绑定 Bot 的仓库。可传 `requestId`、`title`、`autoShare`。远程传 `items` 数组，每项含 `fileName`、`fileSize`、`sha256`。同机导入可改传 `files` 相对路径数组。返回任务和文件进度 |
+| POST | `uploadTgFileChunk` | 查询参数 `id`、`position`（从 1 开始）、`offset`（从 0 开始），正文为至多 16 MiB 的 `application/octet-stream`。返回该文件已确认的字节数 |
+| POST | `completeTgUploadTask` | JSON 正文 `id`，所有文件已传完才可排队。导入任务创建后直接排队 |
+| GET | `getTgUploadTask` | 查询参数 `id`，返回 `status`、`files[].received`、`sentFiles`、`resourceId`、`shareUrl` 等 |
+| POST | `retryTgUploadTask` | JSON 正文 `id`。回执不明时需先核对仓库并传 `confirm: true` |
+| POST | `cancelTgUploadTask` | JSON 正文 `id`，清理本地暂存分片。发送中和已成功的任务不能取消 |
+| GET | `getTgUploadTaskList` / `getTgUploadKeyList` / `getTgUploadCallList` | 管理端分页查询。任务可按仓库筛选，调用记录可按密钥编号筛选 |
+| POST / DELETE | `createTgUploadKey` / `revokeTgUploadKey` | 创建传 `warehouseId`、`name`、`digest` 和 `allowedIps`。明文仅在浏览器生成并显示一次。撤销传查询参数 `id` |
+
+- 一个任务对应一个资源，最多 1000 个文件，单文件上限为 2000 × 1024 × 1024 字节。同机导入目录为 `VAULTDASH_TG_IMPORT_DIR/<账号 ID>/<仓库 ID>/`。按账号、密钥和请求编号去重，同一编号重复提交不同清单会被拒绝。
+- 脚本按资源选定仓库及对应密钥。服务按 Bot 记录分别选择已排队的任务，同一 Bot 优先处理发送中的任务，再按任务编号取队首。限流会延迟当前 Bot，其他 Bot 继续上传。每个后台进程最多并行处理 4 个 Bot。每次只为同一个 Bot 发送一个文件，任务的目的仓库不会改变。
+- 任务按 `receiving → queued → sending → success` 推进，多文件任务在文件之间重新排队。只有收到全部回执才一次性创建资源和可选的默认分享。失败、回执不明和取消分别为 `failed`、`uncertain` 和 `cancelled`。租约过期且有未确认回执时进入人工核对，不自动重发。

@@ -75,22 +75,23 @@ func (u *uploadStorage) openImport(owner, warehouse uint, path string) (*os.File
 func validDocumentName(name string) bool {
 	return strings.TrimSpace(name) != "" && len(name) <= 255 && name != "." && name != ".." && !strings.ContainsAny(name, "/\\\x00\r\n") && !tokenInText.MatchString(name)
 }
-func (s *TgBotService) uploadTarget(ctx context.Context, a UploadActor, warehouse uint) (w model.TgWarehouse, b model.TgBot, cfg model.TgFileConfig, err error) {
+func (s *TgBotService) uploadTarget(ctx context.Context, a UploadActor, warehouse uint, autoShare bool) (w model.TgWarehouse, b model.TgBot, err error) {
 	db := s.db.WithContext(ctx)
 	if !a.valid(db, warehouse) || db.Where("id = ? AND owner_id = ? AND enabled = ?", warehouse, a.OwnerID, true).Take(&w).Error != nil {
 		err = errUploadAccess
 		return
 	}
 	b, err = s.findBot(ctx, a.OwnerID, w.BotRecordID)
-	if err != nil {
+	// 只入库时不接管消息。自动分享需要本系统能接收领取请求。
+	if err != nil || !autoShare {
 		return
 	}
-	cfg, err = s.GetTgFileConfig(ctx, a.OwnerID, b.ID)
+	cfg, err := s.GetTgFileConfig(ctx, a.OwnerID, b.ID)
 	if err != nil {
 		return
 	}
 	if !cfg.Enabled || !validUsername.MatchString(b.Username) {
-		err = errors.New("请先启用此仓库的文件接收并同步 Bot 用户名")
+		err = errors.New("自动分享需要启用文件接收并同步 Bot 用户名。如只需上传，请关闭自动分享")
 	}
 	return
 }
@@ -105,7 +106,8 @@ func (s *TgBotService) CreateTgUploadTask(ctx context.Context, a UploadActor, in
 	if !requestPattern.MatchString(in.RequestID) {
 		return empty, errors.New("请求编号只能包含英文、数字、下划线或短横线")
 	}
-	w, b, _, err := s.uploadTarget(ctx, a, in.WarehouseID)
+	autoShare := in.AutoShare == nil || *in.AutoShare
+	w, b, err := s.uploadTarget(ctx, a, in.WarehouseID, autoShare)
 	if err != nil {
 		return empty, err
 	}
@@ -131,7 +133,7 @@ func (s *TgBotService) CreateTgUploadTask(ctx context.Context, a UploadActor, in
 	} else if found {
 		return s.GetTgUploadTask(ctx, a, old.ID)
 	}
-	task := model.TgUploadTask{OwnerID: a.OwnerID, BotRecordID: b.ID, WarehouseID: w.ID, KeyID: a.KeyID, RequestID: in.RequestID, Manifest: digest, Title: strings.TrimSpace(in.Title), Source: "chunk", Status: "receiving", FileCount: len(in.Files) + len(in.Items), AutoShare: in.AutoShare == nil || *in.AutoShare, NextAt: time.Now().UTC()}
+	task := model.TgUploadTask{OwnerID: a.OwnerID, BotRecordID: b.ID, WarehouseID: w.ID, KeyID: a.KeyID, RequestID: in.RequestID, Manifest: digest, Title: strings.TrimSpace(in.Title), Source: "chunk", Status: "receiving", FileCount: len(in.Files) + len(in.Items), AutoShare: autoShare, NextAt: time.Now().UTC()}
 	if len(in.Files) > 0 {
 		task.Source = "local"
 		task.Status = "queued"
@@ -164,8 +166,8 @@ func (s *TgBotService) CreateTgUploadTask(ctx context.Context, a UploadActor, in
 		if !validDocumentName(f.FileName) || f.FileSize < 1 {
 			return empty, errUploadFile
 		}
-		if f.FileSize > uploadLimit(b.APIMode) {
-			return empty, fmt.Errorf("当前 Bot 单文件上限为 %d MB，请检查第 %d 个文件", uploadLimit(b.APIMode)>>20, i+1)
+		if f.FileSize > maxUploadFileSize {
+			return empty, fmt.Errorf("本地服务单文件上限为 %d MB，请检查第 %d 个文件", maxUploadFileSize>>20, i+1)
 		}
 		task.TotalSize += f.FileSize
 		task.Received += f.Received
@@ -178,11 +180,11 @@ func (s *TgBotService) CreateTgUploadTask(ctx context.Context, a UploadActor, in
 	}
 	err = fileTransaction(db, func(tx *gorm.DB) error {
 		var bot model.TgBot
-		if tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id = ? AND owner_id = ? AND api_mode = ?", b.ID, a.OwnerID, b.APIMode).Take(&bot).Error != nil {
+		if tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id = ? AND owner_id = ?", b.ID, a.OwnerID).Take(&bot).Error != nil {
 			return errUploadState
 		}
 		var warehouse model.TgWarehouse
-		if tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND enabled = ?", w.ID, a.OwnerID, true).Take(&warehouse).Error != nil || !a.valid(tx, w.ID) {
+		if tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND bot_record_id = ? AND enabled = ?", w.ID, a.OwnerID, b.ID, true).Take(&warehouse).Error != nil || !a.valid(tx, w.ID) {
 			return errUploadAccess
 		}
 		if tx.Create(&task).Error != nil {
@@ -321,7 +323,7 @@ func (s *TgBotService) ChangeTgUploadTask(ctx context.Context, a UploadActor, in
 		return errUploadState
 	}
 	if action != "cancel" {
-		if _, _, _, err := s.uploadTarget(ctx, a, task.WarehouseID); err != nil {
+		if _, _, err := s.uploadTarget(ctx, a, task.WarehouseID, task.AutoShare); err != nil {
 			return err
 		}
 	}

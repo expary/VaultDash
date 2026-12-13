@@ -131,6 +131,7 @@ func TestFileReceiverCommandSync(t *testing.T) {
 			require.NoError(t, err)
 			if scenario == "conflict" {
 				require.False(t, stored.Enabled)
+				require.Equal(t, errFilePolling.Error(), stored.LastError)
 				require.Empty(t, scopes)
 				require.NotContains(t, f.calls, "sendMessage")
 				return

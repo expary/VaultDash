@@ -855,8 +855,6 @@ definitions:
       UpdatedAt:
         description: 更新时间
         type: string
-      apiMode:
-        type: string
       avatar:
         format: byte
         type: string
@@ -1513,22 +1511,6 @@ definitions:
         description: 主键ID
         type: integer
     type: object
-  request.TgBotEndpointReq:
-    properties:
-      confirm:
-        type: boolean
-      id:
-        type: integer
-      mode:
-        enum:
-        - cloud
-        - local
-        type: string
-    required:
-    - confirm
-    - id
-    - mode
-    type: object
   request.TgBotInfo:
     properties:
       name:
@@ -1892,20 +1874,12 @@ definitions:
     type: object
   response.TgBotEndpoint:
     properties:
-      cloudAfter:
-        type: string
       localAddress:
         type: string
       localReady:
         type: boolean
       maxFileSize:
         type: integer
-      mode:
-        type: string
-      receiverEnabled:
-        type: boolean
-      switchTo:
-        type: string
     type: object
   response.TgBotGroupResult:
     properties:
@@ -6392,13 +6366,6 @@ paths:
       - TgBot
   /tgBot/getTgBotEndpoint:
     get:
-      parameters:
-      - description: 记录 ID
-        in: query
-        minimum: 1
-        name: id
-        required: true
-        type: integer
       produces:
       - application/json
       responses:
@@ -6417,7 +6384,7 @@ paths:
             $ref: '#/definitions/response.Response'
       security:
       - ApiKeyAuth: []
-      summary: 检查本地 Telegram 服务及 Bot API 模式
+      summary: 检查本地 Telegram Bot API 服务
       tags:
       - TgBot
   /tgBot/getTgBotGroupList:
@@ -7213,33 +7180,6 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 撤销上传密钥
-      tags:
-      - TgBot
-  /tgBot/switchTgBotEndpoint:
-    put:
-      consumes:
-      - application/json
-      parameters:
-      - description: 确认退出原服务并切换 Bot API 模式
-        in: body
-        name: data
-        required: true
-        schema:
-          $ref: '#/definitions/request.TgBotEndpointReq'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/response.Response'
-        "401":
-          description: 未登录或登录已过期
-          schema:
-            $ref: '#/definitions/response.Response'
-      security:
-      - ApiKeyAuth: []
-      summary: 确认退出原服务并切换 Bot API 模式
       tags:
       - TgBot
   /tgBot/syncTgBotGroups:

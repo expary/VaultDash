@@ -101,6 +101,7 @@ func TestFileUploaderAvatarSync(t *testing.T) {
 	db, ctx := f.s.db, t.Context()
 	var pic bytes.Buffer
 	require.NoError(t, jpeg.Encode(&pic, image.NewRGBA(image.Rect(0, 0, 320, 320)), nil))
+	fileReply := testLocalPhoto(t, "uploader.jpg", pic.Bytes())
 	photos := `{"ok":true,"result":{"photos":[[{"file_id":"photo-file","file_unique_id":"private-key","width":320,"height":320}]]}}`
 	downloads, lookups := 0, 0
 	f.s.client.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
@@ -117,10 +118,8 @@ func TestFileUploaderAvatarSync(t *testing.T) {
 			require.JSONEq(t, `{"user_id":700,"limit":1}`, string(data))
 			return testTelegramReply(200, photos)
 		case "getFile":
-			return testTelegramReply(200, `{"ok":true,"result":{"file_path":"photos/uploader.jpg"}}`)
-		case "uploader.jpg":
 			downloads++
-			return testTelegramReply(200, pic.String())
+			return testTelegramReply(200, fileReply)
 		default:
 			t.Fatal("unexpected method")
 			return nil, nil

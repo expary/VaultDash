@@ -6541,17 +6541,7 @@ const docTemplate = `{
                 "tags": [
                     "TgBot"
                 ],
-                "summary": "检查本地 Telegram 服务及 Bot API 模式",
-                "parameters": [
-                    {
-                        "minimum": 1,
-                        "type": "integer",
-                        "description": "记录 ID",
-                        "name": "id",
-                        "in": "query",
-                        "required": true
-                    }
-                ],
+                "summary": "检查本地 Telegram Bot API 服务",
                 "responses": {
                     "200": {
                         "description": "OK",
@@ -7866,50 +7856,6 @@ const docTemplate = `{
                         "name": "id",
                         "in": "query",
                         "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/response.Response"
-                        }
-                    },
-                    "401": {
-                        "description": "未登录或登录已过期",
-                        "schema": {
-                            "$ref": "#/definitions/response.Response"
-                        }
-                    }
-                }
-            }
-        },
-        "/tgBot/switchTgBotEndpoint": {
-            "put": {
-                "security": [
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "TgBot"
-                ],
-                "summary": "确认退出原服务并切换 Bot API 模式",
-                "parameters": [
-                    {
-                        "description": "确认退出原服务并切换 Bot API 模式",
-                        "name": "data",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/request.TgBotEndpointReq"
-                        }
                     }
                 ],
                 "responses": {
@@ -10176,9 +10122,6 @@ const docTemplate = `{
                     "description": "更新时间",
                     "type": "string"
                 },
-                "apiMode": {
-                    "type": "string"
-                },
                 "avatar": {
                     "type": "string",
                     "format": "byte"
@@ -11117,29 +11060,6 @@ const docTemplate = `{
                 }
             }
         },
-        "request.TgBotEndpointReq": {
-            "type": "object",
-            "required": [
-                "confirm",
-                "id",
-                "mode"
-            ],
-            "properties": {
-                "confirm": {
-                    "type": "boolean"
-                },
-                "id": {
-                    "type": "integer"
-                },
-                "mode": {
-                    "type": "string",
-                    "enum": [
-                        "cloud",
-                        "local"
-                    ]
-                }
-            }
-        },
         "request.TgBotInfo": {
             "type": "object",
             "properties": {
@@ -11674,9 +11594,6 @@ const docTemplate = `{
         "response.TgBotEndpoint": {
             "type": "object",
             "properties": {
-                "cloudAfter": {
-                    "type": "string"
-                },
                 "localAddress": {
                     "type": "string"
                 },
@@ -11685,15 +11602,6 @@ const docTemplate = `{
                 },
                 "maxFileSize": {
                     "type": "integer"
-                },
-                "mode": {
-                    "type": "string"
-                },
-                "receiverEnabled": {
-                    "type": "boolean"
-                },
-                "switchTo": {
-                    "type": "string"
                 }
             }
         },

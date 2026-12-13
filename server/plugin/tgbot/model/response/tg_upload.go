@@ -2,7 +2,6 @@ package response
 
 import (
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
-	"time"
 )
 
 type TgUploadInfo struct {
@@ -18,11 +17,7 @@ type TgUploadKeyInfo struct {
 	WarehouseName string `json:"warehouseName"`
 }
 type TgBotEndpoint struct {
-	Mode            string     `json:"mode"`
-	SwitchTo        string     `json:"switchTo"`
-	LocalAddress    string     `json:"localAddress"`
-	LocalReady      bool       `json:"localReady"`
-	CloudAfter      *time.Time `json:"cloudAfter"`
-	MaxFileSize     int64      `json:"maxFileSize"`
-	ReceiverEnabled bool       `json:"receiverEnabled"`
+	LocalAddress string `json:"localAddress"`
+	LocalReady   bool   `json:"localReady"`
+	MaxFileSize  int64  `json:"maxFileSize"`
 }

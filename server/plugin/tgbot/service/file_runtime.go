@@ -16,7 +16,13 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-var errFileConflict = errors.New("该 Bot 已配置 Webhook、其他消息接收器或不兼容的更新订阅，请先检查已有服务")
+var (
+	errFileWebhook      = errors.New("该 Bot 已启用 Webhook。请先在原服务停用 Webhook，再开启接收")
+	errFileSubscription = errors.New("该 Bot 的更新订阅不完整，请在原服务中同时启用 message 和 callback_query")
+	errFileReceiver     = errors.New("该 Bot 已在 VaultDash 的其他配置中开启接收，请先关闭原接收器")
+	errFilePolling      = errors.New("该 Bot 的 getUpdates 轮询发生冲突，请检查并停止其他轮询程序后重试")
+	errFileProbe        = errors.New("暂时无法核验接收状态，请检查本地 Bot API 服务和 Bot Token")
+)
 
 func (s *TgBotService) pollingAvailable(ctx context.Context, token string) error {
 	hook, code := telegramCall[struct {
@@ -24,10 +30,13 @@ func (s *TgBotService) pollingAvailable(ctx context.Context, token string) error
 		Allowed []string `json:"allowed_updates"`
 	}](ctx, s.client, token, "getWebhookInfo", nil)
 	if code != http.StatusOK || hook.URL == nil {
-		return errGroupBusy
+		return errFileProbe
 	}
-	if *hook.URL != "" || len(hook.Allowed) > 0 && (!slices.Contains(hook.Allowed, "message") || !slices.Contains(hook.Allowed, "callback_query")) {
-		return errFileConflict
+	if *hook.URL != "" {
+		return errFileWebhook
+	}
+	if len(hook.Allowed) > 0 && (!slices.Contains(hook.Allowed, "message") || !slices.Contains(hook.Allowed, "callback_query")) {
+		return errFileSubscription
 	}
 	return nil
 }
@@ -50,7 +59,6 @@ func (s *TgBotService) UpdateTgFileConfig(ctx context.Context, owner uint, in re
 	if err = validateRequiredChat(db, owner, in.RequiredChatID); err != nil {
 		return cfg, err
 	}
-	ctx = botContext(ctx, bot.APIMode)
 	if in.Enabled {
 		if !validUsername.MatchString(bot.Username) || in.DefaultWarehouseID == 0 {
 			return cfg, errors.New("请先同步 Bot 用户名并选择默认仓库")
@@ -69,7 +77,7 @@ func (s *TgBotService) UpdateTgFileConfig(ctx context.Context, owner uint, in re
 	}
 	err = fileTransaction(db, func(tx *gorm.DB) error {
 		var live model.TgBot
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND sealed_token = ?", bot.ID, owner, bot.SealedToken).Where("api_mode = ?", bot.APIMode).Select("id").First(&live).Error; e != nil {
+		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND sealed_token = ?", bot.ID, owner, bot.SealedToken).Select("id").First(&live).Error; e != nil {
 			return fileResult(e)
 		}
 		if in.DefaultWarehouseID != 0 {
@@ -96,6 +104,13 @@ func (s *TgBotService) UpdateTgFileConfig(ctx context.Context, owner uint, in re
 				cfg.StartedAt = &now
 				cfg.Offset = 0
 			}
+			var receivers int64
+			if tx.Model(&model.TgFileConfig{}).Where("active_bot_id = ? AND bot_record_id <> ?", bot.BotID, bot.ID).Count(&receivers).Error != nil {
+				return errStorage
+			}
+			if receivers != 0 {
+				return errFileReceiver
+			}
 			cfg.ActiveBotID = &bot.BotID
 			cfg.Status = "starting"
 			if in.SyncCommands {
@@ -110,10 +125,7 @@ func (s *TgBotService) UpdateTgFileConfig(ctx context.Context, owner uint, in re
 		}
 		cfg.Enabled = in.Enabled
 		// 已存在的租约由原进程主动释放或过期。新设置不会同时启动第二个接收器。
-		if tx.Save(&cfg).Error != nil {
-			return errFileConflict
-		}
-		return nil
+		return fileResult(tx.Save(&cfg).Error)
 	})
 	return cfg, err
 }
@@ -225,7 +237,6 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 	if err != nil {
 		return
 	}
-	ctx = botContext(ctx, bot.APIMode)
 	id, raw, err := s.openToken(bot.SealedToken)
 	defer clear(raw)
 	if err != nil || id != bot.BotID {
@@ -238,7 +249,7 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 		if err == nil {
 			break
 		}
-		if errors.Is(err, errFileConflict) {
+		if errors.Is(err, errFileWebhook) || errors.Is(err, errFileSubscription) {
 			fail("conflict", err.Error())
 			return
 		}
@@ -266,7 +277,14 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 		batch, code, retry := fileCall[[]json.RawMessage](ctx, s.client, token, "getUpdates", params)
 		switch code {
 		case http.StatusConflict:
-			fail("conflict", errFileConflict.Error())
+			// 轮询过程中可能刚启用 Webhook，重新核验后再给出原因。
+			conflict := s.pollingAvailable(ctx, token)
+			if conflict == nil {
+				conflict = errFilePolling
+			} else if errors.Is(conflict, errFileProbe) {
+				conflict = errors.New("该 Bot 轮询冲突，暂时无法核验 Webhook，请检查已有接收服务后重试")
+			}
+			fail("conflict", conflict.Error())
 			return
 		case http.StatusUnauthorized, http.StatusNotFound:
 			fail("error", "Bot 身份验证失败，请检查 Token")

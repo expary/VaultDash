@@ -29,8 +29,3 @@ type TgUploadKeyReq struct {
 	Digest      string   `json:"digest" binding:"required,len=64,hexadecimal"`
 	AllowedIPs  []string `json:"allowedIps" binding:"required,min=1,max=50,dive,required,max=64"`
 }
-type TgBotEndpointReq struct {
-	ID      uint   `json:"id" binding:"required"`
-	Mode    string `json:"mode" binding:"required,oneof=cloud local"`
-	Confirm bool   `json:"confirm" binding:"required"`
-}

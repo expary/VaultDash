@@ -6,10 +6,8 @@ import (
 	"image"
 	"image/jpeg"
 	_ "image/png"
-	"io"
 	"net/http"
 	"regexp"
-	"strings"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
 	"golang.org/x/image/draw"
@@ -74,30 +72,7 @@ func (s *TgBotService) downloadAvatar(ctx context.Context, token, fileID string)
 	if code != http.StatusOK || file.Size > maxAvatarBytes {
 		return nil
 	}
-	if botEndpoint(ctx) == localBotEndpoint {
-		return localAvatar(token, file.Path)
-	}
-	if !telegramFilePath.MatchString(file.Path) || strings.HasPrefix(file.Path, "/") {
-		return nil
-	}
-	// Download server-side only. A Telegram file URL embeds the private bot token.
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, botEndpoint(ctx)+"/file/bot"+token+"/"+file.Path, nil)
-	if err != nil {
-		return nil
-	}
-	res, err := s.client.Do(req)
-	if err != nil {
-		return nil
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK || res.ContentLength > maxAvatarBytes {
-		return nil
-	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxAvatarBytes+1))
-	if err != nil || len(data) > maxAvatarBytes {
-		return nil
-	}
-	return thumbnail(data)
+	return localAvatar(token, file.Path)
 }
 
 // Bound memory and remove metadata before caching the JPEG in the owner's row.

@@ -39,7 +39,6 @@ func (r *TgBotRouter) InitTgBotRouter(private *gin.RouterGroup) {
 	private.POST("createTgUploadKey", tgBotApi.CreateTgUploadKey)
 	private.DELETE("revokeTgUploadKey", tgBotApi.RevokeTgUploadKey)
 	private.GET("getTgBotEndpoint", tgBotApi.GetTgBotEndpoint)
-	private.PUT("switchTgBotEndpoint", tgBotApi.SwitchTgBotEndpoint)
 }
 
 func (r *TgBotRouter) InitInternalUploads(group *gin.RouterGroup) {
