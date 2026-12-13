@@ -1,0 +1,7 @@
+{
+  "name": "@vaultdash/form-editor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "index.vue"
+}

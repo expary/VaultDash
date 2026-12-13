@@ -31,6 +31,22 @@ export default ({ mode }) => {
     resolve: {
       alias
     },
+    // 设计器从源码加载，需要在开发环境预构建它使用的 CommonJS 依赖。
+    optimizeDeps: {
+      exclude: ['@form-create/designer'],
+      include: [
+        '@form-create/element-ui',
+        '@form-create/utils',
+        'codemirror/lib/codemirror',
+        'codemirror/mode/javascript/javascript',
+        'codemirror/addon/display/placeholder',
+        'codemirror/addon/hint/show-hint',
+        'codemirror/addon/hint/javascript-hint',
+        'codemirror/addon/hint/anyword-hint',
+        'js-beautify',
+        'vuedraggable/src/vuedraggable'
+      ]
+    },
     css: {
       preprocessorOptions: {
         scss: {

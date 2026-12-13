@@ -29,7 +29,7 @@
 
 <script setup>
 import logoSrc from '@/assets/logo.png'
-import vueQr from 'vue-qr/src/packages/vue-qr.vue'
+import VueQr from 'vue-qr'
 import { ref } from 'vue'
 
 defineOptions({

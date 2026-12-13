@@ -6,6 +6,8 @@
 
 ## Done
 
+- [修复 Dependabot 依赖告警](done/dependabot-remediation.md)（2026-12-14）升级后端依赖，替换前端旧依赖并验证相关功能。
+
 - [本地批量上传原文件接入方案](done/telegram-local-upload-plan.md)（2026-12-13）评估原生部署本地 Bot API、接入现有文件仓库和批量上传 50 至 2000 MB 原件的方式，另评估 4 GB 方案，未切换线上 Bot。
 - [Telegram Bot 文件管理与分享](done/telegram-bot-files.md)（2026-12-13）私密群存储与多批文件分享，在「TG 文件管理」统一管理仓库、资源、分享和领取记录，展示群头像和 Bot 占用状态，防止重复绑定。上传管理员通过分享 ID 追加文件，资源列表显示最初上传者的头像和姓名。接收设置支持「更新机器人键盘」并显示更新结果。
 - [GitHub 持续集成与依赖更新](done/github-ci-dependabot.md)（2026-12-13）在推送和 PR 时测试并构建项目，每周检查 Go、npm 和 GitHub Actions 依赖。

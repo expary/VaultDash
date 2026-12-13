@@ -106,7 +106,7 @@ go build -o server main.go (windows the compile command is go build -o server.ex
 cd web
 
 # install dependency
-npm install
+npm ci --ignore-scripts --no-audit --no-fund
 
 # develop
 npm run serve

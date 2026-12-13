@@ -1,36 +1,22 @@
-# gin-vue-admin web
+# VaultDash 前端
 
-## Project setup
+使用 Node.js 22.22.2 或更高的 22.x 版本。在 `web` 目录执行以下命令，与 CI 和 Docker 构建保持一致。
 
-```
-npm install
-```
+```bash
+# 按 package-lock.json 安装依赖
+npm ci --ignore-scripts --no-audit --no-fund
 
-### Compiles and hot-reloads for development
+# 启动 Vite 开发服务器
+npm run dev
 
-```
-npm run serve
-```
-
-### Compiles and minifies for production
-
-```
+# 检查 Telegram 插件，构建全站
+npm run lint:tgbot
 npm run build
 ```
 
-### Run your tests
+更新依赖时一并提交 `package.json` 和 `package-lock.json`。表单设计器使用源码入口，由 npm 的 `overrides` 指向本地富文本组件。升级设计器时，在开发和生产模式下验证富文本框的加载和模板导出。
 
-```
-npm run test
-```
-
-### Lints and fixes files
-
-```
-npm run lint
-```
-
-整理代码结构
+## 代码结构
 
 ```lua
 web
@@ -100,6 +86,6 @@ web
  |   |   ├── systemTools        -- 系统配置相关页面
  |   |   └── routerHolder.vue   -- page 入口页面
  ├── vite.config.js             -- vite 配置文件
- └── yarn.lock
+ └── package-lock.json
 
 ```

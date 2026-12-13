@@ -30,7 +30,8 @@
 <script setup>
   import { ref } from 'vue'
   import { ElMessage } from 'element-plus'
-  import FcDesigner from '@form-create/designer'
+  // 预编译包内嵌了旧编辑器。源码入口通过本地组件复用项目的富文本编辑器。
+  import FcDesigner from '@form-create/designer/src/index.js'
 
   defineOptions({
     name: 'FormGenerator'
@@ -52,6 +53,7 @@
   const generateVueCode = (rules, options) => {
     let formDataInit = []
     let formRules = []
+    let usesRichEdit = false
 
     const parseRule = (rule) => {
       if (rule.type === 'row') {
@@ -82,9 +84,11 @@
         rate: 'el-rate',
         colorPicker: 'el-color-picker',
         cascader: 'el-cascader',
-        upload: 'el-upload'
+        upload: 'el-upload',
+        fcEditor: 'RichEdit'
       }
 
+      if (tag === 'fcEditor') usesRichEdit = true
       const elTag = typeMap[tag] || (tag.startsWith('el-') ? tag : `el-${tag}`)
 
       let propsStr = ''
@@ -152,7 +156,7 @@ ${formItems}
 <script setup>
 import { reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-
+${usesRichEdit ? "import RichEdit from '@/components/richtext/rich-edit.vue'\n" : ''}
 const formRef = ref(null)
 
 const formData = reactive({
@@ -179,7 +183,7 @@ const resetForm = () => {
   if (!formRef.value) return
   formRef.value.resetFields()
 }
-<\/script>
+\x3C/script>
 `
   }
 
@@ -196,7 +200,7 @@ const resetForm = () => {
       await navigator.clipboard.writeText(vueCode.value)
       ElMessage.success('代码已成功复制到剪贴板！')
       dialogVisible.value = false
-    } catch (err) {
+    } catch {
       ElMessage.error('复制失败，请手动选择复制')
     }
   }

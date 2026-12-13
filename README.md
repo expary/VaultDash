@@ -133,7 +133,7 @@ go run .
 cd web
 
 # 安装依赖
-npm install
+npm ci --ignore-scripts --no-audit --no-fund
 
 # 启动web项目
 npm run serve
@@ -291,7 +291,7 @@ swag init
         |   |   ├── systemTools        -- 系统配置相关页面
         |   |   └── routerHolder.vue   -- page 入口页面 
         ├── vite.config.js             -- vite 配置文件
-        └── yarn.lock
+        └── package-lock.json
 
 ```
 

@@ -14,7 +14,8 @@
   "type": "module",
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",
-    "@form-create/designer": "^3.2.6",
+    "@form-create/component-wangeditor": "file:./src/components/richtext/form-editor",
+    "@form-create/designer": "3.6.0",
     "@form-create/element-ui": "^3.2.10",
     "@iconify/vue": "^5.0.0",
     "@noble/hashes": "2.0.1",
@@ -22,21 +23,20 @@
     "@vue-office/docx": "^1.6.2",
     "@vue-office/excel": "^1.7.11",
     "@vue-office/pdf": "^2.0.2",
+    "@vue/repl": "^4.7.2",
     "@vueuse/core": "^12.8.2",
     "@vueuse/integrations": "^12.8.2",
-    "@wangeditor/editor": "^5.1.23",
-    "@wangeditor/editor-for-vue": "^5.1.12",
+    "@wangeditor-next/editor": "^6.7.3",
+    "@wangeditor-next/editor-for-vue": "^6.7.3",
     "ace-builds": "^1.36.4",
     "axios": "1.22.0",
     "chokidar": "^6.0.0",
     "echarts": "6.1.0",
     "element-plus": "^2.13.6",
     "highlight.js": "^11.10.0",
-    "install": "^0.13.0",
     "marked": "14.1.1",
     "marked-highlight": "^2.1.4",
     "mitt": "^3.0.1",
-    "npm": "^12.2.3",
     "nprogress": "^0.2.0",
     "path": "^0.12.7",
     "pinia": "^2.2.2",
@@ -50,30 +50,24 @@
     "vue": "^3.5.31",
     "vue-cropper": "^1.1.4",
     "vue-echarts": "^8.4.0",
-    "vue-qr": "^4.0.9",
+    "vue-qr": "^5.0.3",
     "vue-router": "^4.4.3",
     "vue3-ace-editor": "^2.2.4",
-    "vue3-sfc-loader": "^0.9.5",
     "vuedraggable": "^4.1.0"
   },
   "devDependencies": {
     "@babel/eslint-parser": "^7.25.1",
-    "@eslint/js": "^8.56.0",
+    "@eslint/js": "^9.39.5",
     "@unocss/extractor-svelte": "^66.4.2",
     "@unocss/preset-wind3": "^66.4.2",
     "@unocss/vite": "^66.5.0",
     "@vitejs/plugin-vue": "^6.0.6",
-    "@vue/cli-plugin-babel": "~5.0.8",
-    "@vue/cli-plugin-eslint": "~5.0.8",
-    "@vue/cli-plugin-router": "~5.0.8",
-    "@vue/cli-plugin-vuex": "~5.0.8",
-    "@vue/cli-service": "~5.0.8",
     "@vue/compiler-sfc": "^3.5.1",
     "autoprefixer": "^10.4.20",
     "babel-plugin-import": "^1.13.8",
     "chalk": "^5.3.0",
     "dotenv": "^16.4.5",
-    "eslint": "^8.57.0",
+    "eslint": "^9.39.5",
     "eslint-plugin-vue": "^9.19.2",
     "globals": "^17.15.0",
     "sass": "^1.78.0",
@@ -81,5 +75,14 @@
     "vite-plugin-banner": "^0.8.0",
     "vite-plugin-importer": "^0.2.5",
     "vite-plugin-vue-devtools": "^8.1.1"
+  },
+  "overrides": {
+    "@form-create/designer": {
+      "@form-create/component-wangeditor": "$@form-create/component-wangeditor",
+      "js-beautify": {
+        "glob": "^14.0.9",
+        "editorconfig": "^4.0.3"
+      }
+    }
   }
 }
