@@ -48,7 +48,7 @@
     "vform3-builds": "^3.0.10",
     "vue": "^3.5.31",
     "vue-cropper": "^1.1.4",
-    "vue-echarts": "^7.0.3",
+    "vue-echarts": "^8.4.0",
     "vue-qr": "^4.0.9",
     "vue-router": "^4.4.3",
     "vue3-ace-editor": "^2.2.4",
