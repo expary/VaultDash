@@ -1,0 +1,37 @@
+package model
+
+import "time"
+
+// TgDelivery 是一次领取的持久化任务和发放记录。只存资源项主键，不复制聊天内容。
+// SentCount 包含文字，SentFiles 只统计 Telegram 已确认发出的文件。
+type TgDelivery struct {
+	ID          uint      `gorm:"primaryKey" json:"ID"`
+	CreatedAt   time.Time `json:"createdAt"`
+	UpdatedAt   time.Time `json:"updatedAt"`
+	OwnerID     uint      `gorm:"not null;index" json:"-"`
+	BotRecordID uint      `gorm:"not null;uniqueIndex:idx_delivery_update;index:idx_delivery_due" json:"botRecordId"`
+	ResourceID  uint      `gorm:"not null;index" json:"resourceId"`
+	ShareID     uint      `gorm:"not null;index:idx_delivery_recipient" json:"shareId"`
+	UserID      string    `gorm:"size:20;not null;index:idx_delivery_recipient" json:"userId"`
+	Mode        string    `gorm:"size:12;not null" json:"mode"`
+	Status      string    `gorm:"size:16;not null;index:idx_delivery_due" json:"status"`
+	SentCount   int       `json:"sentCount"`
+	TotalCount  int       `json:"totalCount"`
+	SentFiles   int       `json:"sentFiles"`
+	TotalFiles  int       `json:"totalFiles"`
+	LastError   string    `gorm:"size:200" json:"lastError"`
+
+	// LinkCode 用于使重置前的旧任务失效。NextAt 也是发送中的租约到期时间。
+	LinkCode       string    `gorm:"size:64;not null" json:"-"`
+	UpdateID       int64     `gorm:"not null;uniqueIndex:idx_delivery_update" json:"-"`
+	ItemIDs        []uint    `gorm:"serializer:json" json:"-"`
+	NoticeID       int64     `json:"-"`
+	Reserved       bool      `gorm:"not null" json:"-"`
+	PendingReceipt bool      `json:"-"`
+	Waiting        bool      `json:"waiting"`
+	PageStart      int       `json:"-"`
+	Attempts       int       `json:"-"`
+	NextAt         time.Time `gorm:"index:idx_delivery_due" json:"-"`
+}
+
+func (TgDelivery) TableName() string { return "telegram_deliveries" }

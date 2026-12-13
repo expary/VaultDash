@@ -17,3 +17,4 @@
 - `frontend-rules.md`
 - `frontend-utils.md`
 - [Telegram Bot 暂存约定](telegram-bots.md)
+- [Telegram 文件仓库与分享](telegram-files.md)

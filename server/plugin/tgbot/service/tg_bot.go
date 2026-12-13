@@ -99,7 +99,16 @@ func (s *TgBotService) UpdateTgBot(ctx context.Context, owner, id uint, input re
 		changes["status"] = "unchecked"
 		changes["checked_at"] = nil
 	}
-	return mutationResult(s.owned(ctx, owner).Where("id = ?", id).Updates(changes))
+	return fileTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
+		if err := mutationResult(tx.Model(&model.TgBot{}).Where("owner_id = ? AND id = ?", owner, id).Updates(changes)); err != nil {
+			return err
+		}
+		if input.SealedToken != "" {
+			// 替换 Token 后由管理员重新确认是否启用，避免接管其他更新服务。
+			return fileResult(tx.Model(&model.TgFileConfig{}).Where("owner_id = ? AND bot_record_id = ?", owner, id).Updates(map[string]any{"enabled": false, "active_bot_id": nil, "status": "stopped", "last_error": "Token 已更换，请重新核验后启用。"}).Error)
+		}
+		return nil
+	})
 }
 
 // DeleteTgBot 移除本地密文及其群聊缓存，避免软删除后仍保留密文。
@@ -107,6 +116,18 @@ func (s *TgBotService) DeleteTgBot(ctx context.Context, owner, id uint) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := mutationResult(tx.Unscoped().Where("id = ? AND owner_id = ?", id, owner).Delete(&model.TgBot{})); err != nil {
 			return err
+		}
+		var count int64
+		if tx.Model(&model.TgWarehouse{}).Where("bot_record_id = ? AND owner_id = ?", id, owner).Count(&count).Error != nil {
+			return errStorage
+		}
+		if count > 0 {
+			return errors.New("请先移除关联的资源索引并解绑文件仓库，再移除 Bot")
+		}
+		for _, table := range model.FileModels() {
+			if tx.Where("bot_record_id = ? AND owner_id = ?", id, owner).Delete(table).Error != nil {
+				return errStorage
+			}
 		}
 		if tx.Where("bot_record_id = ?", id).Delete(&model.TgBotGroup{}).Error != nil {
 			return errStorage

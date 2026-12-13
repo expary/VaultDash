@@ -959,6 +959,70 @@ definitions:
       username:
         type: string
     type: object
+  model.TgFileConfig:
+    properties:
+      ID:
+        type: integer
+      adminIds:
+        items:
+          type: string
+        type: array
+      autoCollect:
+        type: boolean
+      botRecordId:
+        type: integer
+      createdAt:
+        type: string
+      defaultWarehouseId:
+        type: integer
+      enabled:
+        type: boolean
+      expireHours:
+        type: integer
+      lastActiveAt:
+        type: string
+      lastError:
+        type: string
+      maxClaims:
+        type: integer
+      mode:
+        type: string
+      protect:
+        type: boolean
+      requiredChatId:
+        type: string
+      status:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  model.TgResourceItem:
+    properties:
+      ID:
+        type: integer
+      caption:
+        type: string
+      createdAt:
+        type: string
+      fileName:
+        type: string
+      fileSize:
+        type: integer
+      kind:
+        type: string
+      mediaGroupId:
+        type: string
+      mimeType:
+        type: string
+      position:
+        type: integer
+      resourceId:
+        type: integer
+      text:
+        type: string
+      updatedAt:
+        type: string
+    type: object
   request.AddMenuAuthorityInfo:
     properties:
       authorityId:
@@ -1425,6 +1489,92 @@ definitions:
         maxLength: 512
         type: string
     type: object
+  request.TgFileConfigReq:
+    properties:
+      adminIds:
+        items:
+          type: string
+        maxItems: 100
+        type: array
+      autoCollect:
+        type: boolean
+      botRecordId:
+        type: integer
+      defaultWarehouseId:
+        type: integer
+      enabled:
+        type: boolean
+      expireHours:
+        maximum: 87600
+        minimum: 0
+        type: integer
+      maxClaims:
+        maximum: 1000000
+        minimum: 0
+        type: integer
+      mode:
+        enum:
+        - all
+        - page
+        - catalog
+        type: string
+      protect:
+        type: boolean
+      requiredChatId:
+        maxLength: 20
+        type: string
+    required:
+    - botRecordId
+    - mode
+    type: object
+  request.TgShareReq:
+    properties:
+      enabled:
+        type: boolean
+      expiresAt:
+        type: string
+      id:
+        type: integer
+      maxClaims:
+        maximum: 1000000
+        minimum: 0
+        type: integer
+      mode:
+        enum:
+        - all
+        - page
+        - catalog
+        type: string
+      protect:
+        type: boolean
+      requiredChatId:
+        maxLength: 20
+        type: string
+      resourceId:
+        type: integer
+    required:
+    - mode
+    - resourceId
+    type: object
+  request.TgWarehouseReq:
+    properties:
+      botRecordId:
+        type: integer
+      chatId:
+        maxLength: 20
+        type: string
+      enabled:
+        type: boolean
+      id:
+        type: integer
+      name:
+        maxLength: 64
+        type: string
+    required:
+    - botRecordId
+    - chatId
+    - name
+    type: object
   request.UpdateTgBotReq:
     properties:
       id:
@@ -1440,6 +1590,33 @@ definitions:
         type: string
     required:
     - id
+    type: object
+  request.UpdateTgResourceReq:
+    properties:
+      description:
+        maxLength: 1000
+        type: string
+      id:
+        type: integer
+      itemIds:
+        items:
+          type: integer
+        minItems: 1
+        type: array
+      status:
+        enum:
+        - ready
+        - paused
+        type: string
+      title:
+        maxLength: 128
+        type: string
+      updatedAt:
+        type: string
+    required:
+    - id
+    - status
+    - title
     type: object
   request.VerifyTgBotGroupReq:
     properties:
@@ -1604,6 +1781,143 @@ definitions:
         type: integer
       verified:
         type: integer
+    type: object
+  response.TgDeliveryInfo:
+    properties:
+      ID:
+        type: integer
+      botRecordId:
+        type: integer
+      createdAt:
+        type: string
+      lastError:
+        type: string
+      mode:
+        type: string
+      resourceId:
+        type: integer
+      resourceTitle:
+        type: string
+      sentCount:
+        type: integer
+      sentFiles:
+        type: integer
+      shareCode:
+        type: string
+      shareId:
+        type: integer
+      status:
+        type: string
+      totalCount:
+        type: integer
+      totalFiles:
+        type: integer
+      updatedAt:
+        type: string
+      userId:
+        type: string
+      waiting:
+        type: boolean
+    type: object
+  response.TgResourceDetail:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/model.TgResourceItem'
+        type: array
+      resource:
+        $ref: '#/definitions/response.TgResourceInfo'
+      shares:
+        items:
+          $ref: '#/definitions/response.TgShareInfo'
+        type: array
+    type: object
+  response.TgResourceInfo:
+    properties:
+      ID:
+        type: integer
+      botRecordId:
+        type: integer
+      claims:
+        type: integer
+      createdAt:
+        type: string
+      description:
+        type: string
+      fileCount:
+        type: integer
+      status:
+        type: string
+      title:
+        type: string
+      totalSize:
+        type: integer
+      updatedAt:
+        type: string
+      warehouseId:
+        type: integer
+      warehouseName:
+        type: string
+    type: object
+  response.TgShareInfo:
+    properties:
+      ID:
+        type: integer
+      botRecordId:
+        type: integer
+      claims:
+        type: integer
+      code:
+        type: string
+      createdAt:
+        type: string
+      enabled:
+        type: boolean
+      expiresAt:
+        type: string
+      maxClaims:
+        type: integer
+      mode:
+        type: string
+      protect:
+        type: boolean
+      requiredChatId:
+        type: string
+      resourceId:
+        type: integer
+      resourceTitle:
+        type: string
+      updatedAt:
+        type: string
+      url:
+        type: string
+    type: object
+  response.TgWarehouseInfo:
+    properties:
+      ID:
+        type: integer
+      botRecordId:
+        type: integer
+      chatId:
+        type: string
+      createdAt:
+        type: string
+      enabled:
+        type: boolean
+      fileCount:
+        type: integer
+      group:
+        $ref: '#/definitions/model.TgBotGroup'
+      name:
+        type: string
+      resourceCount:
+        type: integer
+      totalSize:
+        type: integer
+      updatedAt:
+        type: string
+      verifiedAt:
+        type: string
     type: object
   system.Condition:
     properties:
@@ -5583,6 +5897,65 @@ paths:
       summary: 暂存 Bot，必须提供加密 Token
       tags:
       - TgBot
+  /tgBot/createTgShare:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 创建合集分享链接
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgShareReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgShareInfo'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 创建合集分享链接
+      tags:
+      - TgBot
+  /tgBot/createTgWarehouse:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 核验并绑定 Bot 私密群组
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgWarehouseReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 核验并绑定 Bot 私密群组
+      tags:
+      - TgBot
   /tgBot/deleteTgBot:
     delete:
       parameters:
@@ -5606,6 +5979,81 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 移除当前用户的 Bot 记录及密文
+      tags:
+      - TgBot
+  /tgBot/deleteTgResource:
+    delete:
+      parameters:
+      - description: 本地记录 ID
+        in: query
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 删除本地合集与分享，保留 Telegram 原件
+      tags:
+      - TgBot
+  /tgBot/deleteTgShare:
+    delete:
+      parameters:
+      - description: 本地记录 ID
+        in: query
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 移除指定分享链接
+      tags:
+      - TgBot
+  /tgBot/deleteTgWarehouse:
+    delete:
+      parameters:
+      - description: 本地记录 ID
+        in: query
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 解绑空仓库，保留 Telegram 消息
       tags:
       - TgBot
   /tgBot/getTgBotGroupList:
@@ -5712,6 +6160,425 @@ paths:
       summary: 获取 Bot Token 加密公钥（Base64）
       tags:
       - TgBot
+  /tgBot/getTgDeliveryList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        maximum: 1000000
+        minimum: 1
+        name: page
+        type: integer
+      - default: 10
+        description: 页大小
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
+      - description: 资源标题、领取人 ID、分享码或记录编号
+        in: query
+        maxLength: 64
+        name: keyword
+        type: string
+      - description: Bot 本地记录 ID
+        in: query
+        minimum: 1
+        name: botRecordId
+        type: integer
+      - description: 领取状态
+        enum:
+        - queued
+        - sending
+        - partial
+        - success
+        - failed
+        in: query
+        name: status
+        type: string
+      - description: 创建时间起点，RFC 3339
+        format: date-time
+        in: query
+        name: startCreatedAt
+        type: string
+      - description: 创建时间终点，RFC 3339
+        format: date-time
+        in: query
+        name: endCreatedAt
+        type: string
+      - description: 资源编号
+        in: query
+        minimum: 1
+        name: resourceId
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/response.TgDeliveryInfo'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询资源领取与发放进度
+      tags:
+      - TgBot
+  /tgBot/getTgFileConfig:
+    get:
+      parameters:
+      - description: Bot 本地记录 ID
+        in: query
+        minimum: 1
+        name: botRecordId
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.TgFileConfig'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 查询 Bot 文件管理设置与运行状态
+      tags:
+      - TgBot
+  /tgBot/getTgResource:
+    get:
+      parameters:
+      - description: 本地记录 ID
+        in: query
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgResourceDetail'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 获取合集内容、顺序和分享链接
+      tags:
+      - TgBot
+  /tgBot/getTgResourceList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        maximum: 1000000
+        minimum: 1
+        name: page
+        type: integer
+      - default: 10
+        description: 页大小
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
+      - description: 标题、描述或资源编号
+        in: query
+        maxLength: 64
+        name: keyword
+        type: string
+      - description: Bot 本地记录 ID
+        in: query
+        minimum: 1
+        name: botRecordId
+        type: integer
+      - description: 合集状态
+        enum:
+        - draft
+        - ready
+        - paused
+        in: query
+        name: status
+        type: string
+      - description: 创建时间起点，RFC 3339
+        format: date-time
+        in: query
+        name: startCreatedAt
+        type: string
+      - description: 创建时间终点，RFC 3339
+        format: date-time
+        in: query
+        name: endCreatedAt
+        type: string
+      - description: 仓库编号
+        in: query
+        minimum: 1
+        name: warehouseId
+        type: integer
+      - description: 资源编号
+        in: query
+        minimum: 1
+        name: resourceId
+        type: integer
+      - description: 文件类型
+        enum:
+        - document
+        - photo
+        - video
+        - audio
+        - voice
+        - video_note
+        - animation
+        - text
+        in: query
+        name: kind
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/response.TgResourceInfo'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询本人的资源合集
+      tags:
+      - TgBot
+  /tgBot/getTgShareList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        maximum: 1000000
+        minimum: 1
+        name: page
+        type: integer
+      - default: 10
+        description: 页大小
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
+      - description: 资源标题、分享码或分享编号
+        in: query
+        maxLength: 64
+        name: keyword
+        type: string
+      - description: Bot 本地记录 ID
+        in: query
+        minimum: 1
+        name: botRecordId
+        type: integer
+      - description: 分享状态
+        enum:
+        - enabled
+        - disabled
+        - expired
+        - exhausted
+        in: query
+        name: status
+        type: string
+      - description: 创建时间起点，RFC 3339
+        format: date-time
+        in: query
+        name: startCreatedAt
+        type: string
+      - description: 创建时间终点，RFC 3339
+        format: date-time
+        in: query
+        name: endCreatedAt
+        type: string
+      - description: 资源编号
+        in: query
+        minimum: 1
+        name: resourceId
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/response.TgShareInfo'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询本人的分享链接
+      tags:
+      - TgBot
+  /tgBot/getTgWarehouseList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        maximum: 1000000
+        minimum: 1
+        name: page
+        type: integer
+      - default: 10
+        description: 页大小
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
+      - description: 仓库名、群组 ID 或仓库编号
+        in: query
+        maxLength: 64
+        name: keyword
+        type: string
+      - description: Bot 本地记录 ID
+        in: query
+        minimum: 1
+        name: botRecordId
+        type: integer
+      - description: 仓库状态
+        enum:
+        - enabled
+        - disabled
+        in: query
+        name: status
+        type: string
+      - description: 创建时间起点，RFC 3339
+        format: date-time
+        in: query
+        name: startCreatedAt
+        type: string
+      - description: 创建时间终点，RFC 3339
+        format: date-time
+        in: query
+        name: endCreatedAt
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/response.TgWarehouseInfo'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询本人的文件仓库
+      tags:
+      - TgBot
+  /tgBot/resetTgShare:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 本地记录 ID
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.GetById'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgShareInfo'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 重新生成分享码，旧链接失效
+      tags:
+      - TgBot
   /tgBot/syncTgBotGroups:
     post:
       consumes:
@@ -5771,6 +6638,124 @@ paths:
       summary: 编辑 Bot，未传加密 Token 时保留原值
       tags:
       - TgBot
+  /tgBot/updateTgFileConfig:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 保存 Bot 文件管理设置并更新接收状态
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgFileConfigReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.TgFileConfig'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 保存 Bot 文件管理设置并更新接收状态
+      tags:
+      - TgBot
+  /tgBot/updateTgResource:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 更新合集资料或按版本调整目录顺序
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.UpdateTgResourceReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 更新合集资料或按版本调整目录顺序
+      tags:
+      - TgBot
+  /tgBot/updateTgShare:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 编辑合集分享规则
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgShareReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgShareInfo'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 编辑合集分享规则
+      tags:
+      - TgBot
+  /tgBot/updateTgWarehouse:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 更新文件仓库名称或启用状态
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgWarehouseReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 更新文件仓库名称或启用状态
+      tags:
+      - TgBot
   /tgBot/verifyTgBotGroup:
     post:
       consumes:
@@ -5801,6 +6786,33 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 通过 ID 或公开用户名核验本人 Bot 的群聊或频道身份和权限
+      tags:
+      - TgBot
+  /tgBot/verifyTgWarehouse:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 本地记录 ID
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.GetById'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 重新核验文件仓库权限
       tags:
       - TgBot
   /user/SetSelfInfo:

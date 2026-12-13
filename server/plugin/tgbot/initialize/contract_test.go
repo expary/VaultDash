@@ -13,10 +13,12 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
 	systemReq "github.com/flipped-aurora/gin-vue-admin/server/model/system/request"
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
+	tgRes "github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model/response"
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/router"
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/service"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
+	"gorm.io/gorm"
 )
 
 // 路由、权限目录和 Swagger 必须使用相同的路径及请求方法。
@@ -48,11 +50,17 @@ func TestTgBotApiContract(t *testing.T) {
 			require.Contains(t, operation.Security, map[string][]string{"ApiKeyAuth": {}})
 		}
 	}
-	require.Len(t, paths, 9)
+	require.Len(t, paths, 26)
 	require.ElementsMatch(t, paths, registered)
 	require.ElementsMatch(t, paths, documented)
 	// 包括 GVA_MODEL 的时间字段，防止生成文档时改变字段大小写。
-	for name, value := range map[string]any{"model.TgBot": model.TgBot{}, "model.TgBotGroup": model.TgBotGroup{}, "model.TgBotHealth": model.TgBotHealth{}} {
+	for name, value := range map[string]any{
+		"model.TgBot": model.TgBot{}, "model.TgBotGroup": model.TgBotGroup{}, "model.TgBotHealth": model.TgBotHealth{},
+		"model.TgFileConfig": model.TgFileConfig{}, "model.TgResourceItem": model.TgResourceItem{},
+		"response.TgWarehouseInfo": tgRes.TgWarehouseInfo{}, "response.TgResourceInfo": tgRes.TgResourceInfo{},
+		"response.TgResourceDetail": tgRes.TgResourceDetail{}, "response.TgShareInfo": tgRes.TgShareInfo{},
+		"response.TgDeliveryInfo": tgRes.TgDeliveryInfo{},
+	} {
 		data, err := json.Marshal(value)
 		require.NoError(t, err)
 		var fields map[string]any
@@ -64,7 +72,8 @@ func TestTgBotApiContract(t *testing.T) {
 	}
 }
 
-func TestTgBotListAndDelete(t *testing.T) {
+func botHTTPFixture(t *testing.T) (*gorm.DB, model.TgBot, *uint, func(string, string, string) map[string]any) {
+	t.Helper()
 	db := installTestDB(t)
 	require.NoError(t, Gorm(db))
 	t.Setenv("VAULTDASH_BOT_KEY_FILE", filepath.Join(t.TempDir(), "test.key"))
@@ -73,11 +82,12 @@ func TestTgBotListAndDelete(t *testing.T) {
 	previous := service.ServiceGroupApp.TgBotService
 	service.ServiceGroupApp.TgBotService = *store
 	t.Cleanup(func() { service.ServiceGroupApp.TgBotService = previous })
-	bot := model.TgBot{OwnerID: 1, BotID: "101", Name: "测试", SealedToken: []byte("test")}
+	bot := model.TgBot{OwnerID: 1, BotID: "101", Name: "测试", TgBotHealth: model.TgBotHealth{Username: "files_test_bot"}, SealedToken: []byte("test")}
 	require.NoError(t, db.Create(&bot).Error)
+	owner := uint(1)
 	engine := gin.New()
 	group := engine.Group("/tgBot", func(c *gin.Context) {
-		c.Set("claims", &systemReq.CustomClaims{BaseClaims: systemReq.BaseClaims{ID: 1}})
+		c.Set("claims", &systemReq.CustomClaims{BaseClaims: systemReq.BaseClaims{ID: owner}})
 	})
 	router.RouterGroupApp.InitTgBotRouter(group)
 	send := func(method, path, body string) map[string]any {
@@ -95,6 +105,11 @@ func TestTgBotListAndDelete(t *testing.T) {
 		require.Contains(t, result, "code")
 		return result
 	}
+	return db, bot, &owner, send
+}
+
+func TestTgBotListAndDelete(t *testing.T) {
+	db, bot, _, send := botHTTPFixture(t)
 	for _, q := range []string{"page=0", "pageSize=101", "page=1000001", "keyword=" + strings.Repeat("字", 65)} {
 		require.EqualValues(t, 7, send("GET", "getTgBotList?"+q, "")["code"])
 	}

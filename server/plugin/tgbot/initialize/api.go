@@ -20,6 +20,23 @@ func Api(tx *gorm.DB) error {
 		{"GET", "/tgBot/getTgBotGroupList", "/tgBot/groups", "获取已核验的群聊和频道"},
 		{"POST", "/tgBot/verifyTgBotGroup", "/tgBot/verifyGroup", "核验 Bot 所在群聊或频道"},
 		{"POST", "/tgBot/syncTgBotGroups", "/tgBot/discoverGroups", "同步 Bot 群聊和频道"},
+		{"GET", "/tgBot/getTgFileConfig", "", "查询 Bot 文件管理设置与运行状态"},
+		{"PUT", "/tgBot/updateTgFileConfig", "", "保存 Bot 文件管理设置并更新接收状态"},
+		{"GET", "/tgBot/getTgWarehouseList", "", "分页查询本人的文件仓库"},
+		{"POST", "/tgBot/createTgWarehouse", "", "核验并绑定 Bot 私密群组"},
+		{"PUT", "/tgBot/updateTgWarehouse", "", "更新文件仓库名称或启用状态"},
+		{"POST", "/tgBot/verifyTgWarehouse", "", "重新核验文件仓库权限"},
+		{"DELETE", "/tgBot/deleteTgWarehouse", "", "解绑空仓库，保留 Telegram 消息"},
+		{"GET", "/tgBot/getTgResourceList", "", "分页查询本人的资源合集"},
+		{"GET", "/tgBot/getTgResource", "", "获取合集内容、顺序和分享链接"},
+		{"PUT", "/tgBot/updateTgResource", "", "更新合集资料或按版本调整目录顺序"},
+		{"DELETE", "/tgBot/deleteTgResource", "", "删除本地合集与分享，保留 Telegram 原件"},
+		{"GET", "/tgBot/getTgShareList", "", "分页查询本人的分享链接"},
+		{"POST", "/tgBot/createTgShare", "", "创建合集分享链接"},
+		{"PUT", "/tgBot/updateTgShare", "", "编辑合集分享规则"},
+		{"POST", "/tgBot/resetTgShare", "", "重新生成分享码，旧链接失效"},
+		{"DELETE", "/tgBot/deleteTgShare", "", "移除指定分享链接"},
+		{"GET", "/tgBot/getTgDeliveryList", "", "分页查询资源领取与发放进度"},
 	}
 	for _, endpoint := range endpoints {
 		api := system.SysApi{ApiGroup: "Telegram Bot", Method: endpoint.method, Path: endpoint.path, Description: endpoint.description}
@@ -42,6 +59,9 @@ func Api(tx *gorm.DB) error {
 }
 
 func migrateApi(tx *gorm.DB, previous string, api system.SysApi) error {
+	if previous == "" {
+		return nil
+	}
 	var old system.SysApi
 	result := tx.Where("path = ? AND method = ?", previous, api.Method).Limit(1).Find(&old)
 	if result.Error != nil || result.RowsAffected == 0 {

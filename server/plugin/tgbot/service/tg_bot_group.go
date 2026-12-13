@@ -86,7 +86,16 @@ func (s *TgBotService) syncGroups(ctx context.Context, owner, id uint, reference
 	}
 	if reference == nil {
 		var pending []int64
-		pending, result.Discovery = s.pendingGroupIDs(remote, token)
+		// 已由文件管理接收更新时，复用该接收器发现的群组，避免打断长轮询。
+		var receivers int64
+		if s.db.WithContext(ctx).Model(&model.TgFileConfig{}).Where("active_bot_id = ?", entry.BotID).Count(&receivers).Error != nil {
+			return result, errStorage
+		}
+		if receivers == 0 {
+			pending, result.Discovery = s.pendingGroupIDs(remote, token)
+		} else {
+			result.Discovery = "ready"
+		}
 		targets = nil
 		seen := make(map[int64]bool)
 		add := func(n int64) {
@@ -147,7 +156,13 @@ func (s *TgBotService) syncGroups(ctx context.Context, owner, id uint, reference
 		if len(joined) > 0 && tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&joined).Error != nil {
 			return errStorage
 		}
-		return nil
+		invalid := slices.Clone(left)
+		for _, g := range joined {
+			if g.Visibility != "private" || g.Type == "channel" || (g.Role != "administrator" && g.Role != "creator") {
+				invalid = append(invalid, g.ChatID)
+			}
+		}
+		return disableFileWarehouses(tx, owner, id, invalid)
 	})
 	if err != nil {
 		if errors.Is(err, errMissing) {

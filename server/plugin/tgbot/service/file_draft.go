@@ -1,0 +1,174 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"html"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+// 一批消息只更新同一条进度提示。自动相册等待安静期，跨多次 getUpdates 合并。
+func (s *TgBotService) flushFileIntake(ctx context.Context, bot model.TgBot, cfg model.TgFileConfig, token string) error {
+	var drafts []model.TgFileDraft
+	db := s.db.WithContext(ctx)
+	enabled := db.Model(&model.TgWarehouse{}).Select("id").Where("owner_id = ? AND bot_record_id = ? AND enabled = ?", bot.OwnerID, bot.ID, true)
+	if db.Where("owner_id = ? AND bot_record_id = ? AND warehouse_id IN (?) AND (displayed_at IS NULL OR displayed_at < updated_at)", bot.OwnerID, bot.ID, enabled).Find(&drafts).Error != nil {
+		return errStorage
+	}
+	for _, d := range drafts {
+		if !slices.Contains(cfg.AdminIDs, d.UserID) {
+			continue
+		}
+		if d.Album == "" {
+			if err := s.showDraft(ctx, token, d, false); err != nil {
+				return err
+			}
+			continue
+		}
+		if time.Since(d.UpdatedAt) >= 2*time.Second {
+			if err := s.finishDraft(ctx, bot, cfg, token, d); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (s *TgBotService) showDraft(ctx context.Context, token string, d model.TgFileDraft, preview bool) error {
+	db := s.db.WithContext(ctx)
+	var r model.TgResource
+	if err := db.Where("id = ? AND owner_id = ?", d.ResourceID, d.OwnerID).Take(&r).Error; err != nil {
+		return fileResult(err)
+	}
+	text := fileSummary(r, "已收录")
+	if preview {
+		var items []model.TgResourceItem
+		if db.Where("owner_id = ? AND resource_id = ?", d.OwnerID, r.ID).Order("position").Limit(31).Find(&items).Error != nil {
+			return errStorage
+		}
+		for i, item := range items {
+			if i == 30 {
+				text += "\n其余内容可在后台查看。"
+				break
+			}
+			text += fmt.Sprintf("\n%d　%s", i+1, html.EscapeString(fileLabel(item)))
+		}
+	} else if d.AppendTo != 0 {
+		text += "\n保存后将追加到原合集，原有链接继续有效。"
+	} else {
+		text += "\n请发送文件、图片、视频或文字。全部发送后，点击保存合集。"
+	}
+	key := func(label, cmd string) fileButton { return fileAction(label, fmt.Sprintf("in:%s:%d", cmd, d.ID)) }
+	keys := fileKeys{{key("查看目录", "preview")}, {key("取消收录", "cancel"), key("保存合集", "done")}}
+	if d.AppendTo == 0 {
+		keys[0] = append(keys[0], key("编辑标题", "title"))
+	}
+	id := s.fileNotice(ctx, token, d.SourceChatID, d.NoticeID, text, keys)
+	changes := map[string]any{"displayed_at": time.Now().UTC()}
+	if id != 0 {
+		changes["notice_id"] = id
+	}
+	return fileResult(db.Model(&d).UpdateColumns(changes).Error)
+}
+
+func (s *TgBotService) finishDraft(ctx context.Context, bot model.TgBot, cfg model.TgFileConfig, token string, d model.TgFileDraft) error {
+	db := s.db.WithContext(ctx)
+	var r model.TgResource
+	var share model.TgShare
+	// 跨批次或服务重启后，保存前重新确认仓库和授权状态。
+	var warehouse model.TgWarehouse
+	if db.Where("id = ? AND owner_id = ? AND bot_record_id = ? AND enabled = ?", d.WarehouseID, bot.OwnerID, bot.ID, true).Limit(1).Find(&warehouse).Error != nil {
+		return errStorage
+	}
+	if warehouse.ID == 0 {
+		return nil
+	}
+	if d.SourceChatID == warehouse.ChatID {
+		if err := s.checkIntakeTarget(ctx, bot, token, warehouse); err != nil {
+			if errors.Is(err, errWarehouse) {
+				return nil
+			}
+			return err
+		}
+	}
+	var empty bool
+	err := fileTransaction(db, func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("owner_id = ? AND bot_record_id = ? AND id = ? AND status = 'draft'", bot.OwnerID, bot.ID, d.ResourceID).Take(&r).Error; err != nil {
+			return fileResult(err)
+		}
+		var count int64
+		if tx.Model(&model.TgResourceItem{}).Where("resource_id = ?", r.ID).Count(&count).Error != nil {
+			return errStorage
+		}
+		if count == 0 {
+			empty = true
+			if d.Album != "" {
+				return deleteResourceIndex(tx, bot.OwnerID, r.ID)
+			}
+			return nil
+		}
+		if d.AppendTo != 0 {
+			var target model.TgResource
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND warehouse_id = ? AND bot_record_id = ? AND status <> 'draft'", d.AppendTo, bot.OwnerID, d.WarehouseID, bot.ID).Take(&target).Error; err != nil {
+				return fileResult(err)
+			}
+			var oldCount int64
+			if tx.Model(&model.TgResourceItem{}).Where("resource_id = ?", target.ID).Count(&oldCount).Error != nil {
+				return errStorage
+			}
+			if tx.Model(&model.TgResourceItem{}).Where("resource_id = ? AND owner_id = ?", r.ID, bot.OwnerID).Updates(map[string]any{"resource_id": target.ID, "position": gorm.Expr("position + ?", oldCount)}).Error != nil {
+				return errStorage
+			}
+			if err := deleteResourceIndex(tx, bot.OwnerID, r.ID); err != nil {
+				return err
+			}
+			r = target
+			if err := tx.Where("resource_id = ? AND owner_id = ? AND enabled = ?", r.ID, bot.OwnerID, true).Order("id").Limit(1).Find(&share).Error; err != nil {
+				return errStorage
+			}
+		} else {
+			if tx.Delete(&d).Error != nil {
+				return errStorage
+			}
+			r.Status = "ready"
+			var err error
+			share, err = createDefaultShare(tx, cfg, r.ID)
+			if err != nil {
+				return err
+			}
+		}
+		if err := updateResourceCounts(tx, &r); err != nil {
+			return err
+		}
+		return mutationResult(tx.Model(&r).Select("Status", "FileCount", "TotalSize", "UpdatedAt").Updates(&r))
+	})
+	if err != nil {
+		return err
+	}
+	if empty {
+		if d.Album == "" {
+			s.fileNotice(ctx, token, d.SourceChatID, 0, "请先发送文件、图片、视频或文字。", nil)
+		}
+		return nil
+	}
+	text := fileSummary(r, "已保存") + "\n资源编号 <code>" + strconv.FormatUint(uint64(r.ID), 10) + "</code>"
+	var keys fileKeys
+	if url := shareURL(bot.Username, share.Code); url != "" && r.Status == "ready" {
+		text += "\n\n分享链接\n" + html.EscapeString(url)
+		keys = fileKeys{{{"text": "复制链接", "copy_text": map[string]string{"text": url}}, {"text": "预览领取", "url": url}}}
+	} else {
+		text += "\n可在后台管理分享链接。"
+	}
+	if s.fileNotice(ctx, token, d.SourceChatID, d.NoticeID, text, keys) == 0 && d.NoticeID != 0 {
+		s.fileNotice(ctx, token, d.SourceChatID, 0, strings.TrimSpace(text), keys)
+	}
+	return nil
+}

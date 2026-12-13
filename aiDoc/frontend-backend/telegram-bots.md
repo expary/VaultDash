@@ -4,7 +4,7 @@
 
 前端入口为 `web/src/plugin/tgbot/view/index.vue`，动态路由为 `#/layout/telegram/bots`。后台由 `server/plugin/tgbot/plugin.go` 加载。在初始化时向角色 `888` 授予新建菜单和接口，后续重启保留管理员对已有菜单与接口的授权调整。允许其他角色访问时，需要同时授予父子菜单和下表中的接口权限。
 
-所有接口经过 JWT 和 Casbin 鉴权。记录所有者取自登录用户 ID。本地数字主键在列表响应中为 `ID`，单条操作按框架通用请求使用 `id`。`botId` 是 Token 冒号前的数字字符串。同一用户不能重复添加同一个 `botId`。保存只做本地校验，检测时通过 Telegram 的 getMe 核对身份，不启动 Bot 或收发消息。
+所有接口经过 JWT 和 Casbin 鉴权。记录所有者取自登录用户 ID。本地数字主键在列表响应中为 `ID`，单条操作按框架通用请求使用 `id`。`botId` 是 Token 冒号前的数字字符串。同一用户不能重复添加同一个 `botId`。保存只做本地校验，检测时通过 Telegram 的 getMe 核对身份，该操作不会开启消息接收。文件管理需要在「文件设置」中单独启用，详见 [Telegram 文件仓库与分享](telegram-files.md)。
 
 ## 接口升级范围
 
@@ -24,7 +24,7 @@
 | POST | `/tgBot/syncTgBotGroups` | 传 `id`。进入「群聊与频道」或点击「同步列表」时，检查新邀请并核验已保存的群聊和频道。 |
 | POST | `/tgBot/createTgBot` | 传入 `sealedToken`。`name` 最多 64 个字符，留空使用 `Bot <botId>`。`note` 最多 300 个字符。 |
 | PUT | `/tgBot/updateTgBot` | 传入 `id`、`name` 和 `note`。省略 `sealedToken` 或传空串会保留原 Token。替换时 Bot ID 必须与原记录相同。 |
-| DELETE | `/tgBot/deleteTgBot` | 查询参数传 `id`。永久删除本地记录和密文，不改变 Telegram 上的 Bot。 |
+| DELETE | `/tgBot/deleteTgBot` | 查询参数传 `id`。如有文件仓库需先解绑。移除时清理本地记录、密文、文件配置和领取记录，保留 Telegram 原件。 |
 
 列表的 `data` 为 `{ page, pageSize, total, list }`，按最后更新时间和主键降序排列。各项包含 `ID`、`botId`、`name`、`note`、`CreatedAt`、`UpdatedAt` 和下方检测接口返回的字段。写入操作以成功状态为准，随后重新查询列表。
 
@@ -52,7 +52,7 @@
 - 群聊和频道记录包括 `chatId`、`title`、`type`、`username`、`role`、`verifiedAt`、`permissions` 和 `anonymous`。ID 以字符串传给前端。管理员按聊天类型展示对应管理权限，频道包括发布帖子、编辑帖子和管理私信。普通群成员显示 `getChat.permissions` 的群默认权限，受限成员显示自身权限。仅统计 Telegram 明确返回的布尔权限，匿名管理单独展示。
 - `visibility` 根据 Telegram 的公开用户名、活跃用户名或超级群位置判断，值为 `public`、`private` 或 `unknown`。`memberCount` 为成员数或订阅人数，首次获取失败时为 null。`countCurrent` 为假时只显示上次已知值。`avatar` 使用群聊或频道的真实 JPEG 缩略图，`avatarStatus` 为 `ready`、`none` 或 `unknown`。获取失败保留缓存，无可用图片时由 Vue 显示对应类型图标。
 - 两种核验接口返回 `groups`、`verified`、`left`、`unconfirmed`，分别表示当前缓存、本次确认加入、确认离开和无法确认的数量。批量核验额外返回 `discovery`。`ready` 表示检查正常，`webhook`、`filtered`、`conflict`、`unavailable`、`backlog` 分别表示已配置 Webhook、未订阅身份变更、与其他服务冲突、暂不可用和待处理更新超过 100 条。
-- Telegram Bot API 不提供完整历史列表。先查询 `getWebhookInfo`，仅在没有 Webhook 且存在待处理更新时调用一次 `getUpdates`，`timeout=0`、`limit=100`，不传 `offset` 或 `allowed_updates`。从成员身份变更、频道帖子、群消息等事件中提取聊天 ID 并去重核验，不保存消息内容或发送者信息，不确认更新，不修改 Webhook。其他服务的长轮询仍可能受到影响。单次同步整体最多等待 16 秒。
+- Telegram Bot API 不提供完整历史列表。已开启文件接收的 Bot 通过接收器处理成员身份更新，手动同步只复核已知群组。其余 Bot 先查询 `getWebhookInfo`，仅在没有 Webhook 且存在待处理更新时调用一次 `getUpdates`，`timeout=0`、`limit=100`，不传 `offset` 或 `allowed_updates`。从成员身份变更、频道帖子、群消息等事件中提取聊天 ID 并去重核验，不保存消息内容或发送者信息，不确认更新，不修改 Webhook。其他服务的长轮询仍可能受到影响。单次同步整体最多等待 16 秒。
 
 ## 可用性检测
 

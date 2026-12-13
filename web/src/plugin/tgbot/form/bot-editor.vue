@@ -69,7 +69,7 @@
         <div v-if="!tokenError" class="hint">
           <span v-if="botId"
             >Bot ID <b>{{ botId }}</b> · </span
-          >加密保存，保存后无法查看原文
+          >{{ editing ? '更换 Token 后会暂停文件管理，需重新核验并启用。' : '加密保存，保存后无法查看原文' }}
         </div>
       </el-form-item>
       <el-form-item label="本地别名" prop="name" :rules="textRule">

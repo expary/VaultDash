@@ -154,41 +154,50 @@ func validDescription(text *string, limit int) bool {
 // Only return decoded fields and confirmed API codes. URLs, raw transport errors
 // and Telegram response bodies can contain the bot token and must not be logged.
 func telegramCall[T any](ctx context.Context, client *http.Client, token, method string, params any) (T, int) {
+	result, code, _ := fileCall[T](ctx, client, token, method, params)
+	return result, code
+}
+
+// fileCall 同时提供 Telegram 的重试等待秒数，不暴露原始响应或含有密钥的 URL。
+func fileCall[T any](ctx context.Context, client *http.Client, token, method string, params any) (T, int, int) {
 	var zero T
 	body, err := json.Marshal(params)
 	if err != nil {
-		return zero, 0
+		return zero, 0, 0
 	}
 	if params == nil {
 		body = []byte("{}")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.telegram.org/bot"+token+"/"+method, bytes.NewReader(body))
 	if err != nil {
-		return zero, 0
+		return zero, 0, 0
 	}
 	req.Header.Set("Content-Type", "application/json")
 	res, err := client.Do(req)
 	if err != nil {
-		return zero, 0
+		return zero, 0, 0
 	}
 	defer res.Body.Close()
 	var data struct {
-		OK        bool `json:"ok"`
-		ErrorCode int  `json:"error_code"`
-		Result    T    `json:"result"`
+		OK         bool `json:"ok"`
+		Parameters struct {
+			RetryAfter int `json:"retry_after"`
+		} `json:"parameters"`
+		ErrorCode int `json:"error_code"`
+		Result    T   `json:"result"`
 	}
 	limit := int64(64 << 10)
 	if method == "getUpdates" {
 		limit = 4 << 20
 	}
 	if json.NewDecoder(io.LimitReader(res.Body, limit)).Decode(&data) != nil {
-		return zero, 0
+		return zero, 0, 0
 	}
 	if res.StatusCode == http.StatusOK && data.OK {
-		return data.Result, http.StatusOK
+		return data.Result, http.StatusOK, 0
 	}
 	if !data.OK && data.ErrorCode == res.StatusCode && res.StatusCode >= 400 {
-		return zero, res.StatusCode
+		return zero, res.StatusCode, data.Parameters.RetryAfter
 	}
-	return zero, 0
+	return zero, 0, 0
 }

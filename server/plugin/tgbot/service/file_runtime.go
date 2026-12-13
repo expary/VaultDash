@@ -1,0 +1,319 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
+	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model/request"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+)
+
+var errFileConflict = errors.New("该 Bot 已配置 Webhook、其他消息接收器或不兼容的更新订阅，请先检查已有服务")
+
+func (s *TgBotService) pollingAvailable(ctx context.Context, token string) error {
+	hook, code := telegramCall[struct {
+		URL     *string  `json:"url"`
+		Allowed []string `json:"allowed_updates"`
+	}](ctx, s.client, token, "getWebhookInfo", nil)
+	if code != http.StatusOK || hook.URL == nil {
+		return errGroupBusy
+	}
+	if *hook.URL != "" || len(hook.Allowed) > 0 && (!slices.Contains(hook.Allowed, "message") || !slices.Contains(hook.Allowed, "callback_query")) {
+		return errFileConflict
+	}
+	return nil
+}
+
+func (s *TgBotService) UpdateTgFileConfig(ctx context.Context, owner uint, in request.TgFileConfigReq) (model.TgFileConfig, error) {
+	cfg, err := s.GetTgFileConfig(ctx, owner, in.BotRecordID)
+	if err != nil {
+		return cfg, err
+	}
+	bot, err := s.findBot(ctx, owner, in.BotRecordID)
+	if err != nil {
+		return cfg, err
+	}
+	db := s.db.WithContext(ctx)
+	for _, id := range in.AdminIDs {
+		if !validTelegramNumber(id) {
+			return cfg, errors.New("请填写 Telegram 管理员数字 ID")
+		}
+	}
+	if err = validateRequiredChat(db, owner, in.RequiredChatID); err != nil {
+		return cfg, err
+	}
+	if in.Enabled {
+		if !validUsername.MatchString(bot.Username) || len(in.AdminIDs) == 0 || in.DefaultWarehouseID == 0 {
+			return cfg, errors.New("请先同步 Bot 用户名，指定上传管理员并选择默认仓库")
+		}
+		id, raw, e := s.openToken(bot.SealedToken)
+		defer clear(raw)
+		if e != nil || id != bot.BotID {
+			return cfg, errToken
+		}
+		if err = s.pollingAvailable(ctx, string(raw)); err != nil {
+			return cfg, err
+		}
+		if err = s.VerifyTgWarehouse(ctx, owner, in.DefaultWarehouseID); err != nil {
+			return cfg, err
+		}
+	}
+	err = fileTransaction(db, func(tx *gorm.DB) error {
+		var live model.TgBot
+		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND sealed_token = ?", bot.ID, owner, bot.SealedToken).Select("id").First(&live).Error; e != nil {
+			return fileResult(e)
+		}
+		if in.DefaultWarehouseID != 0 {
+			var warehouse model.TgWarehouse
+			if tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND bot_record_id = ? AND enabled = ?", in.DefaultWarehouseID, owner, bot.ID, true).First(&warehouse).Error != nil {
+				return errWarehouse
+			}
+		}
+		var latest model.TgFileConfig
+		found := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("bot_record_id = ? AND owner_id = ?", bot.ID, owner).Limit(1).Find(&latest)
+		if found.Error != nil {
+			return errStorage
+		}
+		if found.RowsAffected > 0 {
+			cfg = latest
+		}
+		cfg.DefaultWarehouseID, cfg.AdminIDs, cfg.AutoCollect = in.DefaultWarehouseID, in.AdminIDs, in.AutoCollect
+		cfg.Mode, cfg.Protect, cfg.RequiredChatID = in.Mode, in.Protect, in.RequiredChatID
+		cfg.ExpireHours, cfg.MaxClaims = in.ExpireHours, in.MaxClaims
+		cfg.LastError = ""
+		if in.Enabled {
+			if !cfg.Enabled {
+				now := time.Now().UTC()
+				cfg.StartedAt = &now
+				cfg.Offset = 0
+			}
+			cfg.ActiveBotID = &bot.BotID
+			cfg.Status = "starting"
+		} else {
+			cfg.ActiveBotID = nil
+			cfg.Status = "stopped"
+		}
+		cfg.Enabled = in.Enabled
+		// 已存在的租约由原进程主动释放或过期。新设置不会同时启动第二个接收器。
+		if tx.Save(&cfg).Error != nil {
+			return errFileConflict
+		}
+		return nil
+	})
+	return cfg, err
+}
+
+// RunFileReceivers 按持久化开关恢复接收器。关停、配置变化和租约丢失会取消在途 HTTP 请求。
+func (s *TgBotService) RunFileReceivers(ctx context.Context) {
+	const leaseLength = 30 * time.Second
+	type worker struct {
+		stop     context.CancelFunc
+		done     chan struct{}
+		revision time.Time
+		lease    string
+	}
+	live := make(map[uint]worker)
+	defer func() {
+		for _, w := range live {
+			w.stop()
+		}
+	}()
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		now := time.Now().UTC()
+		until := now.Add(leaseLength)
+		db := s.db.WithContext(ctx)
+		var configs []model.TgFileConfig
+		// 数据库不可用时主动放弃本进程的任务，不依赖过期的权限或续租结果。
+		if db.Where("enabled = ?", true).Find(&configs).Error != nil {
+			configs = nil
+		}
+		active := map[uint]bool{}
+		for _, cfg := range configs {
+			active[cfg.ID] = true
+			if w, ok := live[cfg.ID]; ok {
+				select {
+				case <-w.done:
+					delete(live, cfg.ID)
+				default:
+					if cfg.Lease != w.lease || !cfg.UpdatedAt.Equal(w.revision) {
+						w.stop()
+						continue
+					}
+					if cfg.LeaseUntil == nil || cfg.LeaseUntil.Before(now.Add(18*time.Second)) {
+						if db.Model(&model.TgFileConfig{}).Where("id = ? AND lease = ? AND enabled = ? AND lease_until > ?", cfg.ID, w.lease, true, now).UpdateColumn("lease_until", until).RowsAffected != 1 {
+							w.stop()
+						}
+					}
+					continue
+				}
+			}
+			if cfg.LeaseUntil != nil && cfg.LeaseUntil.After(now) {
+				continue
+			}
+			lease := randomFileCode()
+			if db.Model(&model.TgFileConfig{}).Where("id = ? AND enabled = ? AND updated_at = ? AND (lease_until IS NULL OR lease_until <= ?)", cfg.ID, true, cfg.UpdatedAt, now).UpdateColumns(map[string]any{"lease": lease, "lease_until": until, "status": "starting"}).RowsAffected != 1 {
+				continue
+			}
+			cfg.Lease = lease
+			remote, cancel := context.WithCancel(ctx)
+			w := worker{cancel, make(chan struct{}), cfg.UpdatedAt, lease}
+			live[cfg.ID] = w
+			go func() {
+				defer close(w.done)
+				defer cancel()
+				defer s.db.Model(&model.TgFileConfig{}).Where("id = ? AND lease = ?", cfg.ID, lease).UpdateColumns(map[string]any{"lease": "", "lease_until": nil})
+				s.receiveFiles(remote, cfg)
+			}()
+		}
+		for id, w := range live {
+			if !active[id] {
+				w.stop()
+				select {
+				case <-w.done:
+					delete(live, id)
+				default:
+				}
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func waitFile(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+func (s *TgBotService) fileLease(ctx context.Context, cfg model.TgFileConfig) *gorm.DB {
+	return s.db.WithContext(ctx).Model(&model.TgFileConfig{}).Where("id = ? AND lease = ? AND enabled = ? AND updated_at = ? AND lease_until > ?", cfg.ID, cfg.Lease, true, cfg.UpdatedAt, time.Now().UTC())
+}
+
+func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	fail := func(status, reason string) {
+		s.fileLease(ctx, cfg).UpdateColumns(map[string]any{"status": status, "last_error": reason, "enabled": false, "active_bot_id": nil})
+	}
+	bot, err := s.findBot(ctx, cfg.OwnerID, cfg.BotRecordID)
+	if err != nil {
+		return
+	}
+	id, raw, err := s.openToken(bot.SealedToken)
+	defer clear(raw)
+	if err != nil || id != bot.BotID {
+		fail("error", "请重新检测或更换 Bot Token")
+		return
+	}
+	token := string(raw)
+	for ctx.Err() == nil {
+		err = s.pollingAvailable(ctx, token)
+		if err == nil {
+			break
+		}
+		if errors.Is(err, errFileConflict) {
+			fail("conflict", err.Error())
+			return
+		}
+		if s.fileLease(ctx, cfg).UpdateColumns(map[string]any{"status": "error", "last_error": "暂时无法核验 Webhook，稍后重试"}).RowsAffected != 1 || !waitFile(ctx, 15*time.Second) {
+			return
+		}
+	}
+	// 收录和发送使用独立循环，避免 Telegram 限流阻塞新的领取请求。
+	done := make(chan struct{})
+	defer func() { cancel(); <-done }()
+	go func(snapshot model.TgFileConfig) {
+		defer close(done)
+		for waitFile(ctx, time.Second) {
+			if err := s.processFileDeliveries(ctx, bot, snapshot, token); err != nil && !waitFile(ctx, 3*time.Second) {
+				return
+			}
+		}
+	}(cfg)
+	for ctx.Err() == nil {
+		params := map[string]any{"timeout": 3, "limit": 50}
+		if cfg.Offset > 0 {
+			params["offset"] = cfg.Offset
+		}
+		batch, code, retry := fileCall[[]json.RawMessage](ctx, s.client, token, "getUpdates", params)
+		switch code {
+		case http.StatusConflict:
+			fail("conflict", errFileConflict.Error())
+			return
+		case http.StatusUnauthorized, http.StatusNotFound:
+			fail("error", "Bot 身份验证失败，请检查 Token")
+			return
+		case http.StatusOK:
+			err = s.processFileBatch(ctx, bot, &cfg, token, batch)
+		default:
+			err = errGroupBusy
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		if err != nil {
+			if s.fileLease(ctx, cfg).UpdateColumns(map[string]any{"status": "error", "last_error": "消息处理暂时失败，正在重试"}).RowsAffected != 1 || !waitFile(ctx, time.Duration(max(5, retry))*time.Second) {
+				return
+			}
+			continue
+		}
+		if s.fileLease(ctx, cfg).UpdateColumns(map[string]any{"status": "running", "last_error": "", "last_active_at": time.Now().UTC()}).RowsAffected != 1 {
+			return
+		}
+	}
+}
+
+func (s *TgBotService) processFileBatch(ctx context.Context, bot model.TgBot, cfg *model.TgFileConfig, token string, batch []json.RawMessage) error {
+	for _, raw := range batch {
+		var u fileUpdate
+		if json.Unmarshal(raw, &u) != nil {
+			return errors.New("消息格式异常")
+		}
+		if u.UpdateID < cfg.Offset {
+			continue
+		}
+		var valid int64
+		if s.fileLease(ctx, *cfg).Count(&valid).Error != nil || valid != 1 {
+			return errStorage
+		}
+		// 忽略启用前已积压的历史消息，不让旧私聊或群消息意外入库。
+		if u.Message == nil || cfg.StartedAt == nil || u.Message.Date >= cfg.StartedAt.Unix() {
+			if u.Membership != nil && u.Membership.Chat.isSupportedChat() {
+				_, _ = s.VerifyTgBotGroup(ctx, bot.OwnerID, bot.ID, strconv.FormatInt(u.Membership.Chat.ID, 10))
+			}
+			handled, err := s.handleFileDelivery(ctx, bot, *cfg, token, u)
+			if err != nil {
+				return err
+			}
+			if !handled {
+				if err = s.handleFileIntake(ctx, bot, *cfg, token, u); err != nil {
+					return err
+				}
+			}
+		}
+		// 先持久化业务结果，再提交 offset。新轮询才会确认上批更新。
+		if s.fileLease(ctx, *cfg).UpdateColumn("next_update", u.UpdateID+1).RowsAffected != 1 {
+			return errStorage
+		}
+		cfg.Offset = u.UpdateID + 1
+	}
+	return s.flushFileIntake(ctx, bot, *cfg, token)
+}

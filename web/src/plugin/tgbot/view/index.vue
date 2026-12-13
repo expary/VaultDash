@@ -4,7 +4,7 @@
       <div>
         <h1 class="text-xl font-semibold">Bot 管理</h1>
         <p class="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-          自动同步 Telegram 资料和检测 Token，不启动 Bot 或收发消息。
+          自动同步 Telegram 资料并检测 Token。文件管理默认关闭，启用后才接收消息。
         </p>
       </div>
       <el-button type="primary" :icon="Plus" @click="editor.open()"
@@ -198,6 +198,7 @@
                 @click="check(item)"
                 >检测</el-button
               >
+              <el-button link type="primary" @click="fileConfig.open(item)">文件设置</el-button>
               <el-button link type="primary" @click="editor.open(item)"
                 >编辑</el-button
               >
@@ -223,6 +224,7 @@
       <el-icon><Lock /></el-icon>仅当前账号可见，Token 加密保存且不回显。
     </p>
     <BotEditor ref="editor" @saved="onSaved" />
+    <FileConfig ref="fileConfig" />
     <el-drawer
       v-model="detailsVisible"
       title="Bot 详情"
@@ -361,9 +363,11 @@
   import BotCapabilities from '../components/bot-capabilities.vue'
   import BotGroups from '../components/bot-groups.vue'
   import BotEditor from '../form/bot-editor.vue'
+  import FileConfig from '../form/file-config.vue'
 
   defineOptions({ name: 'TelegramBots' })
   const editor = ref()
+  const fileConfig = ref()
   const items = ref([])
   const detailsVisible = ref(false)
   const detailTab = ref('info')
@@ -525,7 +529,7 @@
     const confirmed = await ElMessageBox.confirm(
       '将从 VaultDash 永久移除「' +
         displayName(item) +
-        '」及其 Token，Telegram 上的 Bot 不受影响。',
+        '」及其 Token、配置和领取记录。若有关联仓库，请先解绑。Telegram 上的 Bot 和原件会保留。',
       '移除 Bot',
       {
         type: 'warning',
@@ -617,7 +621,7 @@
   .bot-row {
     padding: 18px 21px;
     display: grid;
-    grid-template-columns: minmax(210px, 1.4fr) minmax(100px, 1fr) 151px 172px;
+    grid-template-columns: minmax(210px, 1.4fr) minmax(100px, 1fr) 151px 246px;
     gap: 15px;
     align-items: center;
   }
@@ -845,7 +849,7 @@
     color: var(--subtle);
     line-height: 1.6;
   }
-  @media (max-width: 1080px) {
+  @media (max-width: 1180px) {
     .bot-row {
       grid-template-columns: minmax(0, 1fr) auto;
       gap: 8px;

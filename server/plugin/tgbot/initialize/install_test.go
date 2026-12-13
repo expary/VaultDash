@@ -28,24 +28,24 @@ func TestInstallRespectsExistingPermissions(t *testing.T) {
 	require.NoError(t, Install(db))
 	var menus []system.SysBaseMenu
 	require.NoError(t, db.Order("id").Find(&menus).Error)
-	require.Len(t, menus, 2)
+	require.Len(t, menus, 6)
 	require.Equal(t, menus[0].ID, menus[1].ParentId)
 	require.Equal(t, "TelegramBots", menus[1].Name)
 	var count int64
 	require.NoError(t, db.Model(&system.SysApi{}).Count(&count).Error)
-	require.EqualValues(t, 9, count)
+	require.EqualValues(t, 26, count)
 	require.NoError(t, db.Model(&system.SysAuthorityMenu{}).Where("sys_authority_authority_id = ?", "888").Count(&count).Error)
-	require.EqualValues(t, 2, count)
+	require.EqualValues(t, 6, count)
 	require.NoError(t, db.Model(&adapter.CasbinRule{}).Where("v0 = ?", "888").Count(&count).Error)
-	require.EqualValues(t, 9, count)
+	require.EqualValues(t, 26, count)
 	// An administrator can revoke access to the menu and individual operations.
 	require.NoError(t, db.Where("sys_base_menu_id = ?", menus[1].ID).Delete(&system.SysAuthorityMenu{}).Error)
 	require.NoError(t, db.Where("v1 = ?", "/tgBot/deleteTgBot").Delete(&adapter.CasbinRule{}).Error)
 	require.NoError(t, Install(db))
 	require.NoError(t, db.Model(&system.SysAuthorityMenu{}).Count(&count).Error)
-	require.EqualValues(t, 1, count)
+	require.EqualValues(t, 5, count)
 	require.NoError(t, db.Model(&adapter.CasbinRule{}).Count(&count).Error)
-	require.EqualValues(t, 8, count)
+	require.EqualValues(t, 25, count)
 }
 
 func TestInstallMigratesExistingApiGrants(t *testing.T) {
@@ -78,6 +78,6 @@ func TestInstallMigratesExistingApiGrants(t *testing.T) {
 		require.NoError(t, db.Model(&adapter.CasbinRule{}).Where("v1 = ?", "/tgBot/checkTgBot").Count(&count).Error)
 		require.EqualValues(t, 1, count)
 		require.NoError(t, db.Model(&system.SysApi{}).Count(&count).Error)
-		require.EqualValues(t, 9, count)
+		require.EqualValues(t, 26, count)
 	}
 }

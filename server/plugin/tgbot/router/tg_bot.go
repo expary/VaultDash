@@ -15,4 +15,21 @@ func (r *TgBotRouter) InitTgBotRouter(private *gin.RouterGroup) {
 	private.GET("getTgBotGroupList", tgBotApi.GetTgBotGroupList) // 获取已核验的群聊和频道
 	private.POST("verifyTgBotGroup", tgBotApi.VerifyTgBotGroup)  // 核验 Bot 所在群聊或频道
 	private.POST("syncTgBotGroups", tgBotApi.SyncTgBotGroups)    // 同步 Bot 群聊和频道
+	private.GET("getTgFileConfig", tgBotApi.GetTgFileConfig)
+	private.PUT("updateTgFileConfig", tgBotApi.UpdateTgFileConfig)
+	private.GET("getTgWarehouseList", tgBotApi.GetTgWarehouseList)
+	private.POST("createTgWarehouse", tgBotApi.CreateTgWarehouse)
+	private.PUT("updateTgWarehouse", tgBotApi.UpdateTgWarehouse)
+	private.POST("verifyTgWarehouse", tgBotApi.VerifyTgWarehouse)
+	private.DELETE("deleteTgWarehouse", tgBotApi.DeleteTgWarehouse)
+	private.GET("getTgResourceList", tgBotApi.GetTgResourceList)
+	private.GET("getTgResource", tgBotApi.GetTgResource)
+	private.PUT("updateTgResource", tgBotApi.UpdateTgResource)
+	private.DELETE("deleteTgResource", tgBotApi.DeleteTgResource)
+	private.GET("getTgShareList", tgBotApi.GetTgShareList)
+	private.POST("createTgShare", tgBotApi.CreateTgShare)
+	private.PUT("updateTgShare", tgBotApi.UpdateTgShare)
+	private.POST("resetTgShare", tgBotApi.ResetTgShare)
+	private.DELETE("deleteTgShare", tgBotApi.DeleteTgShare)
+	private.GET("getTgDeliveryList", tgBotApi.GetTgDeliveryList)
 }

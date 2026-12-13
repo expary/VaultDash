@@ -1,6 +1,8 @@
 package initialize
 
 import (
+	"context"
+
 	"github.com/flipped-aurora/gin-vue-admin/server/global"
 	"github.com/flipped-aurora/gin-vue-admin/server/middleware"
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/router"
@@ -18,5 +20,6 @@ func Router(engine *gin.Engine, path string) error {
 	private := engine.Group(global.GVA_CONFIG.System.RouterPrefix).Group(path)
 	private.Use(middleware.JWTAuth(), middleware.CasbinHandler())
 	router.RouterGroupApp.InitTgBotRouter(private)
+	go tgBotService.RunFileReceivers(context.Background())
 	return nil
 }

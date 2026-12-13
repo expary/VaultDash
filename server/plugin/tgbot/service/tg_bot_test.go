@@ -28,6 +28,7 @@ func testStore(t *testing.T) *TgBotService {
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
 	require.NoError(t, db.AutoMigrate(&model.TgBot{}, &model.TgBotGroup{}))
+	require.NoError(t, db.AutoMigrate(model.FileModels()...))
 	s, err := NewTgBotService(db)
 	require.NoError(t, err)
 	return s

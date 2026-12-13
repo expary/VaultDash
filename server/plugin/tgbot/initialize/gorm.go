@@ -6,5 +6,5 @@ import (
 )
 
 func Gorm(db *gorm.DB) error {
-	return db.AutoMigrate(&model.TgBot{}, &model.TgBotGroup{})
+	return db.AutoMigrate(append([]any{&model.TgBot{}, &model.TgBotGroup{}}, model.FileModels()...)...)
 }
