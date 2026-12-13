@@ -53,7 +53,7 @@
   const generateVueCode = (rules, options) => {
     let formDataInit = []
     let formRules = []
-    let usesRichEdit = false
+    let usesFormEditor = false
 
     const parseRule = (rule) => {
       if (rule.type === 'row') {
@@ -85,10 +85,10 @@
         colorPicker: 'el-color-picker',
         cascader: 'el-cascader',
         upload: 'el-upload',
-        fcEditor: 'RichEdit'
+        fcEditor: 'FormEditor'
       }
 
-      if (tag === 'fcEditor') usesRichEdit = true
+      if (tag === 'fcEditor') usesFormEditor = true
       const elTag = typeMap[tag] || (tag.startsWith('el-') ? tag : `el-${tag}`)
 
       let propsStr = ''
@@ -116,7 +116,9 @@
         }
       }
 
-      let initVal = rule.value !== undefined ? rule.value : (tag === 'checkbox' ? [] : null)
+      let initVal = rule.value
+      if (tag === 'fcEditor') initVal ??= ''
+      if (initVal === undefined) initVal = tag === 'checkbox' ? [] : null
       formDataInit.push(`  ${rule.field}: ${JSON.stringify(initVal)}`)
 
       if (rule.$required || (rule.effect && rule.effect.required)) {
@@ -156,7 +158,7 @@ ${formItems}
 <script setup>
 import { reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-${usesRichEdit ? "import RichEdit from '@/components/richtext/rich-edit.vue'\n" : ''}
+${usesFormEditor ? "import FormEditor from '@/components/richtext/form-editor/index.vue'\n" : ''}
 const formRef = ref(null)
 
 const formData = reactive({
