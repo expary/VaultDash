@@ -45,8 +45,7 @@ build-local:
 
 #本地环境打包前端
 build-web-local:
-	@cd web/ && if [ -d "dist" ];then rm -rf dist; else echo "OK!"; fi \
-	&& yarn config set registry http://mirrors.cloud.tencent.com/npm/ && yarn install && yarn build
+	@cd web/ && npm ci --ignore-scripts --no-audit --no-fund && npm run build
 
 #本地环境打包后端
 build-server-local:
