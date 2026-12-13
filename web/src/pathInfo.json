@@ -93,8 +93,10 @@
   "/src/plugin/auto/view/skills/index.vue": "Index",
   "/src/plugin/email/view/index.vue": "Email",
   "/src/plugin/tgbot/components/bot-capabilities.vue": "BotCapabilities",
+  "/src/plugin/tgbot/components/bot-endpoint.vue": "TgBotEndpoint",
   "/src/plugin/tgbot/components/bot-groups.vue": "BotGroups",
   "/src/plugin/tgbot/components/file-list.vue": "TgFileList",
+  "/src/plugin/tgbot/components/group-avatar.vue": "TgGroupAvatar",
   "/src/plugin/tgbot/components/group-permissions.vue": "GroupPermissions",
   "/src/plugin/tgbot/components/resource-detail.vue": "TgResourceDetail",
   "/src/plugin/tgbot/components/share-policy.vue": "TgSharePolicy",
@@ -103,8 +105,11 @@
   "/src/plugin/tgbot/form/share-editor.vue": "TgShareEditor",
   "/src/plugin/tgbot/form/warehouse-editor.vue": "TgWarehouseEditor",
   "/src/plugin/tgbot/view/deliveries.vue": "TelegramDeliveries",
+  "/src/plugin/tgbot/view/files.vue": "TelegramFiles",
   "/src/plugin/tgbot/view/index.vue": "TelegramBots",
+  "/src/plugin/tgbot/view/interfaces.vue": "TelegramInterfaces",
   "/src/plugin/tgbot/view/resources.vue": "TelegramResources",
   "/src/plugin/tgbot/view/shares.vue": "TelegramShares",
+  "/src/plugin/tgbot/view/uploads.vue": "TelegramUploads",
   "/src/plugin/tgbot/view/warehouses.vue": "TelegramWarehouses"
 }

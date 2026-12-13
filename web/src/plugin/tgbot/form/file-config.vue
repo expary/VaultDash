@@ -6,26 +6,42 @@
       <div class="runtime-info">
         <div class="flex items-center justify-between gap-2">
           <strong class="truncate" :title="botLabel(bot)">{{ botLabel(bot) }}</strong>
-          <el-tag :type="runtimeTag">{{ RUN_STATUS[config.status] || '未启动' }}</el-tag>
+          <el-tag :type="receiverTag(config.status)">{{ RECEIVER_STATUS[config.status] || '未启动' }}</el-tag>
         </div>
         <p>最近运行 {{ config.lastActiveAt ? fileDate(config.lastActiveAt) : '暂无记录' }}</p>
         <p v-if="config.lastError" class="runtime-error" role="alert">{{ config.lastError }}</p>
       </div>
       <el-form-item label="接收文件与领取请求">
         <el-switch v-model="form.enabled" aria-label="启用文件管理" />
-        <span class="hint ml-3">{{ form.enabled ? '保存后由 VaultDash 接收更新' : '关闭后暂停收录和分发' }}</span>
+        <span class="hint ml-3">{{ form.enabled ? '仅处理启用后的新消息' : '关闭时 Bot 不回复文件请求' }}</span>
+      </el-form-item>
+      <el-form-item v-if="form.enabled">
+        <div class="flex items-center flex-wrap gap-3">
+          <el-button native-type="button" :type="form.syncCommands ? 'primary' : 'default'"
+            :icon="form.syncCommands ? Check : Refresh" :aria-pressed="form.syncCommands"
+            :loading="config.commandStatus === 'pending'" @click="form.syncCommands = !form.syncCommands">
+            更新机器人键盘
+          </el-button>
+          <span role="status" aria-live="polite">
+            <el-tag v-if="keyboardStatus" :type="keyboardStatus.type" disable-transitions>{{ keyboardStatus.text }}</el-tag>
+          </span>
+        </div>
+        <p class="hint w-full">
+          <template v-if="config.commandStatus === 'pending'">正在更新 Telegram 命令菜单，无需重复保存。</template>
+          <template v-else>{{ form.syncCommands ? '保存后替换 Telegram 命令菜单，再次点击可取消。' : '选中并保存后将替换 Telegram 命令菜单。' }}上传管理员可用 /help 查看收录命令。</template>
+        </p>
       </el-form-item>
       <el-form-item label="默认仓库" :required="form.enabled">
         <el-select v-model="form.defaultWarehouseId" placeholder="选择一个已启用的私密仓库" filterable clearable>
           <el-option v-for="warehouse in warehouses" :key="warehouse.ID" :label="warehouse.name" :value="warehouse.ID" />
         </el-select>
-        <span v-if="!warehouses.length" class="hint">请先在「文件仓库」中为此 Bot 绑定并启用私密群组。</span>
+        <span v-if="!warehouses.length" class="hint">请先在「TG 文件管理 → 文件仓库」为此 Bot 绑定并启用私密群组。</span>
       </el-form-item>
-      <el-form-item label="上传管理员" :required="form.enabled">
+      <el-form-item label="上传管理员">
         <el-input v-model="adminText" type="textarea" :rows="2" placeholder="Telegram 用户数字 ID，用换行或逗号分隔" />
-        <span class="hint">仅列出的 Telegram 用户可在仓库或私聊中收录文件。</span>
+        <span class="hint">留空时仅支持领取，任何人都不能上传。需要收录时，可私聊 Bot 发送 /id 获取自己的数字 ID。</span>
       </el-form-item>
-      <el-form-item label="自动收录">
+      <el-form-item v-if="adminText.trim()" label="自动收录">
         <el-switch v-model="form.autoCollect" aria-label="自动收录" />
         <span class="hint ml-3">{{ form.autoCollect ? '单个文件或相册自动生成合集' : '用 /new 开始收录，/done 完成' }}</span>
       </el-form-item>
@@ -40,18 +56,46 @@
   </el-drawer>
 </template>
 <script setup>
-  import { ref, computed } from 'vue'
+  import { computed, ref, onBeforeUnmount, watch } from 'vue'
   import { ElMessage } from 'element-plus'
+  import { Check, Refresh } from '@element-plus/icons-vue'
   import { getTgFileConfig, updateTgFileConfig, getTgWarehouseList } from '../api/tg-file'
-  import { botLabel, confirmFileAction, fileDate, fileOptions } from '../utils/file-library'
+  import { botLabel, confirmFileAction, fileDate, fileOptions, RECEIVER_STATUS, receiverTag } from '../utils/file-library'
   import SharePolicy from '../components/share-policy.vue'
   defineOptions({ name: 'TgFileConfig' })
-  const RUN_STATUS = { stopped: '未启动', starting: '启动中', running: '正在接收', error: '运行异常', conflict: '服务冲突' }
+  const emit = defineEmits(['saved'])
   const visible = ref(false), failed = ref(false), saving = ref(false)
   const bot = ref(), config = ref(), warehouses = ref([]), form = ref({}), adminText = ref('')
-  const runtimeTag = computed(() => ({ running: 'success', error: 'danger', conflict: 'danger', starting: 'warning' })[config.value?.status] || 'info')
-  let seq = 0
+  const COMMAND_STATUS = {
+    pending: { type: 'warning', text: '更新中' },
+    synced: { type: 'success', text: '已更新' },
+    error: { type: 'danger', text: '更新失败，请重试' }
+  }
+  const keyboardStatus = computed(() => form.value.syncCommands
+    ? { type: 'primary', text: '保存后更新' }
+    : COMMAND_STATUS[config.value?.commandStatus])
+  let seq = 0, refreshTimer
+  function stopRefresh() {
+    seq++
+    clearTimeout(refreshTimer)
+  }
+  watch(visible, (open) => { if (!open) stopRefresh() })
+  onBeforeUnmount(stopRefresh)
+  function refreshWhileStarting(current, remaining = 30) {
+    const cfg = config.value
+    if (!remaining || !cfg?.enabled || (cfg.status !== 'starting' && cfg.commandStatus !== 'pending')) return
+    refreshTimer = setTimeout(async () => {
+      const res = await getTgFileConfig({ botRecordId: cfg.botRecordId }).catch(() => null)
+      if (current !== seq) return
+      if (res?.code === 0) {
+        config.value = res.data
+        if (cfg.status !== res.data.status) emit('saved')
+      }
+      refreshWhileStarting(current, remaining - 1)
+    }, 2000)
+  }
   async function open(row) {
+    clearTimeout(refreshTimer)
     const current = ++seq
     bot.value = row
     visible.value = true
@@ -71,10 +115,12 @@
       adminText.value = (cfg.adminIds || []).join(', ')
       form.value = {
         botRecordId, enabled: cfg.enabled, autoCollect: cfg.autoCollect,
-        defaultWarehouseId: options.find(w => w.ID === cfg.defaultWarehouseId)?.ID,
+        syncCommands: !cfg.ID,
+        defaultWarehouseId: options.find(w => w.ID === cfg.defaultWarehouseId)?.ID ?? (!cfg.ID && options.length === 1 ? options[0].ID : undefined),
         mode: cfg.mode || 'all', maxClaims: cfg.maxClaims, expireHours: cfg.expireHours,
         protect: cfg.protect, requiredChatId: cfg.requiredChatId || ''
       }
+      refreshWhileStarting(current)
     } catch { if (current === seq) failed.value = true }
   }
   async function save() {
@@ -82,17 +128,29 @@
     const adminIds = [...new Set(adminText.value.split(/[\s,，]+/).filter(Boolean))]
     if (adminIds.some(id => !/^[1-9]\d{0,18}$/.test(id))) return ElMessage.warning('请填写有效的 Telegram 用户数字 ID')
     const input = form.value
-    if (input.enabled && (!adminIds.length || !input.defaultWarehouseId)) return ElMessage.warning('启用前请选择默认仓库并填写上传管理员')
+    if (input.enabled && !input.defaultWarehouseId) return ElMessage.warning('启用前请选择默认仓库')
     if (input.enabled && !bot.value.username) return ElMessage.warning('请先检测 Bot 并同步 Telegram 用户名')
-    if (input.enabled && (!config.value.enabled || ['error','conflict','stopped'].includes(config.value.status))) {
-      if (!await confirmFileAction('启用消息接收', '启用后，VaultDash 将持续接收此 Bot 的消息并处理领取请求。请确认没有其他服务使用此 Bot 轮询。已有 Webhook 会保留，发生冲突时需先处理。', '确认启用')) return
+    const start = input.enabled && (!config.value.enabled || ['error','conflict','stopped'].includes(config.value.status))
+    const syncCommands = input.enabled && input.syncCommands
+    if (start || syncCommands) {
+      const message = [
+        start && 'VaultDash 将接收此 Bot 的新消息。请确认没有其他程序轮询此 Bot，已有 Webhook 会保留。',
+        syncCommands && '将替换默认、私聊和群聊的命令菜单及默认菜单按钮。',
+        !adminIds.length && '未设置上传管理员，仅支持领取文件。'
+      ].filter(Boolean).join('')
+      if (!await confirmFileAction(start ? '启用消息接收' : '更新机器人键盘', message, '确认保存')) return
     }
     saving.value = true
     try {
-      const res = await updateTgFileConfig({ ...input, adminIds, defaultWarehouseId: input.defaultWarehouseId || 0 }).catch(() => null)
+      const res = await updateTgFileConfig({ ...input, syncCommands, adminIds, defaultWarehouseId: input.defaultWarehouseId || 0 }).catch(() => null)
       if (res?.code !== 0) return
       ElMessage.success('文件管理设置已保存')
-      visible.value = false
+      emit('saved')
+      stopRefresh()
+      config.value = res.data
+      form.value.syncCommands = false
+      if (input.enabled) refreshWhileStarting(seq)
+      else visible.value = false
     } finally { saving.value = false }
   }
   defineExpose({ open })

@@ -12,10 +12,7 @@ func Menu(tx *gorm.DB) error {
 	menus := []system.SysBaseMenu{
 		{Name: "Telegram", Path: "telegram", Component: "view/routerHolder.vue", Sort: 2, Meta: system.Meta{Title: "Telegram", Icon: "promotion"}},
 		{Name: "TelegramBots", Path: "bots", Component: "plugin/tgbot/view/index.vue", Sort: 1, Meta: system.Meta{Title: "Bot 管理", Icon: "chat-dot-round"}},
-		{Name: "TelegramWarehouses", Path: "warehouses", Component: "plugin/tgbot/view/warehouses.vue", Sort: 2, Meta: system.Meta{Title: "文件仓库", Icon: "folder-opened"}},
-		{Name: "TelegramResources", Path: "resources", Component: "plugin/tgbot/view/resources.vue", Sort: 3, Meta: system.Meta{Title: "资源管理", Icon: "files"}},
-		{Name: "TelegramShares", Path: "shares", Component: "plugin/tgbot/view/shares.vue", Sort: 4, Meta: system.Meta{Title: "分享管理", Icon: "link"}},
-		{Name: "TelegramDeliveries", Path: "deliveries", Component: "plugin/tgbot/view/deliveries.vue", Sort: 5, Meta: system.Meta{Title: "领取记录", Icon: "document-checked"}},
+		{Name: "TelegramFiles", Path: "files", Component: "plugin/tgbot/view/files.vue", Sort: 2, Meta: system.Meta{Title: "TG 文件管理", Icon: "folder-opened", TransitionType: "none"}},
 	}
 	for i := range menus {
 		m := &menus[i]
@@ -26,11 +23,112 @@ func Menu(tx *gorm.DB) error {
 		if result.Error != nil {
 			return result.Error
 		}
-		if result.RowsAffected != 0 {
-			grant := system.SysAuthorityMenu{MenuId: strconv.FormatUint(uint64(m.ID), 10), AuthorityId: "888"}
+		if result.RowsAffected == 0 {
+			continue
+		}
+		if m.Name == "TelegramFiles" {
+			if err := installFileTabs(tx, m); err != nil {
+				return err
+			}
+			continue
+		}
+		grant := system.SysAuthorityMenu{MenuId: strconv.FormatUint(uint64(m.ID), 10), AuthorityId: "888"}
+		if err := tx.Create(&grant).Error; err != nil {
+			return err
+		}
+	}
+	return installUploadTabs(tx, menus[2].ID)
+}
+
+// 升级旧页面时只添加新按钮，不恢复已被管理员撤销的权限。
+func installUploadTabs(tx *gorm.DB, menuID uint) error {
+	var granted int64
+	if err := tx.Model(&system.SysAuthorityMenu{}).Where("sys_base_menu_id = ? AND sys_authority_authority_id = ?", menuID, 888).Count(&granted).Error; err != nil {
+		return err
+	}
+	for _, tab := range []struct{ key, title string }{{"uploads", "上传任务"}, {"interfaces", "接口管理"}} {
+		btn := system.SysBaseMenuBtn{SysBaseMenuID: menuID, Name: tab.key, Desc: tab.title}
+		r := tx.Where("sys_base_menu_id = ? AND name = ?", menuID, tab.key).FirstOrCreate(&btn)
+		if r.Error != nil {
+			return r.Error
+		}
+		if r.RowsAffected > 0 && granted != 0 {
+			if err := tx.Create(&system.SysAuthorityBtn{AuthorityId: 888, SysMenuID: menuID, SysBaseMenuBtnID: btn.ID}).Error; err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// installFileTabs 将旧菜单的角色授权逐项转为 GVA 按钮权限。仅首次创建页面时执行。
+func installFileTabs(tx *gorm.DB, menu *system.SysBaseMenu) error {
+	tabs := []struct{ route, key, title string }{
+		{"TelegramWarehouses", "warehouses", "文件仓库"},
+		{"TelegramResources", "resources", "资源管理"},
+		{"TelegramShares", "shares", "分享管理"},
+		{"TelegramDeliveries", "deliveries", "领取记录"},
+	}
+	var routes []string
+	for _, tab := range tabs {
+		routes = append(routes, tab.route)
+	}
+	var previous []system.SysBaseMenu
+	if err := tx.Where("name IN ? AND component LIKE ?", routes, "plugin/tgbot/view/%").Find(&previous).Error; err != nil {
+		return err
+	}
+	roles := make(map[string][]uint)
+	var oldIDs []uint
+	var oldNames []string
+	for _, old := range previous {
+		var ids []uint
+		grants := tx.Model(&system.SysAuthorityMenu{}).Where("sys_base_menu_id = ?", old.ID)
+		if err := grants.Distinct().Pluck("sys_authority_authority_id", &ids).Error; err != nil {
+			return err
+		}
+		roles[old.Name] = ids
+		oldIDs = append(oldIDs, old.ID)
+		oldNames = append(oldNames, old.Name)
+	}
+	if len(previous) > 0 {
+		if err := tx.Model(&system.SysAuthority{}).Where("default_router IN ?", oldNames).Update("default_router", menu.Name).Error; err != nil {
+			return err
+		}
+		for _, model := range []any{&system.SysAuthorityMenu{}, &system.SysBaseMenuParameter{}, &system.SysBaseMenuBtn{}} {
+			if err := tx.Where("sys_base_menu_id IN ?", oldIDs).Delete(model).Error; err != nil {
+				return err
+			}
+		}
+		if err := tx.Where("sys_menu_id IN ?", oldIDs).Delete(&system.SysAuthorityBtn{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Delete(&previous).Error; err != nil {
+			return err
+		}
+	}
+	menuRoles := make(map[uint]bool)
+	for _, tab := range tabs {
+		btn := system.SysBaseMenuBtn{SysBaseMenuID: menu.ID, Name: tab.key, Desc: tab.title}
+		if err := tx.Create(&btn).Error; err != nil {
+			return err
+		}
+		ids := roles[tab.route]
+		// 已撤销的菜单权限不得因合并页面而恢复。
+		if len(previous) == 0 {
+			ids = []uint{888}
+		}
+		for _, id := range ids {
+			menuRoles[id] = true
+			grant := system.SysAuthorityBtn{AuthorityId: id, SysMenuID: menu.ID, SysBaseMenuBtnID: btn.ID}
 			if err := tx.Create(&grant).Error; err != nil {
 				return err
 			}
+		}
+	}
+	for id := range menuRoles {
+		grant := system.SysAuthorityMenu{MenuId: strconv.FormatUint(uint64(menu.ID), 10), AuthorityId: strconv.FormatUint(uint64(id), 10)}
+		if err := tx.Create(&grant).Error; err != nil {
+			return err
 		}
 	}
 	return nil

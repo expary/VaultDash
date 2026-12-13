@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"html"
 	"net/http"
 	"slices"
@@ -16,15 +15,32 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-const fileHelp = "<b>文件收录</b>\n\n/new 标题　创建合集\n/title 新标题　修改标题\n/preview　查看目录\n/done　保存并分享\n/cancel　取消收录\n/list　查看最近合集\n/append 编号　追加文件"
-
 func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cfg model.TgFileConfig, token string, u fileUpdate) error {
 	m, user, chat := u.origin()
-	if m == nil || !slices.Contains(cfg.AdminIDs, user) {
+	if m == nil {
 		return nil
 	}
 	private := m.Chat.Type == "private"
 	if !private && m.Chat.Type != "group" && m.Chat.Type != "supergroup" {
+		return nil
+	}
+	command, arg := fileCommand(m.Text, bot.Username)
+	admin := slices.Contains(cfg.AdminIDs, user)
+	say := func(text string) { s.fileNotice(ctx, token, chat, 0, text, nil) }
+	if u.Callback == nil {
+		if command == "/other" {
+			return nil
+		}
+		if private {
+			if guide := privateFileGuide(m, command, user, admin); guide != "" {
+				say(guide)
+				return nil
+			}
+		} else if !admin && command == "/help" && strings.Contains(strings.Fields(m.Text)[0], "@") {
+			say("请在私聊中打开分享链接领取文件。")
+		}
+	}
+	if !admin {
 		return nil
 	}
 	db := s.db.WithContext(ctx)
@@ -37,7 +53,6 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 	if err := session(""); err != nil {
 		return errStorage
 	}
-	command, arg := fileCommand(m.Text, bot.Username)
 	if cb := u.Callback; cb != nil {
 		s.answerFileCallback(ctx, token, cb.ID)
 		parts := strings.Split(cb.Data, ":")
@@ -46,25 +61,22 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 		}
 		command, arg = "/"+parts[1], ""
 	}
-	say := func(text string) { s.fileNotice(ctx, token, chat, 0, text, nil) }
+	var appendTarget fileAccess
+	var appendErr error
+	if command == "/append" && draft.ID == 0 {
+		appendTarget, appendErr = lookupFileShare(db, bot, arg)
+		if appendErr != nil && !errors.Is(appendErr, errShareUnavailable) {
+			return appendErr
+		}
+	}
 	var warehouse model.TgWarehouse
 	query := db.Where("owner_id = ? AND bot_record_id = ? AND enabled = ?", bot.OwnerID, bot.ID, true)
 	if private {
 		target := cfg.DefaultWarehouseID
 		if draft.ID != 0 {
 			target = draft.WarehouseID
-		}
-		if command == "/append" && draft.ID == 0 {
-			id, _ := strconv.ParseUint(arg, 10, 64)
-			var r model.TgResource
-			if db.Where("owner_id = ? AND bot_record_id = ? AND id = ? AND status <> 'draft'", bot.OwnerID, bot.ID, id).Limit(1).Find(&r).Error != nil {
-				return errStorage
-			}
-			if r.ID == 0 {
-				say("未找到可追加的合集。")
-				return nil
-			}
-			target = r.WarehouseID
+		} else if appendTarget.Resource.WarehouseID != 0 {
+			target = appendTarget.Resource.WarehouseID
 		}
 		query = query.Where("id = ?", target)
 	} else {
@@ -101,13 +113,29 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 		say(fileHelp)
 		return nil
 	case "/list":
-		var entries []model.TgResource
-		if db.Where("owner_id = ? AND bot_record_id = ? AND warehouse_id = ? AND status <> 'draft'", bot.OwnerID, bot.ID, warehouse.ID).Order("updated_at DESC").Limit(10).Find(&entries).Error != nil {
+		var entries []struct{ Title, Code string }
+		fields := "r.title"
+		// 群成员也能看到 Bot 回复，只在管理员私聊中汇总分享 ID。
+		if private {
+			fields += ", (SELECT s.code FROM telegram_shares s WHERE s.resource_id = r.id AND s.owner_id = r.owner_id AND s.bot_record_id = r.bot_record_id ORDER BY s.id DESC LIMIT 1) AS code"
+		}
+		if db.Table("telegram_resources r").Select(fields).Where("r.owner_id = ? AND r.bot_record_id = ? AND r.warehouse_id = ? AND r.status <> 'draft'", bot.OwnerID, bot.ID, warehouse.ID).Order("r.updated_at DESC, r.id DESC").Limit(10).Scan(&entries).Error != nil {
 			return errStorage
 		}
 		lines := []string{"<b>最近保存的合集</b>"}
 		for _, r := range entries {
-			lines = append(lines, fmt.Sprintf("%d　%s", r.ID, html.EscapeString(fileShort(r.Title, 50))))
+			line := html.EscapeString(fileShort(r.Title, 50))
+			if private {
+				if fileShareCode.MatchString(r.Code) {
+					line += "\n<code>/append " + r.Code + "</code>"
+				} else {
+					line += "（请先在后台创建分享）"
+				}
+			}
+			lines = append(lines, line)
+		}
+		if !private && len(entries) > 0 {
+			lines = append(lines, "请私聊 Bot 发送 /list 获取追加命令。")
 		}
 		if len(entries) == 0 {
 			lines = append(lines, "暂无已保存的合集。")
@@ -119,18 +147,16 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 			say("已有收录中的合集，请先保存或取消。")
 			return nil
 		}
-		var target uint
 		if command == "/append" {
-			id, _ := strconv.ParseUint(arg, 10, 64)
-			var r model.TgResource
-			if db.Where("owner_id = ? AND bot_record_id = ? AND warehouse_id = ? AND id = ? AND status <> 'draft'", bot.OwnerID, bot.ID, warehouse.ID, id).Limit(1).Find(&r).Error != nil {
-				return errStorage
-			}
-			if r.ID == 0 {
-				say("请填写此仓库内已保存的合集编号。")
+			if !fileShareCode.MatchString(arg) {
+				say("请发送 /append 分享ID。复制分享链接中 start= 后面的完整内容，保留 R_ 前缀。")
 				return nil
 			}
-			target, arg = r.ID, r.Title
+			if appendErr != nil || appendTarget.Resource.WarehouseID != warehouse.ID {
+				say("此仓库中找不到对应的合集，请核对 Bot 和分享 ID。")
+				return nil
+			}
+			arg = appendTarget.Resource.Title
 		}
 		if arg == "" {
 			arg = "新建资源合集"
@@ -139,7 +165,7 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 			say("请检查标题，避免包含 Bot Token。")
 			return nil
 		}
-		if err := createDraft(db, warehouse, chat, user, "", arg, target, &draft); err != nil {
+		if err := createDraft(db, warehouse, chat, m.From, "", arg, appendTarget.Share, &draft); err != nil {
 			return err
 		}
 		return s.showDraft(ctx, token, draft, false)
@@ -169,13 +195,22 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 		return s.showDraft(ctx, token, draft, command == "/preview")
 	case "":
 	default:
+		if private && u.Callback == nil {
+			say("此命令不可用，请发送 /help 查看文件使用说明。")
+		}
 		return nil
 	}
-	if u.Callback != nil || draft.ID == 0 && !cfg.AutoCollect {
+	if u.Callback != nil {
 		return nil
 	}
 	item := m.item()
-	if item.Kind == "" || draft.ID == 0 && item.Kind == "text" {
+	if item.Kind == "" {
+		return nil
+	}
+	if draft.ID == 0 && (!cfg.AutoCollect || item.Kind == "text") {
+		if private {
+			say("尚未收录。请先发送 /new 创建合集，再发送文件和说明，最后发送 /done 保存。")
+		}
 		return nil
 	}
 	if m.Protected || tokenInText.MatchString(item.Text+" "+item.Caption+" "+item.FileName) {
@@ -212,7 +247,7 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 			if item.MediaGroupID != "" && item.Caption == "" {
 				title = "媒体合集"
 			}
-			if err := createDraft(db, warehouse, chat, user, album, title, 0, &draft); err != nil {
+			if err := createDraft(db, warehouse, chat, m.From, album, title, model.TgShare{}, &draft); err != nil {
 				return err
 			}
 		}
@@ -267,17 +302,21 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 	return nil
 }
 
-func createDraft(db *gorm.DB, w model.TgWarehouse, chat, user, album, title string, target uint, d *model.TgFileDraft) error {
+func createDraft(db *gorm.DB, w model.TgWarehouse, chat string, from fileUser, album, title string, target model.TgShare, d *model.TgFileDraft) error {
 	return fileTransaction(db, func(tx *gorm.DB) error {
 		var existing model.TgWarehouse
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND enabled = ?", w.ID, w.OwnerID, true).Take(&existing).Error; err != nil {
 			return fileResult(err)
 		}
-		r := model.TgResource{OwnerID: w.OwnerID, BotRecordID: w.BotRecordID, WarehouseID: w.ID, Title: fileShort(title, 128), Status: "draft"}
+		user := strconv.FormatInt(from.ID, 10)
+		if err := saveFileUploader(tx, w.OwnerID, w.BotRecordID, from); err != nil {
+			return errStorage
+		}
+		r := model.TgResource{UploaderID: user, OwnerID: w.OwnerID, BotRecordID: w.BotRecordID, WarehouseID: w.ID, Title: fileShort(title, 128), Status: "draft"}
 		if tx.Create(&r).Error != nil {
 			return errStorage
 		}
-		*d = model.TgFileDraft{OwnerID: w.OwnerID, BotRecordID: w.BotRecordID, WarehouseID: w.ID, ResourceID: r.ID, SourceChatID: chat, UserID: user, Album: album, AppendTo: target}
+		*d = model.TgFileDraft{OwnerID: w.OwnerID, BotRecordID: w.BotRecordID, WarehouseID: w.ID, ResourceID: r.ID, SourceChatID: chat, UserID: user, Album: album, AppendTo: target.ResourceID, AppendCode: target.Code}
 		return fileResult(tx.Create(d).Error)
 	})
 }

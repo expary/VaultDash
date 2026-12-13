@@ -2,6 +2,7 @@ package initialize
 
 import (
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	adapter "github.com/casbin/gorm-adapter/v3"
@@ -18,7 +19,8 @@ func installTestDB(t *testing.T) *gorm.DB {
 	conn, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { conn.Close() })
-	require.NoError(t, db.AutoMigrate(&system.SysBaseMenu{}, &system.SysApi{}, &system.SysAuthorityMenu{}, &adapter.CasbinRule{}))
+	require.NoError(t, db.AutoMigrate(&system.SysBaseMenu{}, &system.SysApi{}, &system.SysAuthorityMenu{}, &adapter.CasbinRule{},
+		&system.SysBaseMenuParameter{}, &system.SysBaseMenuBtn{}, &system.SysAuthorityBtn{}, &system.SysAuthority{}))
 	return db
 }
 
@@ -28,24 +30,82 @@ func TestInstallRespectsExistingPermissions(t *testing.T) {
 	require.NoError(t, Install(db))
 	var menus []system.SysBaseMenu
 	require.NoError(t, db.Order("id").Find(&menus).Error)
-	require.Len(t, menus, 6)
+	require.Len(t, menus, 3)
 	require.Equal(t, menus[0].ID, menus[1].ParentId)
 	require.Equal(t, "TelegramBots", menus[1].Name)
+	require.Equal(t, menus[0].ID, menus[2].ParentId)
+	require.Equal(t, "TelegramFiles", menus[2].Name)
+	require.Equal(t, "TG 文件管理", menus[2].Title)
+	require.Equal(t, "plugin/tgbot/view/files.vue", menus[2].Component)
+	require.Equal(t, "files", menus[2].Path)
+	var buttons []string
+	require.NoError(t, db.Model(&system.SysBaseMenuBtn{}).Where("sys_base_menu_id = ?", menus[2].ID).Order("id").Pluck("name", &buttons).Error)
+	require.Equal(t, []string{"warehouses", "resources", "shares", "deliveries", "uploads", "interfaces"}, buttons)
 	var count int64
 	require.NoError(t, db.Model(&system.SysApi{}).Count(&count).Error)
-	require.EqualValues(t, 26, count)
+	require.EqualValues(t, 39, count)
 	require.NoError(t, db.Model(&system.SysAuthorityMenu{}).Where("sys_authority_authority_id = ?", "888").Count(&count).Error)
+	require.EqualValues(t, 3, count)
+	require.NoError(t, db.Model(&system.SysAuthorityBtn{}).Where("authority_id = ? AND sys_menu_id = ?", 888, menus[2].ID).Count(&count).Error)
 	require.EqualValues(t, 6, count)
 	require.NoError(t, db.Model(&adapter.CasbinRule{}).Where("v0 = ?", "888").Count(&count).Error)
-	require.EqualValues(t, 26, count)
+	require.EqualValues(t, 39, count)
 	// An administrator can revoke access to the menu and individual operations.
 	require.NoError(t, db.Where("sys_base_menu_id = ?", menus[1].ID).Delete(&system.SysAuthorityMenu{}).Error)
 	require.NoError(t, db.Where("v1 = ?", "/tgBot/deleteTgBot").Delete(&adapter.CasbinRule{}).Error)
 	require.NoError(t, Install(db))
 	require.NoError(t, db.Model(&system.SysAuthorityMenu{}).Count(&count).Error)
-	require.EqualValues(t, 5, count)
+	require.EqualValues(t, 2, count)
 	require.NoError(t, db.Model(&adapter.CasbinRule{}).Count(&count).Error)
-	require.EqualValues(t, 25, count)
+	require.EqualValues(t, 38, count)
+}
+
+func TestInstallMigratesFileTabsByRole(t *testing.T) {
+	db := installTestDB(t)
+	parent := system.SysBaseMenu{Name: "Telegram", Path: "telegram"}
+	require.NoError(t, db.Create(&parent).Error)
+	require.NoError(t, db.Create(&system.SysAuthority{AuthorityId: 123, DefaultRouter: "TelegramDeliveries"}).Error)
+	for _, tab := range []struct {
+		name, path string
+		roles      []string
+	}{
+		{"TelegramWarehouses", "warehouses", []string{"456"}},
+		{"TelegramResources", "resources", nil},
+		{"TelegramShares", "shares", []string{"456"}},
+		{"TelegramDeliveries", "deliveries", []string{"123", "456"}},
+	} {
+		old := system.SysBaseMenu{Name: tab.name, ParentId: parent.ID, Component: "plugin/tgbot/view/" + tab.path + ".vue"}
+		require.NoError(t, db.Create(&old).Error)
+		for _, role := range tab.roles {
+			grant := system.SysAuthorityMenu{MenuId: strconv.Itoa(int(old.ID)), AuthorityId: role}
+			require.NoError(t, db.Create(&grant).Error)
+		}
+	}
+	require.NoError(t, Install(db))
+	require.NoError(t, Install(db))
+	var menu system.SysBaseMenu
+	require.NoError(t, db.Where("name = ?", "TelegramFiles").First(&menu).Error)
+	var names []string
+	require.NoError(t, db.Model(&system.SysBaseMenu{}).Where("parent_id = ?", parent.ID).Pluck("name", &names).Error)
+	require.ElementsMatch(t, []string{"TelegramFiles", "TelegramBots"}, names)
+	var role system.SysAuthority
+	require.NoError(t, db.First(&role, 123).Error)
+	require.Equal(t, menu.Name, role.DefaultRouter)
+	var grants []string
+	require.NoError(t, db.Model(&system.SysAuthorityMenu{}).Where("sys_base_menu_id = ?", menu.ID).Pluck("sys_authority_authority_id", &grants).Error)
+	require.ElementsMatch(t, []string{"123", "456"}, grants)
+	var buttons []system.SysAuthorityBtn
+	require.NoError(t, db.Preload("SysBaseMenuBtn").Where("sys_menu_id = ?", menu.ID).Find(&buttons).Error)
+	var permissions []string
+	for _, btn := range buttons {
+		permissions = append(permissions, strconv.Itoa(int(btn.AuthorityId))+"/"+btn.SysBaseMenuBtn.Name)
+	}
+	require.ElementsMatch(t, []string{"123/deliveries", "456/warehouses", "456/shares", "456/deliveries"}, permissions)
+	require.NoError(t, db.Where("authority_id = ?", 123).Delete(&system.SysAuthorityBtn{}).Error)
+	require.NoError(t, Install(db))
+	var count int64
+	require.NoError(t, db.Model(&system.SysAuthorityBtn{}).Where("authority_id = ?", 123).Count(&count).Error)
+	require.Zero(t, count)
 }
 
 func TestInstallMigratesExistingApiGrants(t *testing.T) {
@@ -78,6 +138,6 @@ func TestInstallMigratesExistingApiGrants(t *testing.T) {
 		require.NoError(t, db.Model(&adapter.CasbinRule{}).Where("v1 = ?", "/tgBot/checkTgBot").Count(&count).Error)
 		require.EqualValues(t, 1, count)
 		require.NoError(t, db.Model(&system.SysApi{}).Count(&count).Error)
-		require.EqualValues(t, 26, count)
+		require.EqualValues(t, 39, count)
 	}
 }

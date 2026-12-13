@@ -29,12 +29,19 @@ type TgBotHealth struct {
 // TgBot is hard-deleted so removed entries leave no stored token.
 type TgBot struct {
 	global.GVA_MODEL
-	OwnerID     uint   `gorm:"not null;uniqueIndex:idx_tgbot_owner_bot" json:"-"`
-	BotID       string `gorm:"size:20;not null;uniqueIndex:idx_tgbot_owner_bot" json:"botId"`
-	Name        string `gorm:"size:64;not null" json:"name"`
-	Note        string `gorm:"size:300" json:"note"`
-	SealedToken []byte `gorm:"not null" json:"-"`
-	TgBotHealth `gorm:"embedded"`
+	OwnerID        uint       `gorm:"not null;uniqueIndex:idx_tgbot_owner_bot" json:"-"`
+	BotID          string     `gorm:"size:20;not null;uniqueIndex:idx_tgbot_owner_bot" json:"botId"`
+	Name           string     `gorm:"size:64;not null" json:"name"`
+	Note           string     `gorm:"size:300" json:"note"`
+	APIMode        string     `gorm:"size:12;not null;default:cloud" json:"apiMode"`
+	APISwitchFrom  string     `gorm:"size:12" json:"-"`
+	APISwitchTo    string     `gorm:"size:12" json:"-"`
+	APISwitchLease string     `gorm:"size:48" json:"-"`
+	APISwitchUntil *time.Time `json:"-"`
+	CloudAfter     *time.Time `json:"-"`
+	Occupied       bool       `gorm:"-" json:"occupied"`
+	SealedToken    []byte     `gorm:"not null" json:"-"`
+	TgBotHealth    `gorm:"embedded"`
 }
 
 func (TgBot) TableName() string { return "telegram_bots" }

@@ -50,7 +50,7 @@ func TestTgBotApiContract(t *testing.T) {
 			require.Contains(t, operation.Security, map[string][]string{"ApiKeyAuth": {}})
 		}
 	}
-	require.Len(t, paths, 26)
+	require.Len(t, paths, 39)
 	require.ElementsMatch(t, paths, registered)
 	require.ElementsMatch(t, paths, documented)
 	// 包括 GVA_MODEL 的时间字段，防止生成文档时改变字段大小写。
@@ -60,6 +60,7 @@ func TestTgBotApiContract(t *testing.T) {
 		"response.TgWarehouseInfo": tgRes.TgWarehouseInfo{}, "response.TgResourceInfo": tgRes.TgResourceInfo{},
 		"response.TgResourceDetail": tgRes.TgResourceDetail{}, "response.TgShareInfo": tgRes.TgShareInfo{},
 		"response.TgDeliveryInfo": tgRes.TgDeliveryInfo{},
+		"response.TgUploadInfo":   tgRes.TgUploadInfo{}, "response.TgUploadKeyInfo": tgRes.TgUploadKeyInfo{}, "model.TgUploadFile": model.TgUploadFile{}, "model.TgUploadCall": model.TgUploadCall{}, "response.TgBotEndpoint": tgRes.TgBotEndpoint{},
 	} {
 		data, err := json.Marshal(value)
 		require.NoError(t, err)

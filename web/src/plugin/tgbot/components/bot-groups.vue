@@ -49,17 +49,7 @@
     <ul v-else class="group-list">
       <li v-for="group in groups" :key="group.chatId">
         <div class="chat-profile">
-          <el-avatar
-            class="chat-avatar"
-            :title="avatarHint(group)"
-            :size="46"
-            :src="group.avatar ? 'data:image/jpeg;base64,' + group.avatar : ''"
-            :alt="group.title + ' 的头像'"
-          >
-            <el-icon :size="22"
-              ><component :is="group.type === 'channel' ? Bell : ChatDotRound"
-            /></el-icon>
-          </el-avatar>
+          <GroupAvatar :group="group" />
           <div class="chat-info">
             <div class="group-title">
               <strong>{{ group.title }}</strong>
@@ -126,7 +116,6 @@
 <script setup>
   import { computed, onBeforeUnmount, ref, watch } from 'vue'
   import {
-    Bell,
     ChatDotRound,
     Lock,
     QuestionFilled,
@@ -134,6 +123,7 @@
     Unlock,
     User
   } from '@element-plus/icons-vue'
+  import GroupAvatar from './group-avatar.vue'
   import GroupPermissions from './group-permissions.vue'
   import { groupReference } from '../utils/group-reference'
   import { formatDate } from '@/utils/format'
@@ -161,14 +151,6 @@
   const VISIBILITY = { public: '公开', private: '私密' }
   const VISIBILITY_HINT = '根据 Telegram 返回的公开用户名或群组位置判断。'
   const numberFormat = new Intl.NumberFormat('zh-CN')
-  function avatarHint(group) {
-    if (group.avatarStatus === 'none') return '暂未设置头像'
-    if (group.avatarStatus === 'unknown')
-      return group.avatar
-        ? '头像更新失败，显示上次的头像'
-        : '暂时无法获取头像，可重新核验'
-    return group.title
-  }
   function memberCount(group) {
     const channel = group.type === 'channel'
     if (group.memberCount == null)
@@ -370,11 +352,6 @@
     display: flex;
     align-items: center;
     gap: 12px;
-  }
-  .chat-avatar {
-    flex: none;
-    color: #229ed9;
-    background: #229ed91a;
   }
   .chat-info {
     flex: 1;

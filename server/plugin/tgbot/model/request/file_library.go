@@ -4,6 +4,7 @@ import "time"
 
 type TgFileSearch struct {
 	TgBotSearch
+	KeyID          uint       `form:"keyId" json:"keyId"`
 	BotRecordID    uint       `form:"botRecordId" json:"botRecordId"`
 	WarehouseID    uint       `form:"warehouseId" json:"warehouseId"`
 	ResourceID     uint       `form:"resourceId" json:"resourceId"`
@@ -16,6 +17,7 @@ type TgFileSearch struct {
 type TgFileConfigReq struct {
 	BotRecordID        uint     `form:"botRecordId" json:"botRecordId" binding:"required"`
 	Enabled            bool     `json:"enabled"`
+	SyncCommands       bool     `json:"syncCommands"`
 	AdminIDs           []string `json:"adminIds" binding:"max=100,dive,max=20"`
 	DefaultWarehouseID uint     `json:"defaultWarehouseId"`
 	AutoCollect        bool     `json:"autoCollect"`

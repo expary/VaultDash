@@ -18,14 +18,17 @@
     </template>
     <template #default="{ row, bot }">
       <div class="tg-identity">
-        <div class="tg-icon"><el-icon><Files /></el-icon></div>
+        <el-avatar class="uploader-avatar" :size="42" :src="row.uploaderAvatar ? 'data:image/jpeg;base64,' + row.uploaderAvatar : ''"
+          :title="'上传者 ' + uploaderInfo(row)" :alt="uploaderName(row) + ' 的头像'">
+          <el-icon><UserFilled /></el-icon>
+        </el-avatar>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
             <button type="button" class="tg-label tg-title" :title="row.title" @click="detail.open(row)">{{ row.title }}</button>
             <el-tag size="small" :type="row.status === 'ready' ? 'success' : 'info'">{{ RESOURCE_STATUS[row.status] }}</el-tag>
           </div>
           <div class="tg-muted truncate" :title="bot + ' / ' + row.warehouseName">{{ bot }} / {{ row.warehouseName }}</div>
-          <div class="tg-muted">编号 {{ row.ID }}</div>
+          <div class="tg-muted truncate" :title="'上传者 ' + uploaderInfo(row)">编号 {{ row.ID }} · 上传者 {{ uploaderName(row) }}</div>
         </div>
       </div>
       <div class="tg-meta">{{ row.fileCount }} 个文件<div class="tg-muted">{{ fileSize(row.totalSize) }}</div></div>
@@ -51,9 +54,10 @@
   <el-dialog v-model="guide" width="min(480px,94vw)" title="收录资源" append-to-body>
     <ol class="tg-guide">
       <li>在「文件仓库」绑定 Bot 所管理的私密群组。</li>
-      <li>在「Bot 管理」打开文件设置，指定管理员和默认仓库，确认启用接收。</li>
+      <li>在「文件仓库」打开接收设置，指定上传管理员和默认仓库，确认启用接收。</li>
       <li>管理员在群组或私聊发送 <code>/new 合集名称</code>，按顺序添加图文与文件。</li>
       <li>发送 <code>/preview</code> 核对目录，再发送 <code>/done</code> 获取链接。取消则发送 <code>/cancel</code>。</li>
+      <li>追加时在「更多」中复制追加命令，发送 <code>/append 分享ID</code>，再发送文件和 <code>/done</code>。分享 ID 是链接中 <code>start=</code> 后以 <code>R_</code> 开头的完整内容。</li>
     </ol>
     <p class="tg-file-hint mt-4">开启自动收录后，单个文件或同一相册可直接生成合集。上传多组文件时，先发送 /new。</p>
   </el-dialog>
@@ -61,9 +65,9 @@
 <script setup>
   import { computed, ref } from 'vue'
   import { ElMessage } from 'element-plus'
-  import { Files, ArrowDown, QuestionFilled } from '@element-plus/icons-vue'
-  import { getTgResourceList, getTgWarehouseList, updateTgResource, deleteTgResource } from '../api/tg-file'
-  import { FILE_KINDS, RESOURCE_STATUS, fileOptions, fileSize, fileDate, copyFileText, confirmFileAction } from '../utils/file-library'
+  import { Files, ArrowDown, QuestionFilled, UserFilled } from '@element-plus/icons-vue'
+  import { getTgResourceList, getTgWarehouseList, getTgShareList, updateTgResource, deleteTgResource } from '../api/tg-file'
+  import { FILE_KINDS, RESOURCE_STATUS, fileOptions, fileSize, fileDate, uploaderName, uploaderInfo, copyFileText, copyAppendCommand, confirmFileAction } from '../utils/file-library'
   import FileList from '../components/file-list.vue'
   import ShareEditor from '../form/share-editor.vue'
   import ResourceDetail from '../components/resource-detail.vue'
@@ -95,7 +99,14 @@
   async function operate(row, action) {
     if (pending.value) return
     const { ID: id, title, description, updatedAt } = row
-    if (action === 'append') return copyFileText('/append ' + id, '追加命令')
+    if (action === 'append') {
+      pending.value = true
+      try {
+        const res = await getTgShareList({ resourceId: id, page: 1, pageSize: 1 }).catch(() => null)
+        if (res?.code === 0) await copyAppendCommand(res.data.list?.[0]?.code)
+      } finally { pending.value = false }
+      return
+    }
     const removing = action === 'delete'
     if (removing && !await confirmFileAction('删除资源索引', '删除「' + title + '」的本地目录和所有分享链接。Telegram 群组中的原始消息会保留。')) return
     pending.value = true
@@ -111,6 +122,7 @@
   loadWarehouses()
 </script>
 <style scoped>
+  .uploader-avatar { flex: none; color: var(--el-color-primary); background: var(--el-color-primary-light-9); font-size: 20px }
   .tg-title { background: transparent; border: 0; padding: 0; text-align: left; cursor: pointer }
   .tg-title:hover { color: var(--el-color-primary) }
   .tg-guide { padding-left: 20px; list-style: decimal; line-height: 1.8 }

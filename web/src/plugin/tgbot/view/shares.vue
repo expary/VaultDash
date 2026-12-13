@@ -25,6 +25,7 @@
         <el-dropdown trigger="click" :disabled="!!pending" @command="operate(row,$event)">
           <el-button type="primary" link>更多<el-icon><ArrowDown /></el-icon></el-button>
           <template #dropdown><el-dropdown-menu>
+            <el-dropdown-item command="append">复制追加命令</el-dropdown-item>
             <el-dropdown-item command="reset">重置链接</el-dropdown-item>
             <el-dropdown-item command="remove" divided><span class="tg-file-danger">删除链接</span></el-dropdown-item>
           </el-dropdown-menu></template>
@@ -39,7 +40,7 @@
   import { ElMessage } from 'element-plus'
   import { Plus, Link, ArrowDown } from '@element-plus/icons-vue'
   import { getTgShareList, updateTgShare, resetTgShare, deleteTgShare } from '../api/tg-file'
-  import { SEND_MODES, fileDate, shareInput, shareState, confirmFileAction, copyFileText } from '../utils/file-library'
+  import { SEND_MODES, fileDate, shareInput, shareState, confirmFileAction, copyFileText, copyAppendCommand } from '../utils/file-library'
   import FileList from '../components/file-list.vue'
   import ShareEditor from '../form/share-editor.vue'
   defineOptions({ name: 'TelegramShares' })
@@ -47,6 +48,7 @@
   const states = { enabled: '已启用', disabled: '已暂停', expired: '已过期', exhausted: '已领完' }
   async function operate(row, action) {
     if (pending.value) return
+    if (action === 'append') return copyAppendCommand(row.code)
     const id = row.ID
     if (action !== 'toggle' && !await confirmFileAction(action === 'reset' ? '重置链接' : '删除链接', '当前链接「' + row.code + '」将永久失效，其他分享和合集原件会保留。')) return
     const operations = {

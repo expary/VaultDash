@@ -28,20 +28,20 @@ type fileAccess struct {
 	Resource model.TgResource
 }
 
-// 接收 /start 时和每批发送前分别核对。暂停、重置、解绑后旧链接和旧队列均不能继续分发。
-func accessFileShare(db *gorm.DB, bot model.TgBot, code string) (fileAccess, error) {
+// 分享 ID 仅定位当前账号和 Bot 下的合集。追加权限和领取条件由各自的入口检查。
+func lookupFileShare(db *gorm.DB, bot model.TgBot, code string) (fileAccess, error) {
 	var a fileAccess
 	if !fileShareCode.MatchString(code) {
 		return a, errShareUnavailable
 	}
-	q := db.Where("owner_id = ? AND bot_record_id = ? AND code = ? AND enabled = ?", bot.OwnerID, bot.ID, code, true).Limit(1).Find(&a.Share)
+	q := db.Where("owner_id = ? AND bot_record_id = ? AND code = ?", bot.OwnerID, bot.ID, code).Limit(1).Find(&a.Share)
 	if q.Error != nil {
 		return a, errStorage
 	}
-	if q.RowsAffected == 0 || a.Share.Code != code || a.Share.ExpiresAt != nil && !a.Share.ExpiresAt.After(time.Now()) {
+	if q.RowsAffected == 0 || a.Share.Code != code {
 		return a, errShareUnavailable
 	}
-	q = db.Model(&model.TgResource{}).Joins("JOIN telegram_warehouses w ON w.id = telegram_resources.warehouse_id AND w.owner_id = telegram_resources.owner_id AND w.bot_record_id = telegram_resources.bot_record_id").Where("telegram_resources.id = ? AND telegram_resources.owner_id = ? AND telegram_resources.bot_record_id = ? AND telegram_resources.status = ? AND w.enabled = ?", a.Share.ResourceID, bot.OwnerID, bot.ID, "ready", true).Limit(1).Find(&a.Resource)
+	q = db.Model(&model.TgResource{}).Joins("JOIN telegram_warehouses w ON w.id = telegram_resources.warehouse_id AND w.owner_id = telegram_resources.owner_id AND w.bot_record_id = telegram_resources.bot_record_id").Where("telegram_resources.id = ? AND telegram_resources.owner_id = ? AND telegram_resources.bot_record_id = ? AND telegram_resources.status IN ? AND w.enabled = ?", a.Share.ResourceID, bot.OwnerID, bot.ID, []string{"ready", "paused"}, true).Limit(1).Find(&a.Resource)
 	if q.Error != nil {
 		return a, errStorage
 	}
@@ -49,6 +49,19 @@ func accessFileShare(db *gorm.DB, bot model.TgBot, code string) (fileAccess, err
 		return a, errShareUnavailable
 	}
 	return a, nil
+}
+
+func canReceiveShare(share model.TgShare) bool {
+	return share.Enabled && (share.ExpiresAt == nil || share.ExpiresAt.After(time.Now()))
+}
+
+// 接收 /start 时和每批发送前分别核对。暂停、重置、解绑后旧链接和旧队列均不能继续分发。
+func accessFileShare(db *gorm.DB, bot model.TgBot, code string) (fileAccess, error) {
+	a, err := lookupFileShare(db, bot, code)
+	if err == nil && (a.Resource.Status != "ready" || !canReceiveShare(a.Share)) {
+		err = errShareUnavailable
+	}
+	return a, err
 }
 
 func (s *TgBotService) verifyRecipient(ctx context.Context, token, chat, user string) error {

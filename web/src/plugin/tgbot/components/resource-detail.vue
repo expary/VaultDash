@@ -7,6 +7,7 @@
       <div class="summary">
         <strong>{{ resource.warehouseName }}</strong>
         <span>编号 {{ resource.ID }}</span>
+        <span>上传者 {{ uploaderInfo(resource) }}</span>
         <span>{{ count }} 个文件，共 {{ fileSize(size) }}</span>
         <el-tag size="small">{{ RESOURCE_STATUS[resource.status] }}</el-tag>
       </div>
@@ -16,9 +17,14 @@
       </el-form>
       <div class="heading">
         <h3>内容目录</h3>
-        <el-button v-if="!draft" link type="primary" @click="copyFileText('/append ' + resource.ID, '追加命令')">复制追加命令</el-button>
+        <el-button v-if="!draft" link type="primary" :disabled="!shares.length" @click="copyAppendCommand(shares[0]?.code)">复制追加命令</el-button>
       </div>
-      <p class="tg-file-hint mb-2">{{ draft ? '请在 Telegram 中继续收录或完成保存。' : '拖动或使用箭头调整发送顺序。追加时将命令发送给 Bot，再发送文件和 /done。' }}</p>
+      <p v-if="draft" class="tg-file-hint mb-2">请在 Telegram 中继续收录或完成保存。</p>
+      <p v-else class="tg-file-hint mb-2">
+        拖动或使用箭头调整发送顺序。
+        <template v-if="shares.length">上传管理员将追加命令发给 Bot，再发送文件和 /done。{{ shares.length > 1 ? '默认复制最新创建的分享 ID，追加会更新此合集的所有分享。' : '' }}</template>
+        <template v-else>请先在下方新建分享，再复制追加命令。</template>
+      </p>
       <ol class="item-list">
         <li v-for="(item, i) in items" :key="item.ID" :draggable="!draft && !saving" :class="{ over: dragOver === i }"
           @dragstart="begin($event, i)" @dragover.prevent="dragOver = i" @drop.prevent="move(drag, i)" @dragend="end">
@@ -66,7 +72,7 @@
   import { ElMessage } from 'element-plus'
   import { ArrowUp, ArrowDown, Delete } from '@element-plus/icons-vue'
   import { getTgResource, updateTgResource } from '../api/tg-file'
-  import { FILE_KINDS, RESOURCE_STATUS, fileSize, copyFileText, confirmFileAction, shareState } from '../utils/file-library'
+  import { FILE_KINDS, RESOURCE_STATUS, fileSize, uploaderInfo, copyFileText, copyAppendCommand, confirmFileAction, shareState } from '../utils/file-library'
   import ShareEditor from '../form/share-editor.vue'
   defineOptions({ name: 'TgResourceDetail' })
   const emit = defineEmits(['saved'])

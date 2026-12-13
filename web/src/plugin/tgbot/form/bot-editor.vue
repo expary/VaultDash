@@ -91,6 +91,7 @@
           placeholder="可选，记录用途或所属项目"
         />
       </el-form-item>
+      <BotEndpoint v-if="editing" :id="form.id" :disabled="!!form.token" @changed="emit('saved',true)" />
       <p v-if="insecure" class="insecure">
         <el-icon><Warning /></el-icon>当前页面使用 HTTP，建议通过 HTTPS 录入真实
         Token。
@@ -111,6 +112,7 @@
   import { ElMessage } from 'element-plus'
   import { Hide, View } from '@element-plus/icons-vue'
   import { createTgBot, updateTgBot, getTgBotPublicKey } from '../api/tg-bot'
+  import BotEndpoint from '../components/bot-endpoint.vue'
   import { sealToken } from '../utils/seal-token'
 
   defineOptions({ name: 'BotEditor' })

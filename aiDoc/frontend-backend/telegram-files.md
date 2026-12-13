@@ -1,11 +1,17 @@
 # Telegram 文件仓库与分享
 
+## 页面与授权
+
+「Telegram」下有「Bot 管理」和「TG 文件管理」两个二级页面。进入「TG 文件管理」后，按顺序展示已授权的「文件仓库」「资源管理」「分享管理」「领取记录」。默认打开文件仓库，未获该项授权时打开首个可用标签。旧页面链接会跳转到对应标签。
+
+新页面路由为 `TelegramFiles`，路径为 `/layout/telegram/files`。在角色管理中勾选「TG 文件管理」，通过「分配按钮」选择标签权限 `warehouses`、`resources`、`shares`、`deliveries`，再授予对应的 API 权限。升级时按旧菜单逐项迁移角色授权，原来指向旧页面的默认首页改为「TG 文件管理」。后续启动保留管理员的授权调整。
+
 ## 从私密群生成一个分享链接
 
 1. 在 Telegram 创建私密群组，将专用 Bot 设为群管理员。在 VaultDash 的「Telegram → Bot 管理」添加该 Bot 并检测，确认已同步用户名。在「详情 → 群聊与频道」核验该群。
-2. 在「文件仓库」选择 Bot 和私密群，绑定并启用仓库。文件仓库只支持普通群和超级群。请限制仓库成员范围，群内成员能看到原文件和在群内生成的链接。
-3. 在「Bot 管理 → 文件设置」选择默认仓库，输入允许上传的 Telegram 用户数字 ID。确认该 Bot 没有交给其他服务接收消息，再开启「接收文件与领取请求」。新分享默认使用「全部发送」。
-4. 管理员在仓库群或 Bot 私聊中发送 `/new 摄影课程`，依次上传多批文件、相册和说明文字。等 Telegram 发完全部消息后，发送 `/preview` 核对，再发送 `/done`。Bot 会给出资源编号和一个可复制的链接。整个合集没有预设文件数量上限，20 个和 103 个文件均为测试示例。实际吞吐量受 Telegram 限流、数据库和服务器资源影响。
+2. 在「TG 文件管理 → 文件仓库」选择未占用的 Bot 和私密群，绑定并启用仓库。文件仓库只支持普通群和超级群。请限制仓库成员范围，群内成员能看到原文件和在群内生成的链接。
+3. 在仓库列表点击「接收设置」，或从「Bot 管理 → 文件设置」进入。选择默认仓库，确认没有其他程序在接收该 Bot 的消息，再打开「接收文件与领取请求」并保存。仓库状态和 Bot 接收状态分开显示。上传管理员可暂时留空，此时任何人都无法上传，但仍可通过链接领取。需要上传时，私聊 Bot 发送 `/id` 获取自己的 Telegram 用户数字 ID，再将该 ID 填入「上传管理员」并保存。
+4. 管理员在仓库群或 Bot 私聊中发送 `/new 摄影课程`，依次上传多批文件、相册和说明文字。等 Telegram 发完全部消息后，发送 `/preview` 核对，再发送 `/done`。Bot 会给出分享 ID 和一个可复制的链接。整个合集没有预设文件数量上限，20 个和 103 个文件均为测试示例。实际吞吐量受 Telegram 限流、数据库和服务器资源影响。
 5. 领取者打开 `https://t.me/<Bot用户名>?start=R_<随机码>`，按 Telegram 客户端提示点「开始」。Bot 在私聊收到带参数的 `/start` 后按顺序发放。领取者无需加入仓库。配置了成员要求时，领取者需先加入管理员指定的另一个群组或频道。
 
 若勾选「自动收录」，手动收录会话之外的单个文件会生成独立链接。同一相册按来源会话和 `media_group_id` 归为一组，收录空闲约两秒后结算。跨相册或需要精确控制起止范围时，先用 `/new` 再上传，最后只发一次 `/done`。自动收录不会单独抓取普通聊天文字。
@@ -18,8 +24,20 @@
 | `/preview` | 预览前 30 条，完整目录在后台查看 |
 | `/done` | 保存新合集并生成分享，或确认追加 |
 | `/cancel` | 丢弃本次收录索引，保留群内原件和原合集 |
-| `/list` | 显示当前仓库最近 10 个已保存的合集及编号 |
-| `/append 编号` | 追加到已有合集，发送 `/done` 后合并，沿用原分享规则和链接 |
+| `/list` | 显示当前仓库最近 10 个已保存的合集，管理员私聊中附上可复制的追加命令 |
+| `/append 分享ID` | 使用链接中 `start=` 后的完整分享码，保留 `R_` 和大小写。上传文件后发送 `/done` 合并 |
+
+### 追加到已有合集
+
+- 仅当前 Bot 的上传管理员能追加。Bot 按账号、Bot、已启用的仓库和分享 ID 定位合集，群内操作还要匹配来源仓库。普通领取者持有分享 ID 也无法追加。旧命令 `/append 1` 会提示新格式。
+- 「资源管理 → 更多」「查看目录」及私聊 `/list` 默认选取该合集最新创建的分享。也可以在「分享管理 → 更多」复制指定链接的追加命令。没有分享时先创建一条。
+- 追加会更新整个合集。后续领取使用最新目录，所有分享保留各自的领取规则和计数。暂停、过期或次数用尽只影响领取，管理员仍可整理内容。重置或删除链接会使旧分享 ID 失效。若在追加期间发生，`/done` 会拒绝合并，请使用 `/cancel` 取消草稿，再复制当前的追加命令。
+
+### 合集上传者
+
+- 资源列表显示创建合集的 Telegram 用户头像和姓名。悬停头像或打开目录可查看用户名与用户 ID。群内和私聊都取实际发送收录命令或首条自动收录消息的人，转发来源和后续追加者不会替换创建人。
+- 旧数据优先采用草稿发送者。已保存的合集仅在所有留存内容都来自同一私聊时补回上传者，来源不明确时显示「未知」。
+- 接收器启用时，后台按账号、Bot 和用户缓存头像缩略图，通常每 24 小时刷新一次。暂时失败时保留缓存，确认没有可见头像时显示用户图标。删除最后一个相关合集后清理缓存。
 
 ## 存储与发放
 
@@ -32,7 +50,10 @@
 
 ## 接收器与权限
 
-- 每个 Bot 默认关闭接收。开启前核验 Webhook、更新订阅、默认仓库和管理员。不会删除已有 Webhook 或改写更新订阅。发生轮询冲突时停止该 Bot 的接收器。更换 Token 后需要重新核验并启用。消息接收开启期间，群组同步复用已有接收器，避免再次轮询。接收器会确认该 Bot 的更新，请使用专用 Bot。
+- 每个 Bot 只能新绑定一个仓库。打开绑定窗口时刷新 Bot 列表，已占用项不可选。后端在群核验前和写入事务中检查占用。停用仓库保留占用，解绑后释放。仓库列表与 Bot 详情共用群头像组件，使用 `group.avatar` 的 JPEG 缩略图，重新核验可刷新头像。
+- 每个 Bot 默认关闭接收。开启前核验 Webhook、更新订阅、默认仓库和已填写的管理员 ID。不会删除已有 Webhook 或改写更新订阅。发生轮询冲突时停止该 Bot 的接收器。更换 Token 后需要重新核验并启用。消息接收开启期间，群组同步复用已有接收器，避免再次轮询。接收器会确认该 Bot 的更新，请使用专用 Bot。
+- 在「接收设置」点击「更新机器人键盘」，按钮高亮并显示「保存后更新」。再次点击取消本次选择。确认保存后，按钮旁显示「更新中」，完成后显示「已更新」。重新打开时保留上次结果，普通保存不会重复提交更新。接收器首次成功轮询后会替换默认、全部私聊和全部群聊的通用命令，并将默认菜单按钮改为命令列表。指定语言或单个聊天的专属菜单保留。同步失败时接收器继续运行，可以再次选择「更新机器人键盘」并保存重试。服务重启不会重复覆盖已同步的菜单。
+- 启用前的普通消息会跳过。启动后请在私聊重新发送 `/start` 或 `/help` 获取领取说明，授权管理员还会看到收录命令。私聊未授权上传和旧命令会收到提示，旧自定义键盘会随普通文本回复移除。带分享码的 `/start` 继续走领取流程。
 - 上传权限以 Telegram 用户 ID 白名单为准。收录会话按 Bot、来源聊天、管理员和相册隔离。仓库绑定、重新启用、私聊转存、群内发布时核验私密性和管理权限。确认仓库公开、Bot 离开或失去管理员身份时停用仓库，恢复权限后需重新启用。Webhook 及临时异常可从「文件设置」查看。
 - 仅在数据库中有启用配置时启动对应 Bot 的轮询。活跃 Telegram Bot ID 唯一，数据库租约避免多个实例同时接收。同一 Bot 的更新按 `update_id` 推进，忽略启用前积压的普通消息。上传以 Bot、来源聊天和消息 ID 去重。每分钟同一领取者最多新建 20 个任务，单个任务中的文件数不受此频率限制。
 - 插件启动时迁移 `telegram_file_configs`、`telegram_warehouses`、`telegram_resources`、`telegram_resource_items`、`telegram_file_drafts`、`telegram_shares` 和 `telegram_deliveries`。角色 `888` 获得新建菜单与接口的初始授权。其他角色需授予相应菜单及 API。登录身份由 JWT 与 Casbin 校验，业务数据按登录账号隔离。
@@ -44,12 +65,12 @@
 
 | 方法 | 操作 | 参数与结果 |
 | --- | --- | --- |
-| GET | `getTgFileConfig` | 按 `botRecordId` 读取配置、运行状态、最近活动与错误 |
-| PUT | `updateTgFileConfig` | 保存 `botRecordId`、`enabled`、`adminIds`、`defaultWarehouseId`、`autoCollect`、`mode`、`protect`、`expireHours`、`maxClaims` 和 `requiredChatId` |
-| GET | `getTgWarehouseList` | 返回仓库、已缓存的群资料和文件、合集、体积统计 |
+| GET | `getTgFileConfig` | 按 `botRecordId` 读取配置、运行状态、最近活动与错误。`commandStatus` 为空、`pending`、`synced` 或 `error` |
+| PUT | `updateTgFileConfig` | 保存 `botRecordId`、`enabled`、`adminIds`、`defaultWarehouseId`、`autoCollect`、`mode`、`protect`、`expireHours`、`maxClaims` 和 `requiredChatId`。启用时可传 `syncCommands` 请求一次菜单同步 |
+| GET | `getTgWarehouseList` | 返回仓库、所属 Bot 的 `receiverStatus`、已缓存的群资料和文件、合集、体积统计，不返回管理员名单 |
 | POST / PUT | `createTgWarehouse` / `updateTgWarehouse` | 提交 `botRecordId`、`chatId`、`name`、`enabled`，更新另传 `id`，群与 Bot 绑定不可更换 |
 | POST / DELETE | `verifyTgWarehouse` / `deleteTgWarehouse` | 核验使用 JSON 正文 `id`，解绑使用查询参数 `id` |
-| GET | `getTgResourceList` / `getTgResource` | 列表支持 `warehouseId`、`resourceId`、`kind`。详情按 `id` 返回 `resource`、`items`、`shares` |
+| GET | `getTgResourceList` / `getTgResource` | 列表支持 `warehouseId`、`resourceId`、`kind`。详情按 `id` 返回 `resource`、`items`、`shares`。列表行及详情中的 `resource` 包含 `uploaderId`（字符串）、`uploaderName`、`uploaderUsername` 和 `uploaderAvatar`（Base64 JPEG 或空值） |
 | PUT | `updateTgResource` | 提交 `id`、`title`、`description`、`status` 和 `updatedAt`。重排时传完整有序 `itemIds`，遗漏的项目会从索引移除。版本冲突需先刷新 |
 | DELETE | `deleteTgResource` | 查询参数 `id` |
 | GET | `getTgShareList` / `getTgDeliveryList` | 可按 `resourceId` 筛选，分别返回分享链接和领取进度 |

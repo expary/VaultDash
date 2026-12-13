@@ -66,6 +66,7 @@ func (s *TgBotService) syncGroups(ctx context.Context, owner, id uint, reference
 	if err != nil {
 		return result, err
 	}
+	ctx = botContext(ctx, entry.APIMode)
 	botID, raw, err := s.openToken(entry.SealedToken)
 	defer clear(raw)
 	userID, parseErr := strconv.ParseInt(botID, 10, 64)

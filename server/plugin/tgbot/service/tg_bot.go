@@ -38,7 +38,34 @@ func (s *TgBotService) GetTgBotList(ctx context.Context, owner uint, q request.T
 	if err := db.Omit("SealedToken", "OwnerID", "AvatarKey").Order("updated_at DESC, id DESC").Scopes(q.Paginate()).Find(&list).Error; err != nil {
 		return nil, 0, errStorage
 	}
+	if len(list) == 0 {
+		return list, total, nil
+	}
+	ids := make([]uint, len(list))
+	for i := range list {
+		ids[i] = list[i].ID
+	}
+	// 绑定关系决定占用，停用仓库、停止轮询或重新检测 Token 都不会释放 Bot。
+	occupied, err := occupiedBots(s.db.WithContext(ctx), owner, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range list {
+		list[i].Occupied = occupied[list[i].ID]
+	}
 	return list, total, nil
+}
+
+func occupiedBots(db *gorm.DB, owner uint, ids []uint) (map[uint]bool, error) {
+	var bound []uint
+	if db.Model(&model.TgWarehouse{}).Where("owner_id = ? AND bot_record_id IN ?", owner, ids).Distinct().Pluck("bot_record_id", &bound).Error != nil {
+		return nil, errStorage
+	}
+	occupied := make(map[uint]bool, len(bound))
+	for _, id := range bound {
+		occupied[id] = true
+	}
+	return occupied, nil
 }
 
 // botDetails 校验可搜索字段，避免在名称和备注中存入明文 Token。
@@ -100,7 +127,7 @@ func (s *TgBotService) UpdateTgBot(ctx context.Context, owner, id uint, input re
 		changes["checked_at"] = nil
 	}
 	return fileTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
-		if err := mutationResult(tx.Model(&model.TgBot{}).Where("owner_id = ? AND id = ?", owner, id).Updates(changes)); err != nil {
+		if err := mutationResult(tx.Model(&model.TgBot{}).Where("owner_id = ? AND id = ? AND api_mode <> ?", owner, id, "switching").Updates(changes)); err != nil {
 			return err
 		}
 		if input.SealedToken != "" {
@@ -114,7 +141,7 @@ func (s *TgBotService) UpdateTgBot(ctx context.Context, owner, id uint, input re
 // DeleteTgBot 移除本地密文及其群聊缓存，避免软删除后仍保留密文。
 func (s *TgBotService) DeleteTgBot(ctx context.Context, owner, id uint) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := mutationResult(tx.Unscoped().Where("id = ? AND owner_id = ?", id, owner).Delete(&model.TgBot{})); err != nil {
+		if err := mutationResult(tx.Unscoped().Where("id = ? AND owner_id = ? AND api_mode <> ?", id, owner, "switching").Delete(&model.TgBot{})); err != nil {
 			return err
 		}
 		var count int64

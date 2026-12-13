@@ -25,10 +25,7 @@ type fileUpdate struct {
 	} `json:"callback_query"`
 }
 
-type fileUser struct {
-	ID    int64 `json:"id"`
-	IsBot bool  `json:"is_bot"`
-}
+type fileUser = telegramUser
 
 type fileMedia struct {
 	ID        string `json:"file_id"`
@@ -191,6 +188,9 @@ func (s *TgBotService) fileNotice(ctx context.Context, token, chat string, messa
 	}
 	if len(buttons) > 0 {
 		params["reply_markup"] = map[string]any{"inline_keyboard": buttons}
+	} else if messageID == 0 && validTelegramNumber(chat) {
+		// 切换到文件服务后，移除旧程序留在用户私聊底部的自定义键盘。
+		params["reply_markup"] = map[string]bool{"remove_keyboard": true}
 	}
 	result, code := telegramCall[struct {
 		ID int64 `json:"message_id"`

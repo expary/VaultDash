@@ -80,6 +80,56 @@ func (f *fileFixture) message(id int64, body string) fileUpdate {
 	return u
 }
 
+func TestWarehouseOccupiesBotUntilUnbound(t *testing.T) {
+	f := newFileFixture(t)
+	s, ctx := f.s, t.Context()
+	query := request.TgBotSearch{}
+	query.Page, query.PageSize = 1, 10
+	assertOccupied := func(owner uint, expected bool) {
+		t.Helper()
+		bots, _, err := s.GetTgBotList(ctx, owner, query)
+		require.NoError(t, err)
+		require.Len(t, bots, 1)
+		require.Equal(t, expected, bots[0].Occupied)
+	}
+	assertOccupied(10, true)
+	require.NoError(t, s.CreateTgBot(ctx, 11, request.TgBotInfo{SealedToken: seal(t, s, "1798223456:TEST_ONLY_abcdefghijklmnop")}))
+	assertOccupied(11, false)
+	other := request.TgWarehouseReq{BotRecordID: f.bot.ID, ChatID: "-456", Name: "另一个仓库", Enabled: true}
+	require.ErrorIs(t, s.CreateTgWarehouse(ctx, 11, other), errMissing)
+	require.ErrorIs(t, s.CreateTgWarehouse(ctx, 10, other), errBotOccupied)
+	edit := request.TgWarehouseReq{ID: f.warehouse.ID, BotRecordID: f.bot.ID, ChatID: f.warehouse.ChatID, Name: "暂停使用"}
+	require.NoError(t, s.UpdateTgWarehouse(ctx, 10, edit))
+	assertOccupied(10, true)
+	require.ErrorIs(t, s.CreateTgWarehouse(ctx, 10, other), errBotOccupied)
+	require.Empty(t, f.calls, "已绑定的 Bot 不应为新仓库调用 Telegram")
+	require.NoError(t, s.DeleteTgWarehouse(ctx, 10, f.warehouse.ID))
+	assertOccupied(10, false)
+	edit.ID = 0
+	require.NoError(t, s.CreateTgWarehouse(ctx, 10, edit))
+	assertOccupied(10, true)
+}
+
+func TestWarehouseRechecksBindingAfterVerification(t *testing.T) {
+	f := newFileFixture(t)
+	ctx := t.Context()
+	require.NoError(t, f.s.DeleteTgWarehouse(ctx, 10, f.warehouse.ID))
+	// 另一个请求在 Telegram 核验期间抢先完成了绑定。
+	f.reply = func(method string, _ map[string]any) (int, string) {
+		if method == "getChat" {
+			first := model.TgWarehouse{OwnerID: 10, BotRecordID: f.bot.ID, ChatID: "-456", Name: "已绑定"}
+			require.NoError(t, f.s.db.Create(&first).Error)
+		}
+		return 0, ""
+	}
+	err := f.s.CreateTgWarehouse(ctx, 10, request.TgWarehouseReq{BotRecordID: f.bot.ID, ChatID: "-123", Name: "第二次绑定"})
+	require.ErrorIs(t, err, errBotOccupied)
+	var warehouses []model.TgWarehouse
+	require.NoError(t, f.s.db.Find(&warehouses).Error)
+	require.Len(t, warehouses, 1)
+	require.Equal(t, "-456", warehouses[0].ChatID)
+}
+
 func (f *fileFixture) intake(u fileUpdate) {
 	f.t.Helper()
 	require.NoError(f.t, f.s.handleFileIntake(f.t.Context(), f.bot, f.cfg, mockToken, u))
@@ -222,7 +272,7 @@ func TestFileEditIsolationAndRevocation(t *testing.T) {
 	require.Len(t, d.Items, 2)
 	require.Equal(t, "02.mp4", d.Items[0].FileName)
 	require.EqualValues(t, 4, d.Resource.TotalSize)
-	f.intake(f.message(60, fmt.Sprintf("/append %d", share.ResourceID)))
+	f.intake(f.message(60, "/append "+share.Code))
 	f.intake(f.message(61, "下一章"))
 	f.intake(f.message(62, "/done"))
 	require.ErrorIs(t, s.UpdateTgResource(ctx, 10, edit), errStale)
@@ -294,4 +344,132 @@ func TestFileIntakePrivateAndAutomatic(t *testing.T) {
 	require.NoError(t, s.db.Where("status = ?", "ready").Find(&sets).Error)
 	require.Len(t, sets, 2)
 	require.Equal(t, 3, sets[1].FileCount)
+}
+
+func (f *fileFixture) privateMessage(id, user int64, text string) fileUpdate {
+	u := f.message(id, text)
+	u.Message.Chat = groupChat{ID: user, Type: "private"}
+	u.Message.From.ID = user
+	return u
+}
+
+func TestFileAppendByShareCode(t *testing.T) {
+	f := newFileFixture(t)
+	first := f.makeSet(1)
+	second, err := f.s.CreateTgShare(t.Context(), 10, request.TgShareReq{ResourceID: first.ResourceID, Enabled: true, MaxClaims: 3, Mode: "page"})
+	require.NoError(t, err)
+	last := func() any { return f.payloads[len(f.calls)-1]["text"] }
+	require.Contains(t, last(), "分享 ID <code>"+first.Code+"</code>")
+	f.intake(f.message(10, "/list"))
+	require.NotContains(t, last(), second.Code)
+	f.intake(f.privateMessage(11, 700, "/list"))
+	require.Contains(t, last(), "/append "+second.Code)
+	f.intake(f.privateMessage(12, 700, "/append@demo_files_bot "+second.Code))
+	var draft model.TgFileDraft
+	require.NoError(t, f.s.db.First(&draft).Error)
+	require.Equal(t, first.ResourceID, draft.AppendTo)
+	require.Equal(t, second.Code, draft.AppendCode)
+	u := f.privateMessage(13, 700, "")
+	u.Message.Document = &fileMedia{ID: "additional", Name: "追加.pdf", Size: 400}
+	f.intake(u)
+	f.cfg.AdminIDs = nil
+	f.intake(f.privateMessage(14, 700, "/done"))
+	require.Contains(t, last(), "没有上传管理权限")
+	f.cfg.AdminIDs = []string{"700"}
+	f.intake(f.privateMessage(15, 700, "/done"))
+	require.Contains(t, last(), second.URL)
+	require.NotContains(t, last(), first.Code)
+	detail, err := f.s.GetTgResource(t.Context(), 10, first.ResourceID)
+	require.NoError(t, err)
+	require.Len(t, detail.Items, 2)
+	require.Equal(t, "追加.pdf", detail.Items[1].FileName)
+	require.Len(t, detail.Shares, 2)
+	require.Equal(t, second.Code, detail.Shares[0].Code)
+	require.Equal(t, 3, detail.Shares[0].MaxClaims)
+	require.Zero(t, detail.Shares[0].Claims)
+	require.Equal(t, first.Code, detail.Shares[1].Code)
+}
+
+func TestFileAppendAuthorization(t *testing.T) {
+	f := newFileFixture(t)
+	share := f.makeSet(1)
+	cmd := "/append " + share.Code
+	f.intake(f.privateMessage(10, 900, cmd))
+	require.Contains(t, f.payloads[len(f.calls)-1]["text"], "没有上传管理权限")
+	u := f.message(11, cmd)
+	u.Message.From.ID = 900
+	f.intake(u)
+	for i, arg := range []string{"", "1", share.Code[2:], share.Code + " extra", randomFileCode()} {
+		f.intake(f.privateMessage(int64(12+i), 700, "/append "+arg))
+		require.Contains(t, f.payloads[len(f.calls)-1]["text"], "分享")
+	}
+	f.intake(f.message(18, "/append 1"))
+	require.Contains(t, f.payloads[len(f.calls)-1]["text"], "start=")
+	for _, foreign := range []model.TgShare{
+		{OwnerID: 11, BotRecordID: f.bot.ID, ResourceID: share.ResourceID, Code: randomFileCode()},
+		{OwnerID: 10, BotRecordID: f.bot.ID + 1, ResourceID: share.ResourceID, Code: randomFileCode()},
+	} {
+		require.NoError(t, f.s.db.Create(&foreign).Error)
+		f.intake(f.privateMessage(20, 700, "/append "+foreign.Code))
+	}
+	other := model.TgWarehouse{OwnerID: 10, BotRecordID: f.bot.ID, ChatID: "-456", Enabled: true}
+	require.NoError(t, f.s.db.Create(&other).Error)
+	require.NoError(t, f.s.db.Model(&model.TgResource{}).Where("id = ?", share.ResourceID).Update("warehouse_id", other.ID).Error)
+	f.intake(f.message(21, cmd))
+	require.Contains(t, f.payloads[len(f.calls)-1]["text"], "此仓库")
+	require.NoError(t, f.s.db.Model(&other).Update("enabled", false).Error)
+	f.intake(f.privateMessage(22, 700, cmd))
+	var count int64
+	require.NoError(t, f.s.db.Model(&model.TgFileDraft{}).Count(&count).Error)
+	require.Zero(t, count)
+	require.NotContains(t, f.calls, "copyMessage")
+}
+
+func TestFileAppendShareRevocation(t *testing.T) {
+	for _, action := range []string{"reset", "delete"} {
+		t.Run(action, func(t *testing.T) {
+			f := newFileFixture(t)
+			share := f.makeSet(1)
+			_, err := f.s.CreateTgShare(t.Context(), 10, request.TgShareReq{ResourceID: share.ResourceID, Enabled: true, Mode: "all"})
+			require.NoError(t, err)
+			f.intake(f.message(20, "/append "+share.Code))
+			f.intake(f.message(21, "不应合并"))
+			if action == "reset" {
+				_, err = f.s.ResetTgShare(t.Context(), 10, share.ID)
+			} else {
+				err = f.s.DeleteTgShare(t.Context(), 10, share.ID)
+			}
+			require.NoError(t, err)
+			f.intake(f.message(22, "/done"))
+			require.Contains(t, f.payloads[len(f.calls)-1]["text"], "未合并")
+			f.intake(f.message(23, "/cancel"))
+			f.intake(f.message(24, "/append "+share.Code))
+			require.Contains(t, f.payloads[len(f.calls)-1]["text"], "找不到")
+			var count int64
+			require.NoError(t, f.s.db.Model(&model.TgFileDraft{}).Count(&count).Error)
+			require.Zero(t, count)
+			detail, err := f.s.GetTgResource(t.Context(), 10, share.ResourceID)
+			require.NoError(t, err)
+			require.Len(t, detail.Items, 1)
+		})
+	}
+}
+
+func TestFileAppendDoesNotReopenSharing(t *testing.T) {
+	f := newFileFixture(t)
+	share := f.makeSet(1)
+	require.NoError(t, f.s.db.Model(&share).Updates(map[string]any{"enabled": false, "expires_at": time.Now().Add(-time.Minute), "claims": 1, "max_claims": 1}).Error)
+	require.NoError(t, f.s.db.Model(&model.TgResource{}).Where("id = ?", share.ResourceID).Update("status", "paused").Error)
+	f.intake(f.message(10, "/append "+share.Code))
+	f.intake(f.message(11, "新一集"))
+	f.intake(f.message(12, "/done"))
+	require.NotContains(t, f.payloads[len(f.calls)-1]["text"], "?start=")
+	detail, err := f.s.GetTgResource(t.Context(), 10, share.ResourceID)
+	require.NoError(t, err)
+	require.Len(t, detail.Items, 2)
+	require.Equal(t, "paused", detail.Resource.Status)
+	require.False(t, detail.Shares[0].Enabled)
+	require.Equal(t, 1, detail.Shares[0].Claims)
+	f.start(13, 900, share.Code)
+	require.Equal(t, errShareUnavailable.Error(), f.payloads[len(f.calls)-1]["text"])
 }

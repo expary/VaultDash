@@ -17,10 +17,11 @@ import (
 )
 
 var (
-	errWarehouse = errors.New("请确认仓库为私密群组，且 Bot 仍是群管理员")
-	errStale     = errors.New("合集内容已变更，请重新打开后再编辑")
-	errPolicy    = errors.New("请检查分享规则，关注条件不能指向文件仓库")
-	errInUse     = errors.New("仓库仍被使用，请先修改默认仓库或移除关联的合集")
+	errWarehouse   = errors.New("请确认仓库为私密群组，且 Bot 仍是群管理员")
+	errStale       = errors.New("合集内容已变更，请重新打开后再编辑")
+	errPolicy      = errors.New("请检查分享规则，关注条件不能指向文件仓库")
+	errInUse       = errors.New("仓库仍被使用，请先修改默认仓库或移除关联的合集")
+	errBotOccupied = errors.New("该 Bot 已被文件仓库占用，请先解绑或选择其他 Bot")
 )
 
 func fileResult(err error) error {
@@ -110,13 +111,31 @@ func (s *TgBotService) CreateTgWarehouse(ctx context.Context, owner uint, in req
 	if in.ID != 0 || in.Name == "" || tokenInText.MatchString(in.Name) {
 		return errors.New("请检查仓库名称")
 	}
+	db := s.db.WithContext(ctx)
+	checkBinding := func(tx *gorm.DB) error {
+		occupied, err := occupiedBots(tx, owner, []uint{in.BotRecordID})
+		if err != nil {
+			return err
+		}
+		if occupied[in.BotRecordID] {
+			return errBotOccupied
+		}
+		return nil
+	}
+	// 已占用时直接拒绝，避免重复调用 Telegram。核验返回后在 Bot 行锁内再次检查。
+	if err := checkBinding(db); err != nil {
+		return err
+	}
 	if err := s.verifyPrivateGroup(ctx, owner, in.BotRecordID, in.ChatID); err != nil {
 		return err
 	}
-	return fileTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
+	return fileTransaction(db, func(tx *gorm.DB) error {
 		var bot model.TgBot
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("owner_id = ? AND id = ?", owner, in.BotRecordID).First(&bot).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("owner_id = ? AND id = ?", owner, in.BotRecordID).First(&bot).Error; err != nil {
 			return fileResult(err)
+		}
+		if err := checkBinding(tx); err != nil {
+			return err
 		}
 		for _, table := range []any{&model.TgShare{}, &model.TgFileConfig{}} {
 			var count int64
@@ -174,6 +193,9 @@ func (s *TgBotService) UpdateTgWarehouse(ctx context.Context, owner uint, in req
 			if count != 0 {
 				return errInUse
 			}
+			if err := checkWarehouseUploads(tx, w); err != nil {
+				return err
+			}
 		}
 		return mutationResult(tx.Model(&w).Where("owner_id = ?", owner).Updates(changes))
 	})
@@ -201,6 +223,9 @@ func (s *TgBotService) DeleteTgWarehouse(ctx context.Context, owner, id uint) er
 		}
 		if cfg.Update("default_warehouse_id", 0).Error != nil {
 			return errStorage
+		}
+		if err := checkWarehouseUploads(tx, w); err != nil {
+			return err
 		}
 		return mutationResult(tx.Delete(&w))
 	})
@@ -268,12 +293,20 @@ func (s *TgBotService) UpdateTgResource(ctx context.Context, owner uint, in requ
 }
 
 func deleteResourceIndex(tx *gorm.DB, owner, id uint) error {
+	var resource model.TgResource
+	if err := tx.Select("bot_record_id", "uploader_id").Where("owner_id = ? AND id = ?", owner, id).Take(&resource).Error; err != nil {
+		return fileResult(err)
+	}
 	for _, table := range []any{&model.TgResourceItem{}, &model.TgShare{}, &model.TgFileDraft{}} {
 		if tx.Where("owner_id = ? AND resource_id = ?", owner, id).Delete(table).Error != nil {
 			return errStorage
 		}
 	}
-	return mutationResult(tx.Where("owner_id = ? AND id = ?", owner, id).Delete(&model.TgResource{}))
+	if err := mutationResult(tx.Where("owner_id = ? AND id = ?", owner, id).Delete(&model.TgResource{})); err != nil || resource.UploaderID == "" {
+		return err
+	}
+	remaining := tx.Model(&model.TgResource{}).Select("1").Where("owner_id = ? AND bot_record_id = ? AND uploader_id = ?", owner, resource.BotRecordID, resource.UploaderID)
+	return fileResult(tx.Where("owner_id = ? AND bot_record_id = ? AND user_id = ?", owner, resource.BotRecordID, resource.UploaderID).Where("NOT EXISTS (?)", remaining).Delete(&model.TgFileUploader{}).Error)
 }
 
 func (s *TgBotService) DeleteTgResource(ctx context.Context, owner, id uint) error {

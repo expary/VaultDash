@@ -337,9 +337,16 @@
         params: {}
       }
     ]
+    // 页面合并后，旧路由只负责重定向，恢复历史时用当前目标页替代旧页签。
+    const retiredTabs = new Set(
+      router
+        .getRoutes()
+        .filter((item) => item.redirect && item.meta.closeTab)
+        .map((item) => item.name)
+    )
+    const saved = JSON.parse(sessionStorage.getItem('historys')) || initHistorys
+    historys.value = saved.filter((item) => !retiredTabs.has(item.name))
     setTab(route)
-    historys.value =
-      JSON.parse(sessionStorage.getItem('historys')) || initHistorys
     if (!window.sessionStorage.getItem('activeValue')) {
       activeValue.value = getFmtString(route)
     } else {

@@ -1,6 +1,8 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { fileRedirects } from '@/plugin/tgbot/file-tabs'
 
 const routes = [
+  ...fileRedirects,
   {
     path: '/',
     redirect: '/login'

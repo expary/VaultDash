@@ -19,6 +19,7 @@ type TgFileConfig struct {
 	ExpireHours        int        `json:"expireHours"`
 	RequiredChatID     string     `gorm:"size:20" json:"requiredChatId"`
 	Status             string     `gorm:"size:16" json:"status"`
+	CommandStatus      string     `gorm:"size:16" json:"commandStatus"`
 	LastError          string     `gorm:"size:200" json:"lastError"`
 	LastActiveAt       *time.Time `json:"lastActiveAt"`
 	Offset             int64      `gorm:"column:next_update" json:"-"`
@@ -45,6 +46,21 @@ type TgWarehouse struct {
 
 func (TgWarehouse) TableName() string { return "telegram_warehouses" }
 
+// TgFileUploader 按后台账号和 Bot 隔离上传者资料，同一人的多个合集共用缩略图。
+type TgFileUploader struct {
+	ID          uint       `gorm:"primaryKey" json:"-"`
+	OwnerID     uint       `gorm:"not null;uniqueIndex:idx_file_uploader" json:"-"`
+	BotRecordID uint       `gorm:"not null;uniqueIndex:idx_file_uploader" json:"-"`
+	UserID      string     `gorm:"size:20;not null;uniqueIndex:idx_file_uploader" json:"-"`
+	Name        string     `gorm:"size:256" json:"-"`
+	Username    string     `gorm:"size:64" json:"-"`
+	Avatar      []byte     `json:"-"`
+	AvatarKey   string     `gorm:"size:256" json:"-"`
+	NextSyncAt  *time.Time `json:"-"`
+}
+
+func (TgFileUploader) TableName() string { return "telegram_file_uploaders" }
+
 type TgResource struct {
 	ID          uint      `gorm:"primaryKey" json:"ID"`
 	CreatedAt   time.Time `json:"createdAt"`
@@ -52,6 +68,7 @@ type TgResource struct {
 	OwnerID     uint      `gorm:"not null;index" json:"-"`
 	BotRecordID uint      `gorm:"not null;index" json:"botRecordId"`
 	WarehouseID uint      `gorm:"not null;index" json:"warehouseId"`
+	UploaderID  string    `gorm:"size:20;index" json:"uploaderId"`
 	Title       string    `gorm:"size:128" json:"title"`
 	Description string    `gorm:"size:1000" json:"description"`
 	Status      string    `gorm:"size:12;not null" json:"status"`
@@ -121,6 +138,7 @@ type TgFileDraft struct {
 	WarehouseID  uint `gorm:"not null;index"`
 	ResourceID   uint `gorm:"not null;uniqueIndex"`
 	AppendTo     uint
+	AppendCode   string `gorm:"size:48" json:"-"`
 	SourceChatID string `gorm:"size:20;not null;uniqueIndex:idx_file_session"`
 	UserID       string `gorm:"size:20;not null;uniqueIndex:idx_file_session"`
 	Album        string `gorm:"size:80;not null;uniqueIndex:idx_file_session"`
@@ -130,5 +148,5 @@ type TgFileDraft struct {
 func (TgFileDraft) TableName() string { return "telegram_file_drafts" }
 
 func FileModels() []any {
-	return []any{&TgFileConfig{}, &TgWarehouse{}, &TgResource{}, &TgResourceItem{}, &TgFileDraft{}, &TgShare{}, &TgDelivery{}}
+	return []any{&TgFileConfig{}, &TgWarehouse{}, &TgFileUploader{}, &TgResource{}, &TgResourceItem{}, &TgFileDraft{}, &TgShare{}, &TgDelivery{}, &TgUploadTask{}, &TgUploadFile{}, &TgUploadKey{}, &TgUploadCall{}}
 }

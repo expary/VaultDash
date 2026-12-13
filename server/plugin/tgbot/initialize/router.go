@@ -8,6 +8,7 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/router"
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/service"
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 )
 
 func Router(engine *gin.Engine, path string) error {
@@ -21,5 +22,9 @@ func Router(engine *gin.Engine, path string) error {
 	private.Use(middleware.JWTAuth(), middleware.CasbinHandler())
 	router.RouterGroupApp.InitTgBotRouter(private)
 	go tgBotService.RunFileReceivers(context.Background())
+	go tgBotService.RunUploadTasks(context.Background())
+	if err := startInternalUpload(context.Background()); err != nil {
+		global.GVA_LOG.Error("内网上传入口未启用", zap.Error(err))
+	}
 	return nil
 }

@@ -32,4 +32,25 @@ func (r *TgBotRouter) InitTgBotRouter(private *gin.RouterGroup) {
 	private.POST("resetTgShare", tgBotApi.ResetTgShare)
 	private.DELETE("deleteTgShare", tgBotApi.DeleteTgShare)
 	private.GET("getTgDeliveryList", tgBotApi.GetTgDeliveryList)
+	r.InitUploadRouter(private)
+	private.GET("getTgUploadTaskList", tgBotApi.GetTgUploadTaskList)
+	private.GET("getTgUploadKeyList", tgBotApi.GetTgUploadKeyList)
+	private.GET("getTgUploadCallList", tgBotApi.GetTgUploadCallList)
+	private.POST("createTgUploadKey", tgBotApi.CreateTgUploadKey)
+	private.DELETE("revokeTgUploadKey", tgBotApi.RevokeTgUploadKey)
+	private.GET("getTgBotEndpoint", tgBotApi.GetTgBotEndpoint)
+	private.PUT("switchTgBotEndpoint", tgBotApi.SwitchTgBotEndpoint)
+}
+
+func (r *TgBotRouter) InitInternalUploads(group *gin.RouterGroup) {
+	group.Use(tgBotApi.UploadAuth)
+	r.InitUploadRouter(group)
+}
+func (r *TgBotRouter) InitUploadRouter(group *gin.RouterGroup) {
+	group.POST("createTgUploadTask", tgBotApi.CreateTgUploadTask)
+	group.POST("uploadTgFileChunk", tgBotApi.UploadTgFileChunk)
+	group.POST("completeTgUploadTask", tgBotApi.CompleteTgUploadTask)
+	group.POST("retryTgUploadTask", tgBotApi.RetryTgUploadTask)
+	group.POST("cancelTgUploadTask", tgBotApi.CancelTgUploadTask)
+	group.GET("getTgUploadTask", tgBotApi.GetTgUploadTask)
 }

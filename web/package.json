@@ -17,6 +17,7 @@
     "@form-create/designer": "^3.2.6",
     "@form-create/element-ui": "^3.2.10",
     "@iconify/vue": "^5.0.0",
+    "@noble/hashes": "2.0.1",
     "@unocss/transformer-directives": "^66.4.2",
     "@vue-office/docx": "^1.6.2",
     "@vue-office/excel": "^1.7.11",

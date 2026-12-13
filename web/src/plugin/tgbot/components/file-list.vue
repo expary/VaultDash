@@ -1,10 +1,7 @@
 <template>
-  <section class="tg-file-page text-slate-900 dark:text-slate-100">
-    <header class="flex flex-wrap items-center justify-between gap-4 mb-5">
-      <div>
-        <h1 class="text-xl font-semibold">{{ title }}</h1>
-        <p class="mt-1.5 text-sm text-slate-500 dark:text-slate-400">{{ description }}</p>
-      </div>
+  <section class="tg-file-page" :aria-label="title">
+    <header class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <p class="text-sm text-slate-500 dark:text-slate-400">{{ description }}</p>
       <slot name="action" :bots="bots" />
     </header>
     <div class="bg-white dark:bg-slate-900 border border-solid border-slate-200 dark:border-slate-700 rounded-xl overflow-hidden">
@@ -76,18 +73,19 @@
   async function loadBots() {
     const current = ++botsSeq
     try {
-      const result = await fileOptions(getTgBotList, {}, b => ({ ID: b.ID, label: botLabel(b), username: b.username }))
+      const result = await fileOptions(getTgBotList, {}, b => ({ ID: b.ID, label: botLabel(b), username: b.username, occupied: b.occupied, apiMode: b.apiMode }))
       if (current === botsSeq) {
         bots.value = result
         optionsFailed.value = false
+        return result
       }
     } catch {
       if (current === botsSeq) optionsFailed.value = true
     }
   }
-  async function load() {
+  async function load(quiet = false) {
     const current = ++seq
-    loading.value = true
+    if (quiet !== true) loading.value = true
     failed.value = false
     try {
       const res = await props.request({
@@ -126,13 +124,13 @@
   }
   watch(() => props.filters, search, { deep: true })
   onBeforeUnmount(() => { clearTimeout(timer); seq++; botsSeq++ })
-  defineExpose({ load, bots })
+  defineExpose({ load, loadBots, bots, rows, loading, search })
   loadBots()
   load()
 </script>
 
 <style>
-  .tg-file-page { padding: 24px 20px; container-type: inline-size; }
+  .tg-file-page { container-type: inline-size; }
   .tg-file-page .tg-filters { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding: 17px 20px; border-bottom:1px solid var(--el-border-color-lighter) }
   .tg-file-page .tg-search { width: 252px; flex:1 1 200px; max-width:360px }
   .tg-file-page .tg-filters .el-select { width:145px }
@@ -167,5 +165,4 @@
     .tg-file-page .tg-row {padding:15px 13px}
     .tg-file-page .tg-moment {grid-column:1/-1;overflow-wrap:anywhere}
   }
-  @media(max-width:720px) { .tg-file-page {padding:16px 5px} }
 </style>

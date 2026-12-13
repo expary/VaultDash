@@ -71,17 +71,27 @@ func (s *TgBotService) GetTgWarehouseList(ctx context.Context, owner uint, q req
 		chats = append(chats, r.ChatID)
 	}
 	var groups []model.TgBotGroup
+	var receivers []model.TgFileConfig
 	var stats []struct {
 		WarehouseID              uint
 		ResourceCount, FileCount int
 		TotalSize                int64
 	}
-	if s.db.WithContext(ctx).Where("bot_record_id IN ? AND chat_id IN ?", bots, chats).Find(&groups).Error != nil ||
+	if s.db.WithContext(ctx).Select("bot_record_id", "status").Where("owner_id = ? AND bot_record_id IN ?", owner, bots).Find(&receivers).Error != nil ||
+		s.db.WithContext(ctx).Where("bot_record_id IN ? AND chat_id IN ?", bots, chats).Find(&groups).Error != nil ||
 		s.db.WithContext(ctx).Model(&model.TgResource{}).Where("owner_id = ? AND warehouse_id IN ?", owner, ids).Select("warehouse_id, COUNT(*) AS resource_count, SUM(file_count) AS file_count, SUM(total_size) AS total_size").Group("warehouse_id").Scan(&stats).Error != nil {
 		return nil, 0, errStorage
 	}
+	statuses := make(map[uint]string, len(receivers))
+	for _, cfg := range receivers {
+		statuses[cfg.BotRecordID] = cfg.Status
+	}
 	for i := range rows {
 		r := &rows[i]
+		r.ReceiverStatus = statuses[r.BotRecordID]
+		if r.ReceiverStatus == "" {
+			r.ReceiverStatus = "stopped"
+		}
 		for j := range groups {
 			if r.BotRecordID == groups[j].BotRecordID && r.ChatID == groups[j].ChatID {
 				r.Group = &groups[j]
@@ -99,10 +109,12 @@ func (s *TgBotService) GetTgWarehouseList(ctx context.Context, owner uint, q req
 }
 
 const resourceFields = `telegram_resources.*, w.name AS warehouse_name,
+ u.name AS uploader_name, u.username AS uploader_username, u.avatar AS uploader_avatar,
  (SELECT COUNT(*) FROM telegram_deliveries d WHERE d.resource_id = telegram_resources.id AND d.owner_id = telegram_resources.owner_id AND d.status = 'success') AS claims`
 
 func (s *TgBotService) GetTgResourceList(ctx context.Context, owner uint, q request.TgFileSearch) ([]res.TgResourceInfo, int64, error) {
-	db := fileQuery(s.db.WithContext(ctx), "telegram_resources", owner, q, "telegram_resources.title", "telegram_resources.description").Joins("JOIN telegram_warehouses w ON w.id = telegram_resources.warehouse_id AND w.owner_id = telegram_resources.owner_id")
+	db := fileQuery(s.db.WithContext(ctx), "telegram_resources", owner, q, "telegram_resources.title", "telegram_resources.description").Joins("JOIN telegram_warehouses w ON w.id = telegram_resources.warehouse_id AND w.owner_id = telegram_resources.owner_id").
+		Joins("LEFT JOIN telegram_file_uploaders u ON u.owner_id = telegram_resources.owner_id AND u.bot_record_id = telegram_resources.bot_record_id AND u.user_id = telegram_resources.uploader_id")
 	if q.Status != "" {
 		db = db.Where("telegram_resources.status = ?", q.Status)
 	}

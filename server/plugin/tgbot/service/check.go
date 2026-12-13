@@ -20,6 +20,9 @@ import (
 func (s *TgBotService) findBot(ctx context.Context, owner, id uint) (model.TgBot, error) {
 	var entry model.TgBot
 	err := s.owned(ctx, owner).Where("id = ?", id).Take(&entry).Error
+	if entry.APIMode == "switching" {
+		return entry, errSwitching
+	}
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return entry, errMissing
 	}
@@ -76,6 +79,7 @@ type telegramUser struct {
 var validUsername = regexp.MustCompile(`^[a-zA-Z0-9_]{1,64}$`)
 
 func (s *TgBotService) syncProfile(ctx context.Context, entry *model.TgBot) model.TgBotHealth {
+	ctx = botContext(ctx, entry.APIMode)
 	result := entry.TgBotHealth
 	result.Status = "unknown"
 	id, raw, err := s.openToken(entry.SealedToken)
@@ -168,11 +172,16 @@ func fileCall[T any](ctx context.Context, client *http.Client, token, method str
 	if params == nil {
 		body = []byte("{}")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.telegram.org/bot"+token+"/"+method, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, botEndpoint(ctx)+"/bot"+token+"/"+method, bytes.NewReader(body))
 	if err != nil {
 		return zero, 0, 0
 	}
 	req.Header.Set("Content-Type", "application/json")
+	return telegramResponse[T](client, req, method)
+}
+
+func telegramResponse[T any](client *http.Client, req *http.Request, method string) (T, int, int) {
+	var zero T
 	res, err := client.Do(req)
 	if err != nil {
 		return zero, 0, 0

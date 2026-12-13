@@ -26,7 +26,9 @@
 | PUT | `/tgBot/updateTgBot` | 传入 `id`、`name` 和 `note`。省略 `sealedToken` 或传空串会保留原 Token。替换时 Bot ID 必须与原记录相同。 |
 | DELETE | `/tgBot/deleteTgBot` | 查询参数传 `id`。如有文件仓库需先解绑。移除时清理本地记录、密文、文件配置和领取记录，保留 Telegram 原件。 |
 
-列表的 `data` 为 `{ page, pageSize, total, list }`，按最后更新时间和主键降序排列。各项包含 `ID`、`botId`、`name`、`note`、`CreatedAt`、`UpdatedAt` 和下方检测接口返回的字段。写入操作以成功状态为准，随后重新查询列表。
+列表的 `data` 为 `{ page, pageSize, total, list }`，按最后更新时间和主键降序排列。各项包含 `ID`、`botId`、`name`、`note`、`CreatedAt`、`UpdatedAt`、`occupied` 和下方检测接口返回的字段。写入操作以成功状态为准，随后重新查询列表。
+
+`occupied` 为布尔值，按当前账号下的文件仓库绑定关系查询。已绑定时列表显示黄色「已占用」，详情仍按 `status` 显示 Token 有效性。仓库停用、停止接收或重新检测均保留占用，解除最后一条绑定后恢复选择。查询筛选和原仓库管理仍可使用该 Bot。
 
 ## 开发与验证
 

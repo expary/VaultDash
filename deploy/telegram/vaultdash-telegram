@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+TELEGRAM_API_HASH=$(cat "$CREDENTIALS_DIRECTORY/telegram-api-hash")
+export TELEGRAM_API_HASH
+mkdir -p files tmp
+exec /usr/local/bin/telegram-bot-api --local --http-ip-address=127.0.0.1 --http-port=8081 \
+  --dir=/var/lib/vaultdash-telegram --files-dir=/var/lib/vaultdash-telegram/files \
+  --temp-dir=/var/lib/vaultdash-telegram/tmp --verbosity=0

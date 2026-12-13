@@ -2,9 +2,13 @@ package initialize
 
 import (
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
+	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/service"
 	"gorm.io/gorm"
 )
 
 func Gorm(db *gorm.DB) error {
-	return db.AutoMigrate(append([]any{&model.TgBot{}, &model.TgBotGroup{}}, model.FileModels()...)...)
+	if err := db.AutoMigrate(append([]any{&model.TgBot{}, &model.TgBotGroup{}}, model.FileModels()...)...); err != nil {
+		return err
+	}
+	return service.BackfillFileUploaders(db)
 }

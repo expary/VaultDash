@@ -15,9 +15,10 @@ type ServiceGroup struct {
 }
 
 type TgBotService struct {
-	db     *gorm.DB
-	key    *[32]byte
-	client *http.Client
+	db      *gorm.DB
+	key     *[32]byte
+	client  *http.Client
+	uploads *uploadStorage
 }
 
 func NewTgBotService(db *gorm.DB) (*TgBotService, error) {
@@ -33,7 +34,7 @@ func NewTgBotService(db *gorm.DB) (*TgBotService, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &TgBotService{db: db, key: key, client: &http.Client{
+	return &TgBotService{db: db, key: key, uploads: newUploadStorage(path), client: &http.Client{
 		Timeout: 6 * time.Second,
 		// Telegram URLs contain the token. Never follow a redirect.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },

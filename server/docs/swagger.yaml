@@ -855,6 +855,8 @@ definitions:
       UpdatedAt:
         description: 更新时间
         type: string
+      apiMode:
+        type: string
       avatar:
         format: byte
         type: string
@@ -880,6 +882,8 @@ definitions:
         type: string
       note:
         type: string
+      occupied:
+        type: boolean
       profileSyncedAt:
         type: string
       shortDescription:
@@ -971,6 +975,8 @@ definitions:
         type: boolean
       botRecordId:
         type: integer
+      commandStatus:
+        type: string
       createdAt:
         type: string
       defaultWarehouseId:
@@ -1021,6 +1027,36 @@ definitions:
       text:
         type: string
       updatedAt:
+        type: string
+    type: object
+  model.TgUploadCall:
+    properties:
+      ID:
+        type: integer
+      action:
+        type: string
+      address:
+        type: string
+      botRecordId:
+        type: integer
+      createdAt:
+        type: string
+      keyId:
+        type: integer
+      success:
+        type: boolean
+    type: object
+  model.TgUploadFile:
+    properties:
+      fileName:
+        type: string
+      fileSize:
+        type: integer
+      position:
+        type: integer
+      received:
+        type: integer
+      sha256:
         type: string
     type: object
   request.AddMenuAuthorityInfo:
@@ -1477,6 +1513,22 @@ definitions:
         description: 主键ID
         type: integer
     type: object
+  request.TgBotEndpointReq:
+    properties:
+      confirm:
+        type: boolean
+      id:
+        type: integer
+      mode:
+        enum:
+        - cloud
+        - local
+        type: string
+    required:
+    - confirm
+    - id
+    - mode
+    type: object
   request.TgBotInfo:
     properties:
       name:
@@ -1523,6 +1575,8 @@ definitions:
       requiredChatId:
         maxLength: 20
         type: string
+      syncCommands:
+        type: boolean
     required:
     - botRecordId
     - mode
@@ -1555,6 +1609,75 @@ definitions:
     required:
     - mode
     - resourceId
+    type: object
+  request.TgUploadAction:
+    properties:
+      confirm:
+        type: boolean
+      id:
+        type: integer
+    required:
+    - id
+    type: object
+  request.TgUploadFileReq:
+    properties:
+      fileName:
+        maxLength: 255
+        type: string
+      fileSize:
+        type: integer
+      sha256:
+        type: string
+    required:
+    - fileName
+    - sha256
+    type: object
+  request.TgUploadKeyReq:
+    properties:
+      allowedIps:
+        items:
+          type: string
+        maxItems: 50
+        minItems: 1
+        type: array
+      digest:
+        type: string
+      name:
+        maxLength: 64
+        type: string
+      warehouseId:
+        type: integer
+    required:
+    - allowedIps
+    - digest
+    - name
+    - warehouseId
+    type: object
+  request.TgUploadReq:
+    properties:
+      autoShare:
+        type: boolean
+      files:
+        items:
+          type: string
+        maxItems: 1000
+        type: array
+      items:
+        items:
+          $ref: '#/definitions/request.TgUploadFileReq'
+        maxItems: 1000
+        type: array
+      requestId:
+        maxLength: 80
+        type: string
+      title:
+        maxLength: 128
+        type: string
+      warehouseId:
+        type: integer
+    required:
+    - files
+    - warehouseId
     type: object
   request.TgWarehouseReq:
     properties:
@@ -1767,6 +1890,23 @@ definitions:
       user:
         $ref: '#/definitions/system.SysUser'
     type: object
+  response.TgBotEndpoint:
+    properties:
+      cloudAfter:
+        type: string
+      localAddress:
+        type: string
+      localReady:
+        type: boolean
+      maxFileSize:
+        type: integer
+      mode:
+        type: string
+      receiverEnabled:
+        type: boolean
+      switchTo:
+        type: string
+    type: object
   response.TgBotGroupResult:
     properties:
       discovery:
@@ -1854,6 +1994,15 @@ definitions:
         type: integer
       updatedAt:
         type: string
+      uploaderAvatar:
+        format: byte
+        type: string
+      uploaderId:
+        type: string
+      uploaderName:
+        type: string
+      uploaderUsername:
+        type: string
       warehouseId:
         type: integer
       warehouseName:
@@ -1892,6 +2041,76 @@ definitions:
       url:
         type: string
     type: object
+  response.TgUploadInfo:
+    properties:
+      ID:
+        type: integer
+      autoShare:
+        type: boolean
+      botRecordId:
+        type: integer
+      createdAt:
+        type: string
+      fileCount:
+        type: integer
+      files:
+        items:
+          $ref: '#/definitions/model.TgUploadFile'
+        type: array
+      keyId:
+        type: integer
+      lastError:
+        type: string
+      received:
+        type: integer
+      requestId:
+        type: string
+      resourceId:
+        type: integer
+      sentFiles:
+        type: integer
+      shareId:
+        type: string
+      shareUrl:
+        type: string
+      source:
+        type: string
+      status:
+        type: string
+      title:
+        type: string
+      totalSize:
+        type: integer
+      updatedAt:
+        type: string
+      warehouseId:
+        type: integer
+      warehouseName:
+        type: string
+    type: object
+  response.TgUploadKeyInfo:
+    properties:
+      ID:
+        type: integer
+      allowedIps:
+        items:
+          type: string
+        type: array
+      botRecordId:
+        type: integer
+      createdAt:
+        type: string
+      lastUsedAt:
+        type: string
+      name:
+        type: string
+      revokedAt:
+        type: string
+      warehouseId:
+        type: integer
+      warehouseName:
+        type: string
+    type: object
   response.TgWarehouseInfo:
     properties:
       ID:
@@ -1909,6 +2128,8 @@ definitions:
       group:
         $ref: '#/definitions/model.TgBotGroup'
       name:
+        type: string
+      receiverStatus:
         type: string
       resourceCount:
         type: integer
@@ -5838,6 +6059,33 @@ paths:
       summary: 设置配置文件内容
       tags:
       - System
+  /tgBot/cancelTgUploadTask:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 取消上传并删除任务临时文件
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgUploadAction'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 取消上传并删除任务临时文件
+      tags:
+      - TgBot
   /tgBot/checkTgBot:
     post:
       consumes:
@@ -5868,6 +6116,33 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 检测本人 Bot 并同步资料、头像及功能状态
+      tags:
+      - TgBot
+  /tgBot/completeTgUploadTask:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 完成传输并排队入库
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgUploadAction'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 完成传输并排队入库
       tags:
       - TgBot
   /tgBot/createTgBot:
@@ -5927,6 +6202,65 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 创建合集分享链接
+      tags:
+      - TgBot
+  /tgBot/createTgUploadKey:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 登记仓库上传密钥摘要及 IP 白名单
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgUploadKeyReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 登记仓库上传密钥摘要及 IP 白名单
+      tags:
+      - TgBot
+  /tgBot/createTgUploadTask:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 创建原文件批量上传任务
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgUploadReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgUploadInfo'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 创建原文件批量上传任务
       tags:
       - TgBot
   /tgBot/createTgWarehouse:
@@ -6054,6 +6388,36 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 解绑空仓库，保留 Telegram 消息
+      tags:
+      - TgBot
+  /tgBot/getTgBotEndpoint:
+    get:
+      parameters:
+      - description: 记录 ID
+        in: query
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgBotEndpoint'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 检查本地 Telegram 服务及 Bot API 模式
       tags:
       - TgBot
   /tgBot/getTgBotGroupList:
@@ -6475,6 +6839,226 @@ paths:
       summary: 分页查询本人的分享链接
       tags:
       - TgBot
+  /tgBot/getTgUploadCallList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        maximum: 100
+        name: pageSize
+        type: integer
+      - description: 关键词
+        in: query
+        name: keyword
+        type: string
+      - description: Bot 本地记录 ID
+        in: query
+        name: botRecordId
+        type: integer
+      - description: 开始时间
+        in: query
+        name: startCreatedAt
+        type: string
+      - description: 结束时间
+        in: query
+        name: endCreatedAt
+        type: string
+      - description: 接口编号
+        in: query
+        name: keyId
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/model.TgUploadCall'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询上传接口调用记录
+      tags:
+      - TgBot
+  /tgBot/getTgUploadKeyList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        maximum: 100
+        name: pageSize
+        type: integer
+      - description: 关键词
+        in: query
+        name: keyword
+        type: string
+      - description: Bot 本地记录 ID
+        in: query
+        name: botRecordId
+        type: integer
+      - description: 开始时间
+        in: query
+        name: startCreatedAt
+        type: string
+      - description: 结束时间
+        in: query
+        name: endCreatedAt
+        type: string
+      - description: 状态
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/response.TgUploadKeyInfo'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询上传接口及授权范围
+      tags:
+      - TgBot
+  /tgBot/getTgUploadTask:
+    get:
+      parameters:
+      - description: 记录 ID
+        in: query
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgUploadInfo'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 查询上传任务及文件进度
+      tags:
+      - TgBot
+  /tgBot/getTgUploadTaskList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        name: page
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        maximum: 100
+        name: pageSize
+        type: integer
+      - description: 关键词
+        in: query
+        name: keyword
+        type: string
+      - description: Bot 本地记录 ID
+        in: query
+        name: botRecordId
+        type: integer
+      - description: 开始时间
+        in: query
+        name: startCreatedAt
+        type: string
+      - description: 结束时间
+        in: query
+        name: endCreatedAt
+        type: string
+      - description: 状态
+        in: query
+        name: status
+        type: string
+      - description: 仓库编号
+        in: query
+        name: warehouseId
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/response.TgUploadInfo'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询上传任务
+      tags:
+      - TgBot
   /tgBot/getTgWarehouseList:
     get:
       parameters:
@@ -6577,6 +7161,85 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 重新生成分享码，旧链接失效
+      tags:
+      - TgBot
+  /tgBot/retryTgUploadTask:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 重试上传任务，回执不明时需确认
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgUploadAction'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 重试上传任务，回执不明时需确认
+      tags:
+      - TgBot
+  /tgBot/revokeTgUploadKey:
+    delete:
+      parameters:
+      - description: 记录 ID
+        in: query
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 撤销上传密钥
+      tags:
+      - TgBot
+  /tgBot/switchTgBotEndpoint:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 确认退出原服务并切换 Bot API 模式
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgBotEndpointReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 确认退出原服务并切换 Bot API 模式
       tags:
       - TgBot
   /tgBot/syncTgBotGroups:
@@ -6754,6 +7417,53 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 更新文件仓库名称或启用状态
+      tags:
+      - TgBot
+  /tgBot/uploadTgFileChunk:
+    post:
+      consumes:
+      - application/octet-stream
+      parameters:
+      - description: 任务 ID
+        in: query
+        name: id
+        required: true
+        type: integer
+      - description: 文件序号，从 1 开始
+        in: query
+        name: position
+        required: true
+        type: integer
+      - description: 字节偏移，从 0 开始
+        in: query
+        name: offset
+        required: true
+        type: integer
+      - description: 原始分片，最多 16 MB
+        in: body
+        name: data
+        required: true
+        schema:
+          type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  type: integer
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 按文件序号和字节偏移接收二进制分片
       tags:
       - TgBot
   /tgBot/verifyTgBotGroup:

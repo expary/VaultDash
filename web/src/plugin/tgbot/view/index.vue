@@ -4,7 +4,7 @@
       <div>
         <h1 class="text-xl font-semibold">Bot 管理</h1>
         <p class="mt-1.5 text-sm text-slate-500 dark:text-slate-400">
-          自动同步 Telegram 资料并检测 Token。文件管理默认关闭，启用后才接收消息。
+          已绑定文件仓库的 Bot 会标记为「已占用」，解绑后可重新选择。
         </p>
       </div>
       <el-button type="primary" :icon="Plus" @click="editor.open()"
@@ -148,6 +148,7 @@
                   >
                     {{ displayName(item) }}
                   </h3>
+                  <el-tag v-if="item.apiMode === 'local'" size="small" type="primary">本地 API</el-tag>
                   <span
                     class="health"
                     :data-status="health(item).key"
@@ -419,6 +420,11 @@
   let requestId = 0
 
   const BOT_STATUSES = {
+    occupied: {
+      key: 'occupied',
+      label: '已占用',
+      hint: '已绑定文件仓库，解绑后可重新选择'
+    },
     unchecked: { key: 'unchecked', label: '待检测', hint: '尚未检测此 Token' },
     checking: {
       key: 'checking',
@@ -442,6 +448,7 @@
     }
   }
   function health(item) {
+    if (item.occupied) return BOT_STATUSES.occupied
     return item.checking
       ? BOT_STATUSES.checking
       : BOT_STATUSES[item.status] || BOT_STATUSES.unchecked
@@ -798,6 +805,9 @@
   .health[data-status='available'] {
     color: #047857;
   }
+  .health[data-status='occupied'] {
+    color: var(--el-color-warning-dark-2);
+  }
   .health[data-status='invalid'] {
     color: #dc2626;
   }
@@ -806,6 +816,9 @@
   }
   .dark .health[data-status='available'] {
     color: #34d399;
+  }
+  .dark .health[data-status='occupied'] {
+    color: #fbbf24;
   }
   .dark .health[data-status='invalid'] {
     color: #fb7185;

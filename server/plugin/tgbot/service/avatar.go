@@ -71,11 +71,17 @@ func (s *TgBotService) syncAvatar(ctx context.Context, token string, id int64, p
 
 func (s *TgBotService) downloadAvatar(ctx context.Context, token, fileID string) []byte {
 	file, code := telegramCall[telegramFile](ctx, s.client, token, "getFile", map[string]string{"file_id": fileID})
-	if code != http.StatusOK || file.Size > maxAvatarBytes || !telegramFilePath.MatchString(file.Path) || strings.HasPrefix(file.Path, "/") {
+	if code != http.StatusOK || file.Size > maxAvatarBytes {
+		return nil
+	}
+	if botEndpoint(ctx) == localBotEndpoint {
+		return localAvatar(token, file.Path)
+	}
+	if !telegramFilePath.MatchString(file.Path) || strings.HasPrefix(file.Path, "/") {
 		return nil
 	}
 	// Download server-side only. A Telegram file URL embeds the private bot token.
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.telegram.org/file/bot"+token+"/"+file.Path, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, botEndpoint(ctx)+"/file/bot"+token+"/"+file.Path, nil)
 	if err != nil {
 		return nil
 	}

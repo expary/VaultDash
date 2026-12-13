@@ -9,6 +9,19 @@ export const SEND_MODES = { all: '全部发送', page: '分页发送', catalog: 
 export const RESOURCE_STATUS = { draft: '收录中', ready: '已保存', paused: '已暂停' }
 export const DELIVERY_STATUS = { queued: '等待发送', sending: '发送中', partial: '部分成功', success: '全部成功', failed: '发送失败' }
 export const ENABLED_STATUS = { enabled: '已启用', disabled: '已停用' }
+export const RECEIVER_STATUS = { stopped: '未启动', starting: '启动中', running: '正在接收', error: '运行异常', conflict: '服务冲突' }
+export const receiverTag = (status) => ({ running: 'success', error: 'danger', conflict: 'danger', starting: 'warning' })[status] || 'info'
+
+export function uploaderName(resource) {
+  if (resource.uploaderName) return resource.uploaderName
+  if (resource.uploaderUsername) return '@' + resource.uploaderUsername
+  return resource.uploaderId ? 'ID ' + resource.uploaderId : '未知'
+}
+
+export function uploaderInfo(resource) {
+  const { uploaderName: name, uploaderUsername: username, uploaderId: id } = resource
+  return [name, username && '@' + username, id && 'ID ' + id].filter(Boolean).join(' · ') || '未知'
+}
 
 export function fileSize(bytes) {
   if (bytes == null) return '—'
@@ -22,7 +35,7 @@ export function fileSize(bytes) {
 }
 
 export const fileDate = (value) => value && !value.startsWith('0001-') ? formatDate(value) : '—'
-export const botLabel = (bot) => bot.username ? '@' + bot.username : bot.telegramName || bot.name
+export const botLabel = (bot) => bot.username ? '@' + bot.username : bot.telegramName || bot.name || bot.label
 
 // 下拉列表只保留需要的字段，避免长期持有分页响应里的头像。
 export async function fileOptions(api, params, select) {
@@ -53,6 +66,14 @@ export async function copyFileText(text, label = '链接') {
       inputValue: text, confirmButtonText: '关闭', showCancelButton: false
     }).catch(() => {})
   }
+}
+
+export function copyAppendCommand(code) {
+  if (!code) {
+    ElMessage.warning('此合集暂无分享链接，请先创建分享')
+    return
+  }
+  return copyFileText('/append ' + code, '追加命令')
 }
 
 export function shareState(share) {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"html"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -62,7 +61,7 @@ func (s *TgBotService) showDraft(ctx context.Context, token string, d model.TgFi
 			text += fmt.Sprintf("\n%d　%s", i+1, html.EscapeString(fileLabel(item)))
 		}
 	} else if d.AppendTo != 0 {
-		text += "\n保存后将追加到原合集，原有链接继续有效。"
+		text += "\n保存后会更新原合集，所有指向该合集的分享链接都将使用新目录。"
 	} else {
 		text += "\n请发送文件、图片、视频或文字。全部发送后，点击保存合集。"
 	}
@@ -120,6 +119,16 @@ func (s *TgBotService) finishDraft(ctx context.Context, bot model.TgBot, cfg mod
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND warehouse_id = ? AND bot_record_id = ? AND status <> 'draft'", d.AppendTo, bot.OwnerID, d.WarehouseID, bot.ID).Take(&target).Error; err != nil {
 				return fileResult(err)
 			}
+			// 追加草稿绑定最初使用的分享 ID，重置和删除后不可借用同合集的其他链接提交。
+			if !fileShareCode.MatchString(d.AppendCode) {
+				return errShareUnavailable
+			}
+			if tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("resource_id = ? AND owner_id = ? AND bot_record_id = ? AND code = ?", target.ID, bot.OwnerID, bot.ID, d.AppendCode).Limit(1).Find(&share).Error != nil {
+				return errStorage
+			}
+			if share.Code != d.AppendCode {
+				return errShareUnavailable
+			}
 			var oldCount int64
 			if tx.Model(&model.TgResourceItem{}).Where("resource_id = ?", target.ID).Count(&oldCount).Error != nil {
 				return errStorage
@@ -131,9 +140,6 @@ func (s *TgBotService) finishDraft(ctx context.Context, bot model.TgBot, cfg mod
 				return err
 			}
 			r = target
-			if err := tx.Where("resource_id = ? AND owner_id = ? AND enabled = ?", r.ID, bot.OwnerID, true).Order("id").Limit(1).Find(&share).Error; err != nil {
-				return errStorage
-			}
 		} else {
 			if tx.Delete(&d).Error != nil {
 				return errStorage
@@ -150,6 +156,10 @@ func (s *TgBotService) finishDraft(ctx context.Context, bot model.TgBot, cfg mod
 		}
 		return mutationResult(tx.Model(&r).Select("Status", "FileCount", "TotalSize", "UpdatedAt").Updates(&r))
 	})
+	if errors.Is(err, errShareUnavailable) {
+		s.fileNotice(ctx, token, d.SourceChatID, 0, "原分享 ID 已失效，本次追加未合并。请发送 /cancel 取消收录，再使用最新分享 ID 追加。", nil)
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -159,9 +169,9 @@ func (s *TgBotService) finishDraft(ctx context.Context, bot model.TgBot, cfg mod
 		}
 		return nil
 	}
-	text := fileSummary(r, "已保存") + "\n资源编号 <code>" + strconv.FormatUint(uint64(r.ID), 10) + "</code>"
+	text := fileSummary(r, "已保存") + "\n分享 ID <code>" + html.EscapeString(share.Code) + "</code>"
 	var keys fileKeys
-	if url := shareURL(bot.Username, share.Code); url != "" && r.Status == "ready" {
+	if url := shareURL(bot.Username, share.Code); url != "" && r.Status == "ready" && canReceiveShare(share) && (share.MaxClaims == 0 || share.Claims < share.MaxClaims) {
 		text += "\n\n分享链接\n" + html.EscapeString(url)
 		keys = fileKeys{{{"text": "复制链接", "copy_text": map[string]string{"text": url}}, {"text": "预览领取", "url": url}}}
 	} else {

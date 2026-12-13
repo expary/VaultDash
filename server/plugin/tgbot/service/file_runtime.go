@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
@@ -49,9 +50,10 @@ func (s *TgBotService) UpdateTgFileConfig(ctx context.Context, owner uint, in re
 	if err = validateRequiredChat(db, owner, in.RequiredChatID); err != nil {
 		return cfg, err
 	}
+	ctx = botContext(ctx, bot.APIMode)
 	if in.Enabled {
-		if !validUsername.MatchString(bot.Username) || len(in.AdminIDs) == 0 || in.DefaultWarehouseID == 0 {
-			return cfg, errors.New("请先同步 Bot 用户名，指定上传管理员并选择默认仓库")
+		if !validUsername.MatchString(bot.Username) || in.DefaultWarehouseID == 0 {
+			return cfg, errors.New("请先同步 Bot 用户名并选择默认仓库")
 		}
 		id, raw, e := s.openToken(bot.SealedToken)
 		defer clear(raw)
@@ -67,7 +69,7 @@ func (s *TgBotService) UpdateTgFileConfig(ctx context.Context, owner uint, in re
 	}
 	err = fileTransaction(db, func(tx *gorm.DB) error {
 		var live model.TgBot
-		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND sealed_token = ?", bot.ID, owner, bot.SealedToken).Select("id").First(&live).Error; e != nil {
+		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND sealed_token = ?", bot.ID, owner, bot.SealedToken).Where("api_mode = ?", bot.APIMode).Select("id").First(&live).Error; e != nil {
 			return fileResult(e)
 		}
 		if in.DefaultWarehouseID != 0 {
@@ -96,9 +98,15 @@ func (s *TgBotService) UpdateTgFileConfig(ctx context.Context, owner uint, in re
 			}
 			cfg.ActiveBotID = &bot.BotID
 			cfg.Status = "starting"
+			if in.SyncCommands {
+				cfg.CommandStatus = "pending"
+			}
 		} else {
 			cfg.ActiveBotID = nil
 			cfg.Status = "stopped"
+			if cfg.CommandStatus == "pending" {
+				cfg.CommandStatus = ""
+			}
 		}
 		cfg.Enabled = in.Enabled
 		// 已存在的租约由原进程主动释放或过期。新设置不会同时启动第二个接收器。
@@ -217,6 +225,7 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 	if err != nil {
 		return
 	}
+	ctx = botContext(ctx, bot.APIMode)
 	id, raw, err := s.openToken(bot.SealedToken)
 	defer clear(raw)
 	if err != nil || id != bot.BotID {
@@ -237,17 +246,18 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 			return
 		}
 	}
-	// 收录和发送使用独立循环，避免 Telegram 限流阻塞新的领取请求。
-	done := make(chan struct{})
-	defer func() { cancel(); <-done }()
-	go func(snapshot model.TgFileConfig) {
-		defer close(done)
+	// 收录、发送和上传者资料同步独立运行，互不阻塞。
+	var workers sync.WaitGroup
+	defer func() { cancel(); workers.Wait() }()
+	workers.Go(func() { s.runFileUploaders(ctx, bot, token) })
+	snapshot := cfg
+	workers.Go(func() {
 		for waitFile(ctx, time.Second) {
 			if err := s.processFileDeliveries(ctx, bot, snapshot, token); err != nil && !waitFile(ctx, 3*time.Second) {
 				return
 			}
 		}
-	}(cfg)
+	})
 	for ctx.Err() == nil {
 		params := map[string]any{"timeout": 3, "limit": 50}
 		if cfg.Offset > 0 {
@@ -277,6 +287,13 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 		}
 		if s.fileLease(ctx, cfg).UpdateColumns(map[string]any{"status": "running", "last_error": "", "last_active_at": time.Now().UTC()}).RowsAffected != 1 {
 			return
+		}
+		// 只有用户主动请求且已成功轮询，才替换此 Bot 的命令。重启不重复覆盖菜单。
+		if cfg.CommandStatus == "pending" {
+			cfg.CommandStatus = s.syncFileCommands(ctx, token)
+			if s.fileLease(ctx, cfg).UpdateColumn("command_status", cfg.CommandStatus).RowsAffected != 1 {
+				return
+			}
 		}
 	}
 }
