@@ -16,3 +16,4 @@
 - `boundary.md`
 - `frontend-rules.md`
 - `frontend-utils.md`
+- [Telegram Bot 暂存约定](telegram-bots.md)

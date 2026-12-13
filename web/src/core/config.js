@@ -6,7 +6,7 @@ import packageInfo from '../../package.json'
 const greenText = (text) => `\x1b[32m${text}\x1b[0m`
 
 export const config = {
-  appName: 'Gin-Vue-Admin',
+  appName: 'VaultDash',
   showViteLogo: true,
   keepAliveTabs: false,
   logs: []
@@ -14,7 +14,7 @@ export const config = {
 
 export const viteLogo = (env) => {
   if (config.showViteLogo) {
-    console.log(greenText(`> 欢迎使用Gin-Vue-Admin`))
+    console.log(greenText(`> 欢迎使用 VaultDash`))
     console.log(greenText(`> 当前版本:v${packageInfo.version}`))
     console.log(greenText(`> 加群方式:微信：shouzi_1994 QQ群：470239250`))
     console.log(greenText(`> 插件市场:https://plugin.gin-vue-admin.com`))

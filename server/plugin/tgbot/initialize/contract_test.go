@@ -1,0 +1,117 @@
+package initialize
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/docs"
+	"github.com/flipped-aurora/gin-vue-admin/server/model/system"
+	systemReq "github.com/flipped-aurora/gin-vue-admin/server/model/system/request"
+	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
+	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/router"
+	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/service"
+	"github.com/gin-gonic/gin"
+	"github.com/stretchr/testify/require"
+)
+
+// 路由、权限目录和 Swagger 必须使用相同的路径及请求方法。
+func TestTgBotApiContract(t *testing.T) {
+	db := installTestDB(t)
+	require.NoError(t, Install(db))
+	var apis []system.SysApi
+	require.NoError(t, db.Where("api_group = ?", "Telegram Bot").Find(&apis).Error)
+	var spec struct {
+		Paths       map[string]map[string]struct{ Security []map[string][]string }
+		Definitions map[string]struct{ Properties map[string]any }
+	}
+	require.NoError(t, json.Unmarshal([]byte(docs.SwaggerInfo.ReadDoc()), &spec))
+	engine := gin.New()
+	router.RouterGroupApp.InitTgBotRouter(engine.Group("/tgBot"))
+	var paths, registered, documented []string
+	for _, api := range apis {
+		paths = append(paths, api.Method+" "+api.Path)
+	}
+	for _, route := range engine.Routes() {
+		registered = append(registered, route.Method+" "+route.Path)
+	}
+	for path, methods := range spec.Paths {
+		if !strings.HasPrefix(path, "/tgBot/") {
+			continue
+		}
+		for method, operation := range methods {
+			documented = append(documented, strings.ToUpper(method)+" "+path)
+			require.Contains(t, operation.Security, map[string][]string{"ApiKeyAuth": {}})
+		}
+	}
+	require.Len(t, paths, 9)
+	require.ElementsMatch(t, paths, registered)
+	require.ElementsMatch(t, paths, documented)
+	// 包括 GVA_MODEL 的时间字段，防止生成文档时改变字段大小写。
+	for name, value := range map[string]any{"model.TgBot": model.TgBot{}, "model.TgBotGroup": model.TgBotGroup{}, "model.TgBotHealth": model.TgBotHealth{}} {
+		data, err := json.Marshal(value)
+		require.NoError(t, err)
+		var fields map[string]any
+		require.NoError(t, json.Unmarshal(data, &fields))
+		require.Len(t, spec.Definitions[name].Properties, len(fields))
+		for key := range fields {
+			require.Contains(t, spec.Definitions[name].Properties, key)
+		}
+	}
+}
+
+func TestTgBotListAndDelete(t *testing.T) {
+	db := installTestDB(t)
+	require.NoError(t, Gorm(db))
+	t.Setenv("VAULTDASH_BOT_KEY_FILE", filepath.Join(t.TempDir(), "test.key"))
+	store, err := service.NewTgBotService(db)
+	require.NoError(t, err)
+	previous := service.ServiceGroupApp.TgBotService
+	service.ServiceGroupApp.TgBotService = *store
+	t.Cleanup(func() { service.ServiceGroupApp.TgBotService = previous })
+	bot := model.TgBot{OwnerID: 1, BotID: "101", Name: "测试", SealedToken: []byte("test")}
+	require.NoError(t, db.Create(&bot).Error)
+	engine := gin.New()
+	group := engine.Group("/tgBot", func(c *gin.Context) {
+		c.Set("claims", &systemReq.CustomClaims{BaseClaims: systemReq.BaseClaims{ID: 1}})
+	})
+	router.RouterGroupApp.InitTgBotRouter(group)
+	send := func(method, path, body string) map[string]any {
+		t.Helper()
+		r := httptest.NewRequest(method, "/tgBot/"+path, strings.NewReader(body))
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		engine.ServeHTTP(w, r)
+		require.Equal(t, http.StatusOK, w.Code)
+		var result map[string]any
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &result))
+		require.Len(t, result, 3)
+		require.Contains(t, result, "msg")
+		require.Contains(t, result, "data")
+		require.Contains(t, result, "code")
+		return result
+	}
+	for _, q := range []string{"page=0", "pageSize=101", "page=1000001", "keyword=" + strings.Repeat("字", 65)} {
+		require.EqualValues(t, 7, send("GET", "getTgBotList?"+q, "")["code"])
+	}
+	res := send("GET", "getTgBotList", "")
+	require.EqualValues(t, 0, res["code"])
+	data := res["data"].(map[string]any)
+	require.Len(t, data, 4)
+	require.EqualValues(t, 1, data["page"])
+	require.EqualValues(t, 10, data["pageSize"])
+	require.EqualValues(t, 1, data["total"])
+	item := data["list"].([]any)[0].(map[string]any)
+	require.EqualValues(t, bot.ID, item["ID"])
+	require.NotContains(t, item, "sealedToken")
+	require.NotContains(t, item, "ownerId")
+	require.EqualValues(t, 7, send("DELETE", "deleteTgBot", `{"id":1}`)["code"])
+	require.EqualValues(t, 0, send("DELETE", "deleteTgBot?id="+strconv.Itoa(int(bot.ID)), "")["code"])
+	var count int64
+	require.NoError(t, db.Unscoped().Model(&model.TgBot{}).Count(&count).Error)
+	require.Zero(t, count)
+}

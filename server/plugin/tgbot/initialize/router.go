@@ -1,0 +1,22 @@
+package initialize
+
+import (
+	"github.com/flipped-aurora/gin-vue-admin/server/global"
+	"github.com/flipped-aurora/gin-vue-admin/server/middleware"
+	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/router"
+	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/service"
+	"github.com/gin-gonic/gin"
+)
+
+func Router(engine *gin.Engine, path string) error {
+	// 路由对外开放前先完成密钥加载，避免密钥缺失时写入无法读取的记录。
+	tgBotService, err := service.NewTgBotService(global.GVA_DB)
+	if err != nil {
+		return err
+	}
+	service.ServiceGroupApp.TgBotService = *tgBotService
+	private := engine.Group(global.GVA_CONFIG.System.RouterPrefix).Group(path)
+	private.Use(middleware.JWTAuth(), middleware.CasbinHandler())
+	router.RouterGroupApp.InitTgBotRouter(private)
+	return nil
+}

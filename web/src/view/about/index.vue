@@ -4,14 +4,14 @@
       <div class="w-full">
         <el-card class="min-w-96">
           <template #header>
-            <el-divider>项目信息</el-divider>
+            <el-divider>{{ $GIN_VUE_ADMIN.appName }} 项目信息</el-divider>
           </template>
           <div>
             <div class="w-full flex items-center justify-center">
               <img
                 class="org-img dom-center"
                 src="@/assets/logo.png"
-                alt="gin-vue-admin"
+                :alt="$GIN_VUE_ADMIN.appName"
               />
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">

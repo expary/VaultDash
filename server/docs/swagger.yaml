@@ -844,6 +844,121 @@ definitions:
         description: 作者
         type: integer
     type: object
+  model.TgBot:
+    properties:
+      CreatedAt:
+        description: 创建时间
+        type: string
+      ID:
+        description: 主键ID
+        type: integer
+      UpdatedAt:
+        description: 更新时间
+        type: string
+      avatar:
+        format: byte
+        type: string
+      avatarStatus:
+        type: string
+      botId:
+        type: string
+      canConnectToBusiness:
+        type: boolean
+      canJoinGroups:
+        type: boolean
+      checkedAt:
+        type: string
+      description:
+        type: string
+      descriptionsCurrent:
+        type: boolean
+      groupPrivacy:
+        type: boolean
+      hasMainWebApp:
+        type: boolean
+      name:
+        type: string
+      note:
+        type: string
+      profileSyncedAt:
+        type: string
+      shortDescription:
+        type: string
+      status:
+        type: string
+      supportsInlineQueries:
+        type: boolean
+      telegramName:
+        type: string
+      username:
+        type: string
+    type: object
+  model.TgBotGroup:
+    properties:
+      anonymous:
+        type: boolean
+      avatar:
+        format: byte
+        type: string
+      avatarStatus:
+        type: string
+      chatId:
+        type: string
+      countCurrent:
+        type: boolean
+      memberCount:
+        type: integer
+      permissions:
+        additionalProperties:
+          type: boolean
+        type: object
+      role:
+        type: string
+      title:
+        type: string
+      type:
+        type: string
+      username:
+        type: string
+      verifiedAt:
+        type: string
+      visibility:
+        type: string
+    type: object
+  model.TgBotHealth:
+    properties:
+      avatar:
+        format: byte
+        type: string
+      avatarStatus:
+        type: string
+      canConnectToBusiness:
+        type: boolean
+      canJoinGroups:
+        type: boolean
+      checkedAt:
+        type: string
+      description:
+        type: string
+      descriptionsCurrent:
+        type: boolean
+      groupPrivacy:
+        type: boolean
+      hasMainWebApp:
+        type: boolean
+      profileSyncedAt:
+        type: string
+      shortDescription:
+        type: string
+      status:
+        type: string
+      supportsInlineQueries:
+        type: boolean
+      telegramName:
+        type: string
+      username:
+        type: string
+    type: object
   request.AddMenuAuthorityInfo:
     properties:
       authorityId:
@@ -1298,6 +1413,45 @@ definitions:
         description: 主键ID
         type: integer
     type: object
+  request.TgBotInfo:
+    properties:
+      name:
+        maxLength: 64
+        type: string
+      note:
+        maxLength: 300
+        type: string
+      sealedToken:
+        maxLength: 512
+        type: string
+    type: object
+  request.UpdateTgBotReq:
+    properties:
+      id:
+        type: integer
+      name:
+        maxLength: 64
+        type: string
+      note:
+        maxLength: 300
+        type: string
+      sealedToken:
+        maxLength: 512
+        type: string
+    required:
+    - id
+    type: object
+  request.VerifyTgBotGroupReq:
+    properties:
+      chat:
+        maxLength: 65
+        type: string
+      id:
+        type: integer
+    required:
+    - chat
+    - id
+    type: object
   response.Email:
     properties:
       body:
@@ -1435,6 +1589,21 @@ definitions:
     properties:
       user:
         $ref: '#/definitions/system.SysUser'
+    type: object
+  response.TgBotGroupResult:
+    properties:
+      discovery:
+        type: string
+      groups:
+        items:
+          $ref: '#/definitions/model.TgBotGroup'
+        type: array
+      left:
+        type: integer
+      unconfirmed:
+        type: integer
+      verified:
+        type: integer
     type: object
   system.Condition:
     properties:
@@ -1928,7 +2097,7 @@ definitions:
 info:
   contact: {}
   description: 使用gin+vue进行极速开发的全栈开发基础平台
-  title: Gin-Vue-Admin Swagger API接口文档
+  title: VaultDash API 接口文档
   version: v2.7.9-beta
 paths:
   /api/createApi:
@@ -5355,6 +5524,285 @@ paths:
       summary: 设置配置文件内容
       tags:
       - System
+  /tgBot/checkTgBot:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 记录 ID
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.GetById'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/model.TgBotHealth'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 检测本人 Bot 并同步资料、头像及功能状态
+      tags:
+      - TgBot
+  /tgBot/createTgBot:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Bot 信息
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgBotInfo'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 暂存 Bot，必须提供加密 Token
+      tags:
+      - TgBot
+  /tgBot/deleteTgBot:
+    delete:
+      parameters:
+      - description: 本地记录 ID
+        in: query
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 移除当前用户的 Bot 记录及密文
+      tags:
+      - TgBot
+  /tgBot/getTgBotGroupList:
+    get:
+      parameters:
+      - description: 本地记录 ID
+        in: query
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  items:
+                    $ref: '#/definitions/model.TgBotGroup'
+                  type: array
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 查看本人 Bot 上次核验通过的群聊和频道
+      tags:
+      - TgBot
+  /tgBot/getTgBotList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        maximum: 1000000
+        minimum: 1
+        name: page
+        type: integer
+      - default: 10
+        description: 页大小
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
+      - description: Telegram 名称、用户名、别名、Bot ID 或备注
+        in: query
+        maxLength: 64
+        name: keyword
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/model.TgBot'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页搜索当前用户暂存的 Bot
+      tags:
+      - TgBot
+  /tgBot/getTgBotPublicKey:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  type: string
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 获取 Bot Token 加密公钥（Base64）
+      tags:
+      - TgBot
+  /tgBot/syncTgBotGroups:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 本地记录 ID
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.GetById'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgBotGroupResult'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 同步本人 Bot 的群聊与频道资料、头像、人数和权限
+      tags:
+      - TgBot
+  /tgBot/updateTgBot:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Bot 信息
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.UpdateTgBotReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 编辑 Bot，未传加密 Token 时保留原值
+      tags:
+      - TgBot
+  /tgBot/verifyTgBotGroup:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 本地记录 ID 和群聊或频道 ID 或 @用户名
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.VerifyTgBotGroupReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgBotGroupResult'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 通过 ID 或公开用户名核验本人 Bot 的群聊或频道身份和权限
+      tags:
+      - TgBot
   /user/SetSelfInfo:
     put:
       consumes:

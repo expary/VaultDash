@@ -1,0 +1,24 @@
+package model
+
+import "time"
+
+// TgBotGroup stores the last verified membership of one locally saved bot.
+type TgBotGroup struct {
+	BotRecordID  uint            `gorm:"primaryKey;autoIncrement:false" json:"-"`
+	ChatID       string          `gorm:"primaryKey;size:20" json:"chatId"`
+	Title        string          `gorm:"size:256;not null" json:"title"`
+	Username     string          `gorm:"size:64" json:"username"`
+	Visibility   string          `gorm:"size:12" json:"visibility"`
+	MemberCount  *int            `json:"memberCount"`
+	CountCurrent bool            `json:"countCurrent"`
+	Avatar       []byte          `json:"avatar" swaggertype:"string" format:"byte"`
+	AvatarStatus string          `gorm:"size:16" json:"avatarStatus"`
+	AvatarKey    string          `gorm:"size:256" json:"-"`
+	Type         string          `gorm:"size:16;not null" json:"type"`
+	Role         string          `gorm:"size:16;not null" json:"role"`
+	Permissions  map[string]bool `gorm:"serializer:json;type:text" json:"permissions"`
+	Anonymous    *bool           `json:"anonymous"`
+	VerifiedAt   time.Time       `json:"verifiedAt"`
+}
+
+func (TgBotGroup) TableName() string { return "telegram_bot_groups" }

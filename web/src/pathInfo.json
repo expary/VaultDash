@@ -91,5 +91,10 @@
   "/src/plugin/auto/view/installPlugin/index.vue": "Index",
   "/src/plugin/auto/view/pubPlug/pubPlug.vue": "PubPlug",
   "/src/plugin/auto/view/skills/index.vue": "Index",
-  "/src/plugin/email/view/index.vue": "Email"
+  "/src/plugin/email/view/index.vue": "Email",
+  "/src/plugin/tgbot/components/bot-capabilities.vue": "BotCapabilities",
+  "/src/plugin/tgbot/components/bot-groups.vue": "BotGroups",
+  "/src/plugin/tgbot/components/group-permissions.vue": "GroupPermissions",
+  "/src/plugin/tgbot/form/bot-editor.vue": "BotEditor",
+  "/src/plugin/tgbot/view/index.vue": "TelegramBots"
 }

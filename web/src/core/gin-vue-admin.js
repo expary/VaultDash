@@ -10,7 +10,7 @@ export default {
   install: (app) => {
     register(app)
     console.log(`
-       欢迎使用 Gin-Vue-Admin
+       欢迎使用 VaultDash
        当前版本:v${packageInfo.version}
        加群方式:微信：shouzi_1994 QQ群：622360840
        插件市场:https://plugin.gin-vue-admin.com
