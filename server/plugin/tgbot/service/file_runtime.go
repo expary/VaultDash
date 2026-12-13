@@ -287,8 +287,9 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 	workers.Go(func() { s.runFileUploaders(ctx, bot, token) })
 	snapshot := cfg
 	workers.Go(func() {
+		pace := make(fileDeliveryPace)
 		for waitFile(ctx, time.Second) {
-			if err := s.processFileDeliveries(ctx, bot, snapshot, token); err != nil && !waitFile(ctx, 3*time.Second) {
+			if err := s.processFileDeliveries(ctx, bot, snapshot, token, pace); err != nil && !waitFile(ctx, 3*time.Second) {
 				return
 			}
 		}

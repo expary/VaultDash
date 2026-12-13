@@ -165,4 +165,58 @@
     .tg-file-page .tg-row {padding:15px 13px}
     .tg-file-page .tg-moment {grid-column:1/-1;overflow-wrap:anywhere}
   }
+
+  /* 资源、分享和领取记录共享紧凑行，宽度按列表本身计算。 */
+  .tg-compact .tg-filters { gap: 8px; padding: 10px 12px }
+  .tg-compact .tg-filters .el-select { width: 122px }
+  .tg-compact .tg-filters .el-button:last-child { padding-inline: 9px }
+  .tg-compact .tg-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 440px) auto;
+    gap: 3px 18px;
+    padding: 10px 14px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  .tg-compact .tg-row:hover { background: var(--el-fill-color-extra-light) }
+  .tg-compact .tg-identity { grid-column: 1; gap: 9px }
+  .tg-compact .tg-label { font-size: 14px; line-height: 21px; min-width: 0 }
+  .tg-compact .tg-identity .el-tag { flex: none }
+  .tg-compact .tg-subline, .tg-compact .tg-facts {
+    display: flex;
+    align-items: center;
+    gap: 2px 12px;
+    color: var(--el-text-color-regular);
+    font-size: 12px;
+    line-height: 19px;
+  }
+  .tg-compact .tg-subline { margin-top: 1px; gap: 8px; color: var(--el-text-color-secondary) }
+  .tg-compact .tg-facts { flex-wrap: wrap; overflow-wrap: anywhere }
+  .tg-compact .tg-time { margin-left: auto; color: var(--el-text-color-secondary) }
+  .tg-compact .tg-controls { grid-area: 1 / 3; gap: 8px }
+  .tg-compact .tg-controls .el-button { font-size: 13px; min-height: 28px }
+  .tg-deliveries .tg-row { grid-template-columns: minmax(0, 1fr) minmax(0, 490px) }
+  .tg-deliveries .tg-delivery-error { grid-column: 1 / -1; margin: 0; font-size: 12px; color: var(--el-color-warning); overflow-wrap: anywhere }
+  @container (max-width: 1090px) {
+    .tg-compact .tg-row { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; padding: 9px 12px }
+    .tg-compact .tg-controls { grid-area: 1 / 2; justify-content: flex-end }
+    .tg-compact .tg-facts { grid-column: 1 / -1 }
+    .tg-resources .tg-facts { padding-left: 41px }
+    .tg-deliveries .tg-identity { grid-column: 1 / -1 }
+  }
+  @container (max-width: 545px) {
+    .tg-compact .tg-row { grid-template-columns: minmax(0, 1fr); padding: 9px 10px }
+    .tg-compact .tg-facts { padding-left: 0; column-gap: 9px }
+    .tg-compact .tg-controls { grid-area: auto / 1; justify-content: flex-start; gap: 12px }
+    .tg-compact .tg-time { margin-left: 0 }
+    .tg-compact .tg-filters { padding: 9px 10px; gap: 6px }
+    .tg-compact .tg-filters .tg-search { order: -2; flex: 1 1 calc(100% - 96px); min-width: 0 }
+    .tg-compact .tg-filters .el-button { order: -1 }
+    .tg-compact .tg-filters .el-select { flex: 1 1 104px; min-width: 104px }
+    .tg-resources .tg-filters .tg-date-range { flex-basis: 205px; min-width: 190px }
+  }
+  @container (max-width: 348px) {
+    .tg-compact .tg-filters .el-select { flex-basis: 42% }
+    .tg-resources .tg-filters .tg-date-range { order: 1; max-width: none }
+  }
 </style>

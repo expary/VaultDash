@@ -209,7 +209,7 @@ func TestFileMultiBatchRetryAfterFirstAlbum(t *testing.T) {
 	require.NoError(t, err)
 	restored.client.Transport = f.s.client.Transport
 	f.s = restored
-	require.NoError(t, f.s.processFileDeliveries(t.Context(), f.bot, f.cfg, mockToken))
+	require.NoError(t, f.s.processFileDeliveries(t.Context(), f.bot, f.cfg, mockToken, make(fileDeliveryPace)))
 	require.Len(t, attempts, 2)
 	f.tick()
 	f.tick()

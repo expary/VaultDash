@@ -1,6 +1,6 @@
 <template>
-  <FileList ref="list" title="资源管理" description="按收录顺序整理图文与文件，多份内容可通过一个链接领取。"
-    placeholder="搜索标题、描述或资源编号" :icon="Files" :states="RESOURCE_STATUS" :request="getTgResourceList"
+  <FileList ref="list" class="tg-compact tg-resources" title="资源管理" description="按收录顺序整理图文与文件，多份内容可通过一个链接领取。"
+    placeholder="标题、描述或资源编号" :icon="Files" :states="RESOURCE_STATUS" :request="getTgResourceList"
     :filters="filters" empty="还没有资源合集" @reset="reset" @change-bot="loadWarehouses">
     <template #action><el-button :icon="QuestionFilled" @click="guide = true">如何收录</el-button></template>
     <template #filters>
@@ -18,7 +18,7 @@
     </template>
     <template #default="{ row, bot }">
       <div class="tg-identity">
-        <el-avatar class="uploader-avatar" :size="42" :src="row.uploaderAvatar ? 'data:image/jpeg;base64,' + row.uploaderAvatar : ''"
+        <el-avatar class="uploader-avatar" :size="32" :src="row.uploaderAvatar ? 'data:image/jpeg;base64,' + row.uploaderAvatar : ''"
           :title="'上传者 ' + uploaderInfo(row)" :alt="uploaderName(row) + ' 的头像'">
           <el-icon><UserFilled /></el-icon>
         </el-avatar>
@@ -27,13 +27,18 @@
             <button type="button" class="tg-label tg-title" :title="row.title" @click="detail.open(row)">{{ row.title }}</button>
             <el-tag size="small" :type="row.status === 'ready' ? 'success' : 'info'">{{ RESOURCE_STATUS[row.status] }}</el-tag>
           </div>
-          <div class="tg-muted truncate" :title="bot + ' / ' + row.warehouseName">{{ bot }} / {{ row.warehouseName }}</div>
-          <div class="tg-muted truncate" :title="'上传者 ' + uploaderInfo(row)">编号 {{ row.ID }} · 上传者 {{ uploaderName(row) }}</div>
+          <div class="tg-subline">
+            <span>#{{ row.ID }}</span>
+            <span class="truncate" :title="bot + ' / ' + row.warehouseName">{{ bot }} / {{ row.warehouseName }}</span>
+            <span class="truncate" :title="'上传者 ' + uploaderInfo(row)">上传者 {{ uploaderName(row) }}</span>
+          </div>
         </div>
       </div>
-      <div class="tg-meta">{{ row.fileCount }} 个文件<div class="tg-muted">{{ fileSize(row.totalSize) }}</div></div>
-      <div class="tg-meta">{{ row.claims }} 次领取<div class="tg-muted">完整发放</div></div>
-      <div class="tg-moment">创建时间<div class="tg-muted">{{ fileDate(row.createdAt) }}</div></div>
+      <div class="tg-facts">
+        <span>{{ row.fileCount }} 个文件 · {{ fileSize(row.totalSize) }}</span>
+        <span title="完整发放次数">{{ row.claims }} 次领取</span>
+        <span class="tg-time">创建于 {{ fileDate(row.createdAt) }}</span>
+      </div>
       <div class="tg-controls">
         <el-button link type="primary" @click="detail.open(row)">查看目录</el-button>
         <el-button v-if="row.status === 'ready'" link type="primary" @click="editor.open(row)">分享</el-button>
@@ -122,7 +127,7 @@
   loadWarehouses()
 </script>
 <style scoped>
-  .uploader-avatar { flex: none; color: var(--el-color-primary); background: var(--el-color-primary-light-9); font-size: 20px }
+  .uploader-avatar { flex: none; color: var(--el-color-primary); background: var(--el-color-primary-light-9); font-size: 16px }
   .tg-title { background: transparent; border: 0; padding: 0; text-align: left; cursor: pointer }
   .tg-title:hover { color: var(--el-color-primary) }
   .tg-guide { padding-left: 20px; list-style: decimal; line-height: 1.8 }

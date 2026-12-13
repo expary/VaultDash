@@ -13,13 +13,50 @@ import (
 	"gorm.io/gorm"
 )
 
+// 每个 Bot 的发送协程独占一份记录。连续领取不同分享也按同一收件人累计。
+type fileDeliveryPace map[string]struct {
+	count int
+	last  time.Time
+	next  time.Time
+}
+
+func (p fileDeliveryPace) blocked(now time.Time) []string {
+	var users []string
+	for user, state := range p {
+		if now.Sub(state.last) >= 10*time.Second {
+			delete(p, user)
+		} else if now.Before(state.next) {
+			users = append(users, user)
+		}
+	}
+	return users
+}
+
+func (p fileDeliveryPace) sent(user string, count int, now time.Time) time.Time {
+	state := p[user]
+	state.count += count
+	// 少量内容维持原速。相册整组发完，累计到十条才歇一轮，随后恢复原速。
+	delay := time.Second
+	if state.count >= 10 {
+		delay = 4 * time.Second
+		state.count = 0
+	}
+	state.last, state.next = now, now.Add(delay)
+	p[user] = state
+	return state.next
+}
+
 // 每次只领取一个到期批次。重启后重新领取超时任务，按已确认的消息数继续。
-func (s *TgBotService) processFileDeliveries(ctx context.Context, bot model.TgBot, cfg model.TgFileConfig, token string) error {
+func (s *TgBotService) processFileDeliveries(ctx context.Context, bot model.TgBot, cfg model.TgFileConfig, token string, pace fileDeliveryPace) error {
 	db := s.db.WithContext(ctx)
 	now := time.Now().UTC()
 	var job model.TgDelivery
-	q := db.Where("owner_id = ? AND bot_record_id = ? AND reserved = ? AND next_at <= ?", bot.OwnerID, bot.ID, true, now).Order("next_at,id").Limit(1).Find(&job)
-	if q.Error != nil {
+	q := db.Where("owner_id = ? AND bot_record_id = ? AND reserved = ? AND next_at <= ?", bot.OwnerID, bot.ID, true, now)
+	// 在选取队首之前跳过需要等待的用户，其他用户仍能领取。
+	if users := pace.blocked(now); len(users) > 0 {
+		q = q.Where("user_id NOT IN ?", users)
+	}
+	if q.Order("next_at,id").Limit(1).Find(&job).Error != nil {
 		return errStorage
 	}
 	if job.ID == 0 {
@@ -121,6 +158,7 @@ func (s *TgBotService) processFileDeliveries(ctx context.Context, bot model.TgBo
 		}
 		return nil
 	}
+	next := pace.sent(job.UserID, len(batch), time.Now().UTC())
 	job.SentCount += len(batch)
 	job.Attempts = 0
 	job.LastError = ""
@@ -147,7 +185,7 @@ func (s *TgBotService) processFileDeliveries(ctx context.Context, bot model.TgBo
 	if job.Mode == "page" && job.SentCount-job.PageStart >= 10 {
 		return s.pauseFilePage(ctx, token, a, &job)
 	}
-	job.NextAt = time.Now().UTC().Add(time.Second)
+	job.NextAt = next
 	job.Status = "queued"
 	return storeFileProgress(db, &job)
 }

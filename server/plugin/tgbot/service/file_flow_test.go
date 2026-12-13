@@ -28,6 +28,78 @@ func (f *fileFixture) job() model.TgDelivery {
 	return d
 }
 
+func TestFileDeliveryPace(t *testing.T) {
+	pace := make(fileDeliveryPace)
+	now := time.Now().UTC()
+	for i := 1; i <= 9; i++ {
+		require.Empty(t, pace.blocked(now))
+		require.Equal(t, now.Add(time.Second), pace.sent("900", 1, now))
+		now = now.Add(time.Second)
+	}
+	// 同一相册可以跨过十条的边界，整组发完再暂停一次。
+	require.Equal(t, now.Add(4*time.Second), pace.sent("900", 3, now))
+	require.Equal(t, []string{"900"}, pace.blocked(now.Add(3999*time.Millisecond)))
+	now = now.Add(4 * time.Second)
+	require.Empty(t, pace.blocked(now))
+	require.Equal(t, now.Add(time.Second), pace.sent("900", 9, now))
+	now = now.Add(10 * time.Second)
+	require.Empty(t, pace.blocked(now))
+	require.Empty(t, pace)
+	require.Equal(t, now.Add(time.Second), pace.sent("900", 1, now))
+}
+
+func TestFileDeliveryPaceAcrossShares(t *testing.T) {
+	f := newFileFixture(t)
+	first := f.makeSet(10)
+	second, err := createDefaultShare(f.s.db, f.cfg, first.ResourceID)
+	require.NoError(t, err)
+	start := len(f.calls)
+	f.start(101, 900, first.Code)
+	f.start(102, 900, first.Code)
+	f.start(103, 900, second.Code)
+	f.start(104, 901, first.Code)
+	require.Equal(t, []string{"sendMessage", "sendMessage"}, f.calls[start:])
+	require.NoError(t, f.s.db.Model(&model.TgDelivery{}).Where("reserved = ?", true).UpdateColumn("next_at", time.Now().UTC().Add(-time.Second)).Error)
+	pace := make(fileDeliveryPace)
+	process := func() {
+		t.Helper()
+		require.NoError(t, f.s.processFileDeliveries(t.Context(), f.bot, f.cfg, mockToken, pace))
+	}
+	process()
+	process()
+	process()
+	var jobs []model.TgDelivery
+	require.NoError(t, f.s.db.Order("id").Find(&jobs).Error)
+	require.Len(t, jobs, 3)
+	require.Equal(t, "success", jobs[0].Status)
+	require.Equal(t, "queued", jobs[1].Status)
+	require.Equal(t, "success", jobs[2].Status)
+	require.Equal(t, "901", jobs[2].UserID)
+	pace.blocked(time.Now().UTC().Add(10 * time.Second))
+	process()
+	require.NoError(t, f.s.db.First(&jobs[1], jobs[1].ID).Error)
+	require.Equal(t, "success", jobs[1].Status)
+	require.Equal(t, 10, jobs[1].SentFiles)
+}
+
+func TestFileDeliveryRestAfterAlbum(t *testing.T) {
+	f := newFileFixture(t)
+	share := f.makeSet(11)
+	f.start(101, 900, share.Code)
+	before := time.Now().UTC()
+	f.tick()
+	job := f.job()
+	require.Equal(t, 10, job.SentFiles)
+	require.False(t, job.Waiting)
+	require.False(t, job.NextAt.Before(before.Add(4*time.Second)))
+	// 即使发送协程重建，也要等下一批的预约时间。
+	require.NoError(t, f.s.processFileDeliveries(t.Context(), f.bot, f.cfg, mockToken, make(fileDeliveryPace)))
+	require.Equal(t, 10, f.job().SentFiles)
+	f.tick()
+	require.Equal(t, 11, f.job().SentFiles)
+	require.Equal(t, "success", f.job().Status)
+}
+
 func TestFilePagingRetryAndResume(t *testing.T) {
 	f := newFileFixture(t)
 	f.cfg.Mode = "page"

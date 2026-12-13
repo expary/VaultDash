@@ -144,7 +144,7 @@ func (s *TgBotService) handleFileDelivery(ctx context.Context, bot model.TgBot, 
 		return true, nil
 	}
 	var job model.TgDelivery
-	var repeat bool
+	var repeat, quiet bool
 	err = fileTransaction(db, func(tx *gorm.DB) error {
 		var share model.TgShare
 		found := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND bot_record_id = ? AND code = ? AND enabled = ?", a.Share.ID, bot.OwnerID, bot.ID, code, true).Limit(1).Find(&share)
@@ -184,20 +184,24 @@ func (s *TgBotService) handleFileDelivery(ctx context.Context, bot model.TgBot, 
 				job.Attempts = 0
 				return mutationResult(tx.Model(&job).Where("waiting = ?", true).Select("PageStart", "Waiting", "Status", "NextAt", "LastError", "Attempts", "UpdatedAt").Updates(&job))
 			}
-			if old.Reserved || time.Since(old.CreatedAt) < 4*time.Second && old.Mode != "catalog" {
+			justStarted := time.Since(old.CreatedAt) < 4*time.Second
+			if old.Reserved || justStarted && old.Mode != "catalog" {
+				quiet = justStarted && (action != "pick" || len(old.ItemIDs) == 1 && uint64(old.ItemIDs[0]) == selection)
 				return errDeliveryPending
 			}
 		}
 		if action == "next" {
 			return errShareUnavailable
 		}
-		var recent int64
-		if tx.Model(&model.TgDelivery{}).Where("bot_record_id = ? AND user_id = ? AND created_at > ?", bot.ID, user, time.Now().UTC().Add(-time.Minute)).Count(&recent).Error != nil {
+		// 沿用每分钟的领取限制，连续请求只发首条进度提示，按钮仍即时响应。
+		var recent []struct{ CreatedAt time.Time }
+		if tx.Model(&model.TgDelivery{}).Select("created_at").Where("bot_record_id = ? AND user_id = ? AND created_at > ?", bot.ID, user, time.Now().UTC().Add(-time.Minute)).Order("created_at DESC").Limit(20).Find(&recent).Error != nil {
 			return errStorage
 		}
-		if recent >= 20 {
+		if len(recent) >= 20 {
 			return errors.New("领取请求过于频繁，请稍后再试。")
 		}
+		quiet = len(recent) > 0 && time.Since(recent[0].CreatedAt) < 4*time.Second
 		itemsQuery := tx.Where("owner_id = ? AND bot_record_id = ? AND resource_id = ?", bot.OwnerID, bot.ID, a.Resource.ID)
 		if action == "pick" {
 			itemsQuery = itemsQuery.Where("id = ?", selection)
@@ -228,11 +232,14 @@ func (s *TgBotService) handleFileDelivery(ctx context.Context, bot model.TgBot, 
 	if errors.Is(err, errStorage) {
 		return true, err
 	}
+	if errors.Is(err, errDeliveryPending) && quiet {
+		return true, nil
+	}
 	if err != nil {
 		say(err.Error())
 		return true, nil
 	}
-	if repeat {
+	if repeat || quiet {
 		return true, nil
 	}
 	if job.NoticeID == 0 {

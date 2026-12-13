@@ -148,7 +148,7 @@ func (f *fileFixture) start(id, user int64, code string) {
 func (f *fileFixture) tick() {
 	f.t.Helper()
 	require.NoError(f.t, f.s.db.Model(&model.TgDelivery{}).Where("reserved = ? AND waiting = ?", true, false).UpdateColumn("next_at", time.Now().UTC().Add(-time.Second)).Error)
-	require.NoError(f.t, f.s.processFileDeliveries(f.t.Context(), f.bot, f.cfg, mockToken))
+	require.NoError(f.t, f.s.processFileDeliveries(f.t.Context(), f.bot, f.cfg, mockToken, make(fileDeliveryPace)))
 }
 
 func (f *fileFixture) makeSet(count int) model.TgShare {
