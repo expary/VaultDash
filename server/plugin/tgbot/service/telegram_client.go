@@ -24,7 +24,16 @@ func localAvatar(token, path string) []byte {
 	}
 	rel, err := filepath.Rel(dir, path)
 	if err != nil || !filepath.IsLocal(rel) {
-		return nil
+		// systemd 的 StateDirectory 可能是符号链接。本地服务会返回它的真实目录。
+		// 只解析已配置的根目录，后续仍在指定 Bot 的 os.Root 中读取。
+		canonical, resolveErr := filepath.EvalSymlinks(dir)
+		if resolveErr != nil {
+			return nil
+		}
+		rel, err = filepath.Rel(canonical, path)
+		if err != nil || !filepath.IsLocal(rel) {
+			return nil
+		}
 	}
 	folder, name, ok := strings.Cut(rel, string(filepath.Separator))
 	if !ok || (folder != token && folder != strings.Replace(token, ":", "~", 1)) || !telegramFilePath.MatchString(name) {

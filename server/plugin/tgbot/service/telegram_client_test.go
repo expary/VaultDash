@@ -1,8 +1,11 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/jpeg"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -87,4 +90,22 @@ func TestLocalUploadLimit(t *testing.T) {
 	in.Items[0].FileSize++
 	_, err = f.s.CreateTgUploadTask(t.Context(), actor, in)
 	require.ErrorContains(t, err, "2000 MB")
+}
+
+func TestAvatarFromResolvedStateDirectory(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(dir, "private", "state")
+	link := filepath.Join(dir, "state")
+	require.NoError(t, os.MkdirAll(state, 0700))
+	require.NoError(t, os.Symlink(state, link))
+	t.Setenv("VAULTDASH_TG_FILES_DIR", filepath.Join(link, "files"))
+	var jpg bytes.Buffer
+	require.NoError(t, jpeg.Encode(&jpg, image.NewRGBA(image.Rect(0, 0, 32, 32)), nil))
+	path := filepath.Join(state, "files", mockToken, "photos", "test.jpg")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0700))
+	require.NoError(t, os.WriteFile(path, jpg.Bytes(), 0600))
+	require.NotEmpty(t, localAvatar(mockToken, path))
+	require.NotEmpty(t, localAvatar(mockToken, filepath.Join(link, "files", mockToken, "photos", "test.jpg")))
+	require.Empty(t, localAvatar("987654321:TEST_ONLY_abcdefghijklmnop", path))
+	require.Empty(t, localAvatar(mockToken, filepath.Join(dir, "alternate", mockToken, "photos", "test.jpg")))
 }
