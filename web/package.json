@@ -27,7 +27,7 @@
     "@wangeditor/editor-for-vue": "^5.1.12",
     "ace-builds": "^1.36.4",
     "axios": "1.22.0",
-    "chokidar": "^4.0.0",
+    "chokidar": "^6.0.0",
     "echarts": "6.1.0",
     "element-plus": "^2.13.6",
     "highlight.js": "^11.10.0",
