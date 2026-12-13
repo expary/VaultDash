@@ -28,7 +28,7 @@
     "ace-builds": "^1.36.4",
     "axios": "1.8.2",
     "chokidar": "^4.0.0",
-    "echarts": "5.5.1",
+    "echarts": "6.1.0",
     "element-plus": "^2.13.6",
     "highlight.js": "^11.10.0",
     "install": "^0.13.0",
