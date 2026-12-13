@@ -70,6 +70,62 @@ func TestFileRecipientOnlyDelivery(t *testing.T) {
 	require.Equal(t, "901", job.UserID)
 }
 
+func TestFileReceiverLocalQueueRestart(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		batches [][]int64
+		offsets []int64
+		replies int
+	}{
+		{"new local queue", [][]int64{{101, 102}, {101, 102, 103}}, []int64{901, 0, 104}, 3},
+		{"stale response", [][]int64{{101, 102}, {}}, []int64{901, 0, 901}, 0},
+		{"different head", [][]int64{{101}, {301}, {301}}, []int64{901, 0, 0, 302}, 1},
+		{"already processed", [][]int64{{899, 900}}, []int64{901, 901}, 0},
+		{"overlap", [][]int64{{900, 901}}, []int64{901, 902}, 1},
+		{"empty queue", [][]int64{{}}, []int64{901, 901}, 0},
+		{"newer queue", [][]int64{{950, 951}}, []int64{901, 952}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFileFixture(t)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			until := time.Now().UTC().Add(time.Minute)
+			f.cfg.Lease, f.cfg.LeaseUntil, f.cfg.Offset = "active", &until, 901
+			require.NoError(t, f.s.db.Create(&f.cfg).Error)
+			var offsets []int64
+			var replies int
+			f.reply = func(method string, data map[string]any) (int, string) {
+				switch method {
+				case "getUpdates":
+					offset, _ := data["offset"].(float64)
+					i := len(offsets)
+					offsets = append(offsets, int64(offset))
+					if i < len(tc.batches) {
+						updates := make([]fileUpdate, 0, len(tc.batches[i]))
+						for _, id := range tc.batches[i] {
+							updates = append(updates, f.privateMessage(id, 700, "/start"))
+						}
+						body, err := json.Marshal(map[string]any{"ok": true, "result": updates})
+						require.NoError(t, err)
+						return 200, string(body)
+					}
+					cancel()
+					return 200, "{\"ok\":true,\"result\":[]}"
+				case "sendMessage":
+					replies++
+				}
+				return 0, ""
+			}
+			f.s.receiveFiles(ctx, f.cfg)
+			require.Equal(t, tc.offsets, offsets)
+			require.Equal(t, tc.replies, replies)
+			stored, err := f.s.GetTgFileConfig(t.Context(), f.bot.OwnerID, f.bot.ID)
+			require.NoError(t, err)
+			require.Equal(t, tc.offsets[len(tc.offsets)-1], stored.Offset)
+		})
+	}
+}
+
 func TestFileReceiverCommandSync(t *testing.T) {
 	for _, scenario := range []string{"sync", "conflict", "failed", "unchanged"} {
 		t.Run(scenario, func(t *testing.T) {

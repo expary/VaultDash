@@ -269,9 +269,10 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 			}
 		}
 	})
+	var previousHead int64
 	for ctx.Err() == nil {
 		params := map[string]any{"timeout": 3, "limit": 50}
-		if cfg.Offset > 0 {
+		if cfg.Offset > 0 && previousHead == 0 {
 			params["offset"] = cfg.Offset
 		}
 		batch, code, retry := fileCall[[]json.RawMessage](ctx, s.client, token, "getUpdates", params)
@@ -290,6 +291,18 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 			fail("error", "Bot 身份验证失败，请检查 Token")
 			return
 		case http.StatusOK:
+			// 本地 Bot API 重建队列后可能重新编号。旧 offset 超过队尾时，
+			// getUpdates 会返回队首。省略 offset 再核对一次，避免重放单次旧响应。
+			// 仅调整内存位置，首条消息处理成功后再由 processFileBatch 持久化。
+			head := earlierQueueHead(cfg.Offset, batch)
+			if head != 0 {
+				if head != previousHead {
+					previousHead = head
+					continue
+				}
+				cfg.Offset = head
+			}
+			previousHead = 0
 			err = s.processFileBatch(ctx, bot, &cfg, token, batch)
 		default:
 			err = errGroupBusy
@@ -314,6 +327,27 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 			}
 		}
 	}
+}
+
+// 只处理整批编号都早于上次已处理消息的情况。正常的重叠批次仍由 processFileBatch 去重。
+func earlierQueueHead(offset int64, batch []json.RawMessage) int64 {
+	if offset <= 1 || len(batch) == 0 {
+		return 0
+	}
+	var head, last int64
+	for _, raw := range batch {
+		var u struct {
+			UpdateID int64 `json:"update_id"`
+		}
+		if json.Unmarshal(raw, &u) != nil || u.UpdateID <= last || u.UpdateID >= offset-1 {
+			return 0
+		}
+		if head == 0 {
+			head = u.UpdateID
+		}
+		last = u.UpdateID
+	}
+	return head
 }
 
 func (s *TgBotService) processFileBatch(ctx context.Context, bot model.TgBot, cfg *model.TgFileConfig, token string, batch []json.RawMessage) error {
