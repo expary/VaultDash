@@ -165,6 +165,14 @@ func TestPublishHTTPPreviewAndQueueIsolation(t *testing.T) {
 	require.NoError(t, db.First(&cat).Error)
 	require.NoError(t, db.First(&tpl).Error)
 	put("saveTgPublishRule", map[string]any{"targetId": target.ID, "templateId": tpl.ID, "categoryIds": []uint{cat.ID}, "enabled": true})
+	var rule model.TgPublishRule
+	require.NoError(t, db.First(&rule).Error)
+	put("saveTgPublishRule", map[string]any{"id": rule.ID, "targetId": target.ID, "templateId": tpl.ID, "allCategories": true, "enabled": true})
+	rules := send("GET", "getTgPublishRuleList?page=1&pageSize=10", "")
+	require.EqualValues(t, 0, rules["code"], rules)
+	listed := rules["data"].(map[string]any)["list"].([]any)[0].(map[string]any)
+	require.Equal(t, true, listed["allCategories"])
+	require.Empty(t, listed["categoryIds"])
 	w := model.TgWarehouse{OwnerID: *owner, BotRecordID: bot.ID, Name: "私有仓库", ChatID: "-123", Enabled: true}
 	require.NoError(t, db.Create(&w).Error)
 	r := model.TgResource{OwnerID: *owner, BotRecordID: bot.ID, WarehouseID: w.ID, Title: "北欧 #旅行", Status: "ready", FileCount: 2}

@@ -10,6 +10,7 @@ import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 from pathlib import Path
 
 
@@ -50,7 +51,7 @@ def submit(job, post):
     paths = [Path(name) for name in job["paths"]]
     manifest = {k: job[k] for k in ("warehouseId", "requestId", "autoShare")}
     manifest["title"] = job.get("title", "")
-    for key in ("categories", "autoPublish"):
+    for key in ("categories", "autoPublish", "scheduledAt"):
         if key in job:
             manifest[key] = job[key]
     manifest["items"] = [describe(path) for path in paths]
@@ -179,6 +180,15 @@ def main():
                 or not all(isinstance(p, str) and p for p in job["paths"])):
             parser.error("请检查 warehouseId、requestId（1 至 80 位英文、数字、短横线或下划线）、"
                          "title（最多 128 字）、布尔值 autoShare、可选分类 categories、自动发布 autoPublish 及 paths（1 至 1000 个文件路径）")
+        if "scheduledAt" in job:
+            stamp = job["scheduledAt"]
+            if (not job.get("autoPublish") or not isinstance(stamp, str)
+                    or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:[.][0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})", stamp)):
+                parser.error("scheduledAt 要求开启自动发布，并使用带时区的 RFC 3339 时间")
+            try:
+                datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            except ValueError:
+                parser.error("请检查 scheduledAt 的日期和时间")
         queues.setdefault(job["warehouseId"], []).append(job)
     with ThreadPoolExecutor(max_workers=4) as workers:
         results = [workers.submit(run_queue, args, w, batch) for w, batch in queues.items()]

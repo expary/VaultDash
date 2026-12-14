@@ -6,7 +6,7 @@
 
 ## Done
 
-- [Telegram 频道与群组视频发布](done/telegram-channel-group-publishing.md)（2026-12-14）一个 Bot 收件、一个群存原件，按订阅和模板向频道评论或群内回复分发视频，支持定时、去重和中断恢复。
+- [Telegram 频道与群组视频发布](done/telegram-channel-group-publishing.md)（2026-12-14）一个 Bot 收件、一个群存原件，按指定或全部分类向频道评论或群内回复分发视频，支持 Bot 多选、仅入库、定时、去重和中断恢复。
 - [Bot 与 TG 文件管理弹窗和右侧抽屉](done/telegram-detail-layout.md)（2026-12-14）统一弹层标准和生成模板，资源详情优先展示目录，设置按用途分组。
 - [Bot 管理和 TG 文件管理统一排版](done/telegram-management-layout.md)（2026-12-14）共用固定列、紧凑样式和操作菜单，按分享统计领取人数，新增浏览器回归检查与开发示例。
 - [Telegram 批量上传与接口管理](done/telegram-batch-guide.md)（2026-12-14）移除上传任务标签，隐藏撤销密钥，精简列表，新增弹窗文档、账号上传示例和脚本结果查询。

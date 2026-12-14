@@ -10,12 +10,12 @@
     <template #actions="{ row, bot }"><el-button link type="primary" @click="composer.open(row, bot)">编排与发布</el-button></template>
   </FileList>
   <PublishComposer ref="composer" @saved="list.load()" @submitted="submitted" />
-  <el-dialog v-model="guide" title="从一个仓库分发到多个目标" class="mg-dialog" width="min(480px, 94vw)" append-to-body align-center>
+  <el-dialog v-model="guide" title="从一个仓库分发到多个目标" class="mg-dialog" append-to-body align-center>
     <ol class="publish-guide">
       <li>选择同一个 Bot。在「发布目标」中添加已核验的群组或频道。频道需要一个绑定的讨论组和运行中的文件接收器。</li>
-      <li>创建资源分类和发布模板。在「分发规则」中为每个目标选择一个模板和要接收的分类。</li>
-      <li>例如发送 <code>/new 海岛日记 #旅行 #摄影</code>，再上传预览图与视频，用 <code>/done</code> 保存。也可以在此页面为已有合集选择分类。</li>
-      <li>点「编排与发布」检查文案，选择目标后立即排队或定时发布。同一目标命中多次只发一份。自动发布仅对明确启用的订阅生效。</li>
+      <li>创建资源分类和发布模板。在「分发规则」中为每个目标选择模板，订阅指定分类或全部分类。未分类的合集不会自动发布。</li>
+      <li>在 Bot 中发送 <code>/new 海岛日记</code>，点「选择分类」或在标题中写 <code>#旅行 #摄影</code>。上传预览图与视频后用 <code>/done</code> 保存。点「仅入库」可跳过本次自动发布。</li>
+      <li>已有合集可点「编排与发布」选择分类、检查文案，选择目标后立即排队或定时发布。同一目标命中多次只发一份。自动发布仅对明确启用的订阅生效。</li>
     </ol>
   </el-dialog>
 </template>

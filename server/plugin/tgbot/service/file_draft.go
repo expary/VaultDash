@@ -65,23 +65,42 @@ func (s *TgBotService) showDraft(ctx context.Context, token string, d model.TgFi
 	} else {
 		text += "\n请发送文件、图片、视频或文字。全部发送后，点击保存合集。"
 	}
-	if d.AppendTo == 0 && d.Album == "" && strings.Contains(r.Title, "#") {
-		text += "\n标题含分类标签。保存时，已启用自动发布的匹配订阅会直接入队。"
-	}
 	key := func(label, cmd string) fileButton { return fileAction(label, fmt.Sprintf("in:%s:%d", cmd, d.ID)) }
-	keys := fileKeys{{key("查看目录", "preview")}, {key("取消收录", "cancel"), key("保存合集", "done")}}
+	keys := fileKeys{{key("查看目录", "preview")}}
 	if d.AppendTo == 0 {
 		keys[0] = append(keys[0], key("编辑标题", "title"))
+		if d.Album == "" {
+			cats, err := draftCategories(db, d, r)
+			if err != nil {
+				return err
+			}
+			if len(cats.options) > 0 {
+				text += "\n分类　" + cats.labels()
+				if len(cats.ids) > 0 {
+					text += "\n保存合集会触发匹配的自动发布订阅。仅入库仍会生成分享链接。"
+				}
+				keys = append(keys, []fileButton{key("选择分类", "cats.0"), key("仅入库", "store")})
+			}
+		}
 	}
+	keys = append(keys, []fileButton{key("取消收录", "cancel"), key("保存合集", "done")})
+	return s.displayDraft(ctx, token, d, text, keys)
+}
+
+func (s *TgBotService) displayDraft(ctx context.Context, token string, d model.TgFileDraft, text string, keys fileKeys) error {
 	id := s.fileNotice(ctx, token, d.SourceChatID, d.NoticeID, text, keys)
-	changes := map[string]any{"displayed_at": time.Now().UTC()}
+	changes := map[string]any{"displayed_at": d.UpdatedAt}
 	if id != 0 {
 		changes["notice_id"] = id
 	}
-	return fileResult(db.Model(&d).UpdateColumns(changes).Error)
+	return fileResult(s.db.WithContext(ctx).Model(&d).UpdateColumns(changes).Error)
 }
 
 func (s *TgBotService) finishDraft(ctx context.Context, bot model.TgBot, cfg model.TgFileConfig, token string, d model.TgFileDraft) error {
+	return s.saveDraft(ctx, bot, cfg, token, d, true)
+}
+
+func (s *TgBotService) saveDraft(ctx context.Context, bot model.TgBot, cfg model.TgFileConfig, token string, d model.TgFileDraft, automatic bool) error {
 	db := s.db.WithContext(ctx)
 	var r model.TgResource
 	var share model.TgShare
@@ -160,8 +179,12 @@ func (s *TgBotService) finishDraft(ctx context.Context, bot model.TgBot, cfg mod
 		if err := mutationResult(tx.Model(&r).Select("Status", "FileCount", "TotalSize", "UpdatedAt").Updates(&r)); err != nil {
 			return err
 		}
-		if d.AppendTo == 0 && d.Album == "" && strings.Contains(r.Title, "#") {
-			return prepareNewPublish(tx, r, nil, true)
+		if d.AppendTo == 0 && d.Album == "" && (d.PublishCategoriesSet || strings.Contains(r.Title, "#")) {
+			var explicit []uint
+			if d.PublishCategoriesSet {
+				explicit = append([]uint{}, d.PublishCategoryIDs...)
+			}
+			return prepareNewPublish(tx, r, explicit, automatic, nil)
 		}
 		return nil
 	})
@@ -179,7 +202,9 @@ func (s *TgBotService) finishDraft(ctx context.Context, bot model.TgBot, cfg mod
 		return nil
 	}
 	text := fileSummary(r, "已保存") + "\n分享 ID <code>" + html.EscapeString(share.Code) + "</code>"
-	if d.AppendTo == 0 && d.Album == "" && strings.Contains(r.Title, "#") {
+	if !automatic {
+		text += "\n已仅入库，可在后台「待发布」中编排。"
+	} else if d.AppendTo == 0 && d.Album == "" && (d.PublishCategoriesSet || strings.Contains(r.Title, "#")) {
 		var jobs int64
 		if publishScope(db.Model(&model.TgPublishTask{}), bot.OwnerID, bot.ID).Where("resource_id = ? AND automatic = ?", r.ID, true).Count(&jobs).Error == nil {
 			if jobs > 0 {

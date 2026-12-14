@@ -30,11 +30,11 @@ const keys = ['课程归档接口', '摄影归档'].map((name, i) => ({
   ID: i + 1, name, warehouseId: 1, botRecordId: 1, warehouseName: warehouses[i].name, allowedIps: ['127.0.0.1/32'],
   lastUsedAt: i ? now : null, createdAt: now, success: !i, keyId: i + 1, action: i ? 'completeTgUploadTask' : 'createTgUploadTask', address: '127.0.0.1'
 }))
-const publishTarget = { ID: 10, botRecordId: 1, title: '旅行摄影频道', chatId: '-100123', type: 'channel', discussionId: '-100456', discussionTitle: '旅行摄影讨论组', enabled: true, updatedAt: now }
+const publishTarget = { ID: 10, botRecordId: 1, title: '旅行摄影频道', chatId: '-1001234567890', type: 'channel', discussionId: '-1009876543210', discussionTitle: '旅行摄影讨论组', enabled: true, updatedAt: now }
 const publishTemplate = { ID: 6, botRecordId: 1, name: '摄影专题', body: '{标题}\n{描述}', mode: 'video', photoCount: 3, videoLimit: 2, intervalSeconds: 3, protect: true, updatedAt: now }
 const publishCategory = { ID: 1, botRecordId: 1, name: '摄影', createdAt: now, updatedAt: now }
 const publishRule = { ID: 11, botRecordId: 1, targetId: 10, targetTitle: publishTarget.title, templateId: 6, templateName: publishTemplate.name, categories: ['摄影'], categoryIds: [1], enabled: true, automatic: false, updatedAt: now }
-const publishTask = { ...publishRule, title: titles[0], chatId: publishTarget.chatId, discussionId: publishTarget.discussionId, mode: 'video', photoIds: [1, 2], videoIds: [3], sentVideos: 0, caption: titles[0], scheduledAt: now, status: 'failed', lastError: '目标已停用' }
+const publishTask = { ...publishRule, resourceId: 26, title: titles[0], chatId: publishTarget.chatId, discussionId: publishTarget.discussionId, mode: 'video', photoIds: [1, 2], videoIds: [3], sentVideos: 0, caption: titles[0], scheduledAt: now, status: 'failed', lastError: '目标已停用' }
 const lists = {
   getTgPublishResourceList: items.map((item, i) => ({ ...item, categories: i % 2 ? [] : ['摄影', '旅行'], taskCount: i % 3 })),
   getTgPublishCategoryList: [publishCategory], getTgPublishTargetList: [publishTarget], getTgPublishTemplateList: [publishTemplate],
@@ -47,16 +47,46 @@ const lists = {
   getTgDeliveryList: items.map((r, i) => ({ ...r, status: i === 2 ? 'failed' : i === 3 ? 'partial' : 'success' })),
   getTgUploadKeyList: keys, getTgUploadCallList: keys, getTgUploadApplicationList: [{ ID: 99, name: "用户示例", username: "demo", userId: "1234567890", createdAt: now }]
 }
+// 隔离测试用的两张 JPEG，供勾选、排序和目标预览共用。
+function previewPhoto(id) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 360
+  canvas.height = 260
+  const ctx = canvas.getContext('2d')
+  const sky = ctx.createLinearGradient(0, 0, 0, 210)
+  sky.addColorStop(0, id === 1 ? '#6ea2bc' : '#998eaf')
+  sky.addColorStop(1, id === 1 ? '#f4ebd3' : '#f8c598')
+  ctx.fillStyle = sky
+  ctx.fillRect(0, 0, 360, 260)
+  ctx.fillStyle = '#fff1cb'
+  ctx.beginPath()
+  ctx.arc(id === 1 ? 250 : 110, 86, 29, 0, Math.PI * 2)
+  ctx.fill()
+  const ridges = id === 1 ? ['#9bb8bd', '#638b99', '#376477', '#244351'] : ['#c09599', '#96778a', '#6b5875', '#433955']
+  ridges.forEach((color, i) => {
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.moveTo(0, 260)
+    for (let x = 0; x <= 360; x++) {
+      const y = 113 + i * 33 + 25 * Math.cos(x / 48 + i * 3 + id * 4) + 9 * Math.sin(x / 19 + i) + 2 * Math.sin(x / 3)
+      ctx.lineTo(x, y)
+    }
+    ctx.lineTo(360, 260)
+    ctx.fill()
+  })
+  return canvas.toDataURL('image/jpeg').split(',')[1]
+}
+
 export default async function request({ url, params, data }) {
   const method = url.split('/').pop()
   if (method === 'previewTgPublish') {
     const content = data.content || { title: titles[0], description: '冬季旅行实拍', categoryIds: [1], photoIds: [1, 2], videoIds: [3] }
     const media = ['photo', 'photo', 'video'].map((kind, i) => ({ ID: i + 1, position: i + 1, kind, name: ['海岸', '松林', '摄影技巧.mp4'][i], fileSize: 1048576 }))
     const route = { ...publishTask, discussionTitle: publishTarget.discussionTitle, ...content, caption: content.title + '\n' + content.description }
-    const routes = content.categoryIds.length ? [route, { ...route, targetId: 12, targetTitle: '另一个群组', blocked: '目标或订阅已停用' }] : []
+    const routes = content.categoryIds.length ? [route, { ...route, targetId: 12, targetTitle: '旅行交流小组', chatId: '-1001111222233', discussionId: '', blocked: '目标或订阅已停用' }] : []
     return { code: 0, data: { content, categories: [publishCategory], routes, media, version: 'a'.repeat(64) } }
   }
-  if (method === 'getTgPublishThumbnail') return { code: 0, data: '' }
+  if (method === 'getTgPublishThumbnail') return { code: 0, data: previewPhoto(params.id) }
   if (/^(save|submit|update)TgPublish/.test(method)) {
     window.publishRequest = JSON.parse(JSON.stringify({ method, data }))
     return { code: 0 }

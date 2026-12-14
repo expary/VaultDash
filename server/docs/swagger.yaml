@@ -1820,6 +1820,8 @@ definitions:
     type: object
   request.TgPublishRuleReq:
     properties:
+      allCategories:
+        type: boolean
       automatic:
         type: boolean
       botRecordId:
@@ -1828,7 +1830,6 @@ definitions:
         items:
           type: integer
         maxItems: 100
-        minItems: 1
         type: array
       enabled:
         type: boolean
@@ -1840,7 +1841,6 @@ definitions:
         type: integer
     required:
     - botRecordId
-    - categoryIds
     - targetId
     - templateId
     type: object
@@ -2033,6 +2033,8 @@ definitions:
         type: array
       requestId:
         maxLength: 80
+        type: string
+      scheduledAt:
         type: string
       title:
         maxLength: 128
@@ -2426,6 +2428,8 @@ definitions:
     properties:
       ID:
         type: integer
+      allCategories:
+        type: boolean
       automatic:
         type: boolean
       botRecordId:
@@ -2608,6 +2612,8 @@ definitions:
         type: string
       resourceId:
         type: integer
+      scheduledAt:
+        type: string
       sentFiles:
         type: integer
       shareId:

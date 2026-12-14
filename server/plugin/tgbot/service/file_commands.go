@@ -37,7 +37,7 @@ func (s *TgBotService) syncFileCommands(ctx context.Context, token string) strin
 	return "synced"
 }
 
-const fileHelp = "<b>文件收录</b>\n\n/new 标题　创建合集\n/title 新标题　修改标题\n/preview　查看目录\n/done　保存并分享\n/cancel　取消收录\n/list　查看最近合集\n/append 分享ID　向已有合集追加文件\n分享 ID 是分享链接中 start= 后以 R_ 开头的完整内容。"
+const fileHelp = "<b>文件收录</b>\n\n/new 标题　创建合集\n/title 新标题　修改标题\n/preview　查看目录\n/done　保存并分享，匹配自动发布订阅\n新建合集可点击「选择分类」，或用「仅入库」跳过发布。\n/cancel　取消收录\n/list　查看最近合集\n/append 分享ID　向已有合集追加文件\n分享 ID 是分享链接中 start= 后以 R_ 开头的完整内容。"
 
 const fileRecipientHelp = "<b>文件领取</b>\n\n打开分享链接，点击「开始」即可领取文件。没有链接时，请向分享者索取。"
 

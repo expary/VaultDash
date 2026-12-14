@@ -163,20 +163,22 @@ func (TgShare) TableName() string { return "telegram_shares" }
 
 // TgFileDraft 使用单独的资源接收追加内容，确认后再原子合并到目标合集。
 type TgFileDraft struct {
-	DisplayedAt  *time.Time
-	ID           uint `gorm:"primaryKey"`
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-	OwnerID      uint `gorm:"not null;index"`
-	BotRecordID  uint `gorm:"not null;uniqueIndex:idx_file_session"`
-	WarehouseID  uint `gorm:"not null;index"`
-	ResourceID   uint `gorm:"not null;uniqueIndex"`
-	AppendTo     uint
-	AppendCode   string `gorm:"size:48" json:"-"`
-	SourceChatID string `gorm:"size:20;not null;uniqueIndex:idx_file_session"`
-	UserID       string `gorm:"size:20;not null;uniqueIndex:idx_file_session"`
-	Album        string `gorm:"size:80;not null;uniqueIndex:idx_file_session"`
-	NoticeID     int64
+	DisplayedAt          *time.Time
+	ID                   uint `gorm:"primaryKey"`
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	OwnerID              uint `gorm:"not null;index"`
+	BotRecordID          uint `gorm:"not null;uniqueIndex:idx_file_session"`
+	WarehouseID          uint `gorm:"not null;index"`
+	ResourceID           uint `gorm:"not null;uniqueIndex"`
+	AppendTo             uint
+	AppendCode           string `gorm:"size:48" json:"-"`
+	SourceChatID         string `gorm:"size:20;not null;uniqueIndex:idx_file_session"`
+	UserID               string `gorm:"size:20;not null;uniqueIndex:idx_file_session"`
+	Album                string `gorm:"size:80;not null;uniqueIndex:idx_file_session"`
+	NoticeID             int64
+	PublishCategoryIDs   []uint `gorm:"serializer:json;type:text"`
+	PublishCategoriesSet bool   `gorm:"not null;default:false"`
 }
 
 func (TgFileDraft) TableName() string { return "telegram_file_drafts" }

@@ -13025,11 +13025,13 @@
             "type": "object",
             "required": [
                 "botRecordId",
-                "categoryIds",
                 "targetId",
                 "templateId"
             ],
             "properties": {
+                "allCategories": {
+                    "type": "boolean"
+                },
                 "automatic": {
                     "type": "boolean"
                 },
@@ -13039,7 +13041,6 @@
                 "categoryIds": {
                     "type": "array",
                     "maxItems": 100,
-                    "minItems": 1,
                     "items": {
                         "type": "integer"
                     }
@@ -13332,6 +13333,9 @@
                 "requestId": {
                     "type": "string",
                     "maxLength": 80
+                },
+                "scheduledAt": {
+                    "type": "string"
                 },
                 "title": {
                     "type": "string",
@@ -13920,6 +13924,9 @@
                 "ID": {
                     "type": "integer"
                 },
+                "allCategories": {
+                    "type": "boolean"
+                },
                 "automatic": {
                     "type": "boolean"
                 },
@@ -14194,6 +14201,9 @@
                 },
                 "resourceId": {
                     "type": "integer"
+                },
+                "scheduledAt": {
+                    "type": "string"
                 },
                 "sentFiles": {
                     "type": "integer"

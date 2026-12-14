@@ -360,8 +360,20 @@ func TestPublishScriptOptIn(t *testing.T) {
 	_, err = f.s.CreateTgUploadTask(ctx, actor, in)
 	require.Error(t, err)
 	in.Categories = []string{"摄影"}
+	past := time.Now().Add(-time.Minute)
+	in.ScheduledAt = &past
+	_, err = f.s.CreateTgUploadTask(ctx, actor, in)
+	require.Error(t, err)
+	future := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	in.ScheduledAt, in.AutoPublish = &future, false
+	_, err = f.s.CreateTgUploadTask(ctx, actor, in)
+	require.Error(t, err)
+	in.ScheduledAt = nil
 	for i, auto := range []bool{false, true} {
 		in.AutoPublish = auto
+		if auto {
+			in.ScheduledAt = &future
+		}
 		in.RequestID = fmt.Sprintf("test-script-%d", i)
 		result, err := f.s.CreateTgUploadTask(ctx, actor, in)
 		require.NoError(t, err)
@@ -385,7 +397,11 @@ func TestPublishScriptOptIn(t *testing.T) {
 		require.NoError(t, db.Model(&model.TgPublishTask{}).Where("resource_id = ?", task.ResourceID).Count(&n).Error)
 		require.EqualValues(t, i, n)
 	}
-	require.True(t, f.task(group.ID).Automatic)
+	queued := f.task(group.ID)
+	require.True(t, queued.Automatic)
+	require.True(t, future.Equal(queued.ScheduledAt))
+	require.True(t, future.Equal(queued.NextAt))
+	require.False(t, f.s.claimPublish(ctx, &queued))
 }
 
 func TestPublishLinkSelectionAndStalePreview(t *testing.T) {

@@ -100,12 +100,12 @@ func TestPublishReceiverLinkAndDisable(t *testing.T) {
 	_, err := createDefaultShare(db, f.cfg, f.r.ID)
 	require.NoError(t, err)
 	require.NoError(t, db.Model(&f.cfg).UpdateColumns(map[string]any{"enabled": false, "status": "stopped"}).Error)
-	require.NoError(t, prepareNewPublish(db, f.r, f.cats, true))
+	require.NoError(t, prepareNewPublish(db, f.r, f.cats, true, nil))
 	var n int64
 	require.NoError(t, db.Model(&model.TgPublishTask{}).Count(&n).Error)
 	require.Zero(t, n)
 	require.NoError(t, db.Model(&f.cfg).UpdateColumns(map[string]any{"enabled": true, "status": "starting"}).Error)
-	require.NoError(t, prepareNewPublish(db, f.r, f.cats, true))
+	require.NoError(t, prepareNewPublish(db, f.r, f.cats, true, nil))
 	require.Equal(t, "queued", f.step(group.ID).Status)
 	require.NoError(t, db.Model(&f.cfg).UpdateColumn("status", "running").Error)
 	// Telegram 权限核验期间停用接收器，最后一次检查必须拦住发送。
@@ -135,7 +135,7 @@ func TestPublishSchedulerRecoversPersistedTasks(t *testing.T) {
 	_, err = createDefaultShare(db, f.cfg, f.r.ID)
 	require.NoError(t, err)
 	require.NoError(t, db.Model(&f.cfg).UpdateColumn("status", "starting").Error)
-	require.NoError(t, prepareNewPublish(db, f.r, f.cats, true))
+	require.NoError(t, prepareNewPublish(db, f.r, f.cats, true, nil))
 	task, later := f.task(group.ID), f.task(future.ID)
 	require.NoError(t, db.Model(&later).UpdateColumn("next_at", time.Now().UTC().Add(time.Hour)).Error)
 

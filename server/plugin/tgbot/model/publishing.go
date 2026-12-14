@@ -50,16 +50,17 @@ func (TgPublishTemplate) TableName() string { return "telegram_publish_templates
 
 // 一个目标只有一条订阅，匹配多个分类时使用同一模板，避免冲突和重复发送。
 type TgPublishRule struct {
-	ID          uint      `gorm:"primaryKey" json:"ID"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
-	OwnerID     uint      `gorm:"not null;index" json:"-"`
-	BotRecordID uint      `gorm:"not null;index" json:"botRecordId"`
-	TargetID    uint      `gorm:"not null;uniqueIndex" json:"targetId"`
-	TemplateID  uint      `gorm:"not null;index" json:"templateId"`
-	CategoryIDs []uint    `gorm:"serializer:json;type:text" json:"categoryIds"`
-	Automatic   bool      `json:"automatic"`
-	Enabled     bool      `json:"enabled"`
+	ID            uint      `gorm:"primaryKey" json:"ID"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
+	OwnerID       uint      `gorm:"not null;index" json:"-"`
+	BotRecordID   uint      `gorm:"not null;index" json:"botRecordId"`
+	TargetID      uint      `gorm:"not null;uniqueIndex" json:"targetId"`
+	TemplateID    uint      `gorm:"not null;index" json:"templateId"`
+	CategoryIDs   []uint    `gorm:"serializer:json;type:text" json:"categoryIds"`
+	AllCategories bool      `gorm:"not null;default:false" json:"allCategories"`
+	Automatic     bool      `json:"automatic"`
+	Enabled       bool      `json:"enabled"`
 }
 
 func (TgPublishRule) TableName() string { return "telegram_publish_rules" }

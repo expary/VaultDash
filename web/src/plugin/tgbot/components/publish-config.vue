@@ -43,7 +43,7 @@
   const config = {
     categories: {
       list: api.getTgPublishCategoryList, save: api.saveTgPublishCategory, remove: api.deleteTgPublishCategory, icon: CollectionTag,
-      hint: '在合集标题中用空格分隔标签，例如「海岛日记 #旅行 #摄影」。', empty: '先为收录文件的 Bot 创建分类，再让各个目标订阅。', search: '分类名称或编号',
+      hint: '在 Bot 中点「选择分类」，或在标题中用空格分隔标签，例如「海岛日记 #旅行 #摄影」。', empty: '先为收录文件的 Bot 创建分类，再让各个目标订阅。', search: '分类名称或编号',
       columns: ['分类名称', '所属 Bot', '上传标签', '创建时间']
     },
     templates: {
@@ -58,7 +58,7 @@
     },
     rules: {
       list: api.getTgPublishRuleList, save: api.saveTgPublishRule, remove: api.deleteTgPublishRule, icon: Connection, toggle: true,
-      hint: '每个目标订阅一组分类，命中任意一个即可。默认由你确认后再发。', empty: '为同一个 Bot 添加目标、分类和模板后，即可创建订阅。', search: '目标名称、聊天 ID 或模板',
+      hint: '每个目标可订阅指定分类或全部分类，默认由你确认后再发。', empty: '为同一个 Bot 添加目标、分类和模板后，即可创建订阅。', search: '目标名称、聊天 ID 或模板',
       columns: ['订阅目标', '资源分类', '状态', '发布时机']
     }
   }[props.section]
@@ -66,7 +66,7 @@
   const columns = { name: nameLabel, kind: kindLabel, status: stateLabel, count: metricLabel, actions: '操作' }
   const name = row => row.name || row.title || row.targetTitle
   function kind(row, bot) {
-    if (props.section === 'rules') return row.categories.join('、')
+    if (props.section === 'rules') return row.allCategories ? '全部分类' : row.categories.join('、')
     if (props.section === 'targets') return row.type === 'channel' ? '频道' : '群组'
     return bot
   }
@@ -80,7 +80,7 @@
     detail.value.open(props.title + '详情', name(row), [
       ['所属 Bot', bot], row.chatId && ['聊天 ID', row.chatId], row.discussionId && ['讨论组', row.discussionTitle + ' · ' + row.discussionId],
       config.toggle && ['状态', row.enabled ? '已启用' : '已停用'], row.templateName && ['发布模板', row.templateName],
-      row.categories && ['订阅分类', row.categories.join('、')], [metricLabel, metric(row)], row.body && ['文案', row.body],
+      row.categories && ['订阅分类', row.allCategories ? '全部分类（含以后新增的分类）' : kind(row, bot), 'wide'], [metricLabel, metric(row)], row.body && ['文案', row.body, 'wide'],
       row.body && ['回复视频', row.mode === 'link' ? '只发链接' : row.videoLimit ? '前 ' + row.videoLimit + ' 个' : '全部所选视频'],
       row.body && ['发送间隔', row.intervalSeconds + ' 秒'], row.body && ['内容保护', row.protect ? '已开启' : '已关闭'],
       ['更新时间', fileDate(row.updatedAt)]

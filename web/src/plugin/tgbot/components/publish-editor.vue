@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" class="mg-dialog" :title="(form.id ? '编辑' : '新增') + title" width="min(540px, 94vw)" append-to-body align-center destroy-on-close
+  <el-dialog v-model="visible" class="mg-dialog" :title="(form.id ? '编辑' : '新增') + title" append-to-body align-center destroy-on-close
     :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving" @closed="seq++">
     <el-form label-position="top" class="publish-form" :disabled="saving" @submit.prevent="submit">
       <el-form-item label="所属 Bot" required>
@@ -28,6 +28,7 @@
           <el-input v-model="form.body" type="textarea" :rows="4" maxlength="1024" show-word-limit />
           <div class="variables"><el-button v-for="tag in tags" :key="tag" link type="primary" @click="form.body += tag">{{ tag }}</el-button></div>
         </el-form-item>
+        <p>用 {纯标题} 可隐藏标题中已识别的分类标签，保留其他文字。</p>
         <p v-if="form.mode === 'link'">文案需要包含 {链接}。使用合集最近创建且可领取的分享链接，不会在下方回复视频。</p>
         <div class="limits">
           <el-form-item label="预览图上限"><el-input-number v-model="form.photoCount" :min="1" :max="10" :precision="0" /></el-form-item>
@@ -42,8 +43,10 @@
             <el-option v-for="opt in targets" :key="opt.ID" :label="opt.title + ' (' + opt.chatId + ')'" :value="opt.ID" />
           </el-select>
         </el-form-item>
-        <el-form-item label="订阅分类（命中任意一个）" required>
-          <el-select v-model="form.categoryIds" multiple filterable :multiple-limit="100" :loading="loading" placeholder="选择一个或多个分类">
+        <el-form-item label="订阅分类" required>
+          <el-checkbox v-model="form.allCategories">订阅全部分类（含以后新增的分类）</el-checkbox>
+          <small v-if="form.allCategories">未分类的合集不会匹配此订阅。</small>
+          <el-select v-else v-model="form.categoryIds" multiple filterable :multiple-limit="100" :loading="loading" placeholder="选择一个或多个分类，命中任意一个即可">
             <el-option v-for="opt in categories" :key="opt.ID" :label="opt.name" :value="opt.ID" />
           </el-select>
         </el-form-item>
@@ -53,7 +56,7 @@
           </el-select>
         </el-form-item>
         <el-checkbox v-model="form.automatic">新合集符合规则时自动发布</el-checkbox>
-        <p>默认在「待发布」确认。开启后，带分类标签并用 /done 保存的新合集，以及显式请求自动发布的脚本任务，会直接进入队列。不会补发历史合集。</p>
+        <p>默认在「待发布」确认。开启后，在 Bot 中选好分类并保存的新合集，以及明确开启自动发布的脚本任务，会直接进入队列。「仅入库」和历史合集不会自动发布。</p>
       </template>
       <el-checkbox v-if="['targets', 'rules'].includes(section)" v-model="form.enabled">启用{{ title }}</el-checkbox>
     </el-form>
@@ -77,13 +80,13 @@
   const visible = ref(false), saving = ref(false), loading = ref(false), failed = ref(false)
   const bots = ref([]), groups = ref([]), targets = ref([]), categories = ref([]), templates = ref([])
   const form = ref({})
-  const tags = ['{标题}', '{描述}', '{分类}', '{视频数}', '{大小}', '{链接}']
+  const tags = ['{标题}', '{纯标题}', '{描述}', '{分类}', '{视频数}', '{大小}', '{链接}']
   let seq = 0
   const valid = computed(() => {
     const f = form.value
     if (!f.botRecordId) return false
     if (props.section === 'targets') return !!f.chatId
-    if (props.section === 'rules') return !!(f.targetId && f.categoryIds?.length && f.templateId)
+    if (props.section === 'rules') return !!(f.targetId && (f.allCategories || f.categoryIds?.length) && f.templateId)
     if (props.section === 'templates') return !!(f.name && f.body?.trim() && f.photoCount && f.intervalSeconds && (f.mode !== 'link' || f.body.includes('{链接}')))
     return !!f.name
   })
@@ -91,14 +94,14 @@
     if (!options?.length) return ElMessage.warning('请先添加 Bot，或稍后重试')
     bots.value = options
     form.value = row ? { ...row, id: row.ID, categoryIds: [...(row.categoryIds || [])] } : {
-      botRecordId: options.length === 1 ? options[0].ID : undefined, name: '', enabled: true, automatic: false, categoryIds: [],
+      botRecordId: options.length === 1 ? options[0].ID : undefined, name: '', enabled: true, automatic: false, allCategories: false, categoryIds: [],
       mode: 'video', body: '{标题}\n{描述}', photoCount: 3, videoLimit: 0, intervalSeconds: 3, protect: true
     }
     visible.value = true
     load()
   }
   function resetBot() {
-    Object.assign(form.value, { chatId: undefined, targetId: undefined, templateId: undefined, categoryIds: [] })
+    Object.assign(form.value, { chatId: undefined, targetId: undefined, templateId: undefined, allCategories: false, categoryIds: [] })
     load()
   }
   async function load() {
@@ -132,8 +135,11 @@
     saving.value = true
     try {
       const f = form.value
-      if (props.section === 'rules' && f.automatic && f.enabled && !await confirmFileAction('启用自动发布', '符合此订阅的新合集会直接发往所选目标，无需逐次确认。', '启用并保存')) return
-      const result = await props.save(f)
+      if (props.section === 'rules' && f.automatic && f.enabled) {
+        const scope = f.allCategories ? '所有已分类的新合集（包括以后新增的分类）' : '匹配所选分类的新合集'
+        if (!await confirmFileAction('启用自动发布', scope + '会直接发往所选目标，无需逐次确认。', '启用并保存')) return
+      }
+      const result = await props.save(f.allCategories ? { ...f, categoryIds: [] } : f)
       if (result.code !== 0) return
       visible.value = false
       ElMessage.success(props.title + '已保存')
@@ -144,7 +150,8 @@
 </script>
 
 <style scoped>
-  .publish-form { max-height: 66vh; padding: 0 4px; overflow: auto; overflow-wrap: anywhere }
+  .publish-form { overflow-wrap: anywhere }
+  .publish-form small { display: block; width: 100%; line-height: 1.6; color: var(--mg-muted) }
   .publish-form p { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; margin: 4px 0 12px }
   .publish-form .el-form-item { margin-bottom: 14px }
   .publish-form .variables, .publish-form .limits { display: flex; flex-wrap: wrap; gap: 6px 12px }

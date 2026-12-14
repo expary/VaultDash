@@ -134,6 +134,13 @@ func (s *TgBotService) CreateTgUploadTask(ctx context.Context, a UploadActor, in
 		return s.GetTgUploadTask(ctx, a, old.ID)
 	}
 	task := model.TgUploadTask{OwnerID: a.OwnerID, BotRecordID: b.ID, WarehouseID: w.ID, KeyID: a.KeyID, RequestID: in.RequestID, Manifest: digest, Title: strings.TrimSpace(in.Title), Source: "chunk", Status: "receiving", FileCount: len(in.Files) + len(in.Items), AutoShare: autoShare, NextAt: time.Now().UTC()}
+	if in.ScheduledAt != nil {
+		if !in.AutoPublish || !in.ScheduledAt.After(time.Now()) {
+			return empty, errors.New("定时发布需要开启自动发布并选择未来时间")
+		}
+		at := in.ScheduledAt.UTC()
+		task.ScheduledAt = &at
+	}
 	if in.AutoPublish && len(in.Categories) == 0 {
 		return empty, errors.New("自动发布需要明确指定分类")
 	}

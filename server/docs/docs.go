@@ -13037,11 +13037,13 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "botRecordId",
-                "categoryIds",
                 "targetId",
                 "templateId"
             ],
             "properties": {
+                "allCategories": {
+                    "type": "boolean"
+                },
                 "automatic": {
                     "type": "boolean"
                 },
@@ -13051,7 +13053,6 @@ const docTemplate = `{
                 "categoryIds": {
                     "type": "array",
                     "maxItems": 100,
-                    "minItems": 1,
                     "items": {
                         "type": "integer"
                     }
@@ -13344,6 +13345,9 @@ const docTemplate = `{
                 "requestId": {
                     "type": "string",
                     "maxLength": 80
+                },
+                "scheduledAt": {
+                    "type": "string"
                 },
                 "title": {
                     "type": "string",
@@ -13932,6 +13936,9 @@ const docTemplate = `{
                 "ID": {
                     "type": "integer"
                 },
+                "allCategories": {
+                    "type": "boolean"
+                },
                 "automatic": {
                     "type": "boolean"
                 },
@@ -14206,6 +14213,9 @@ const docTemplate = `{
                 },
                 "resourceId": {
                     "type": "integer"
+                },
+                "scheduledAt": {
+                    "type": "string"
                 },
                 "sentFiles": {
                     "type": "integer"

@@ -174,6 +174,15 @@ func (p *publishPlan) loadAvailability(db *gorm.DB, automatic bool) error {
 	return nil
 }
 
+func publishPlainTitle(title string, categories []model.TgPublishCategory) string {
+	known := make(map[string]bool, len(categories))
+	for _, c := range categories {
+		known["#"+c.Name] = true
+	}
+	words := strings.Fields(title)
+	return strings.Join(slices.DeleteFunc(words, func(word string) bool { return known[word] }), " ")
+}
+
 func (p *publishPlan) route(rule model.TgPublishRule, t model.TgPublishTarget, tpl model.TgPublishTemplate, matched []uint, used map[string]bool) res.TgPublishRoute {
 	c := p.preview.Content
 	r := res.TgPublishRoute{
@@ -192,7 +201,7 @@ func (p *publishPlan) route(rule model.TgPublishRule, t model.TgPublishTarget, t
 		}
 	}
 	r.Caption = strings.TrimSpace(strings.NewReplacer(
-		"{标题}", c.Title, "{描述}", c.Description,
+		"{标题}", c.Title, "{纯标题}", publishPlainTitle(c.Title, p.preview.Categories), "{描述}", c.Description,
 		"{分类}", strings.Join(publishNames(p.preview.Categories, c.CategoryIDs), "、"),
 		"{视频数}", strconv.Itoa(len(c.VideoIDs)), "{大小}", fileBytes(p.resource.TotalSize), "{链接}", p.url,
 	).Replace(tpl.Body))
@@ -215,6 +224,19 @@ func (p *publishPlan) route(rule model.TgPublishRule, t model.TgPublishTarget, t
 		r.Blocked = "请检查文案，不能为空或超过 1024 个字符"
 	}
 	return r
+}
+
+func matchPublishCategories(rule model.TgPublishRule, categories []uint) []uint {
+	if rule.AllCategories {
+		return categories
+	}
+	var matched []uint
+	for _, id := range rule.CategoryIDs {
+		if slices.Contains(categories, id) {
+			matched = append(matched, id)
+		}
+	}
+	return matched
 }
 
 func (p *publishPlan) buildRoutes(db *gorm.DB) error {
@@ -246,12 +268,7 @@ func (p *publishPlan) buildRoutes(db *gorm.DB) error {
 	v.Routes = []res.TgPublishRoute{}
 	discussions := map[string]bool{}
 	for _, rule := range rules {
-		var matched []uint
-		for _, id := range rule.CategoryIDs {
-			if slices.Contains(v.Content.CategoryIDs, id) {
-				matched = append(matched, id)
-			}
-		}
+		matched := matchPublishCategories(rule, v.Content.CategoryIDs)
 		t, tpl := dest[rule.TargetID], formats[rule.TemplateID]
 		if len(matched) == 0 || t.ID == 0 || tpl.ID == 0 {
 			continue
@@ -387,7 +404,7 @@ func (s *TgBotService) SubmitTgPublish(ctx context.Context, owner uint, in reque
 }
 
 // 只在新合集确认时执行一次。自动收录、追加、编辑和历史资源不回扫，避免误发。
-func prepareNewPublish(tx *gorm.DB, r model.TgResource, explicit []uint, automatic bool) error {
+func prepareNewPublish(tx *gorm.DB, r model.TgResource, explicit []uint, automatic bool, scheduledAt *time.Time) error {
 	p := publishPlan{resource: r}
 	if err := p.loadContent(tx, nil); err != nil {
 		if errors.Is(err, errStorage) {
@@ -402,13 +419,13 @@ func prepareNewPublish(tx *gorm.DB, r model.TgResource, explicit []uint, automat
 			return nil
 		}
 	}
-	if len(p.preview.Content.CategoryIDs) == 0 {
+	if len(p.preview.Content.CategoryIDs) == 0 && explicit == nil {
 		return nil
 	}
 	if err := p.save(tx); err != nil {
 		return err
 	}
-	if !automatic {
+	if !automatic || len(p.preview.Content.CategoryIDs) == 0 {
 		return nil
 	}
 	if err := p.loadAvailability(tx, true); err != nil {
@@ -417,5 +434,9 @@ func prepareNewPublish(tx *gorm.DB, r model.TgResource, explicit []uint, automat
 	if err := p.buildRoutes(tx); err != nil {
 		return err
 	}
-	return p.enqueue(tx, nil, time.Now().UTC(), true)
+	at := time.Now().UTC()
+	if scheduledAt != nil && scheduledAt.After(at) {
+		at = scheduledAt.UTC()
+	}
+	return p.enqueue(tx, nil, at, true)
 }

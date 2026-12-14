@@ -25,13 +25,14 @@ type TgPublishTemplateReq struct {
 	IntervalSeconds int    `json:"intervalSeconds" binding:"min=1,max=3600"`
 }
 type TgPublishRuleReq struct {
-	ID          uint   `json:"id"`
-	BotRecordID uint   `json:"botRecordId" binding:"required"`
-	TargetID    uint   `json:"targetId" binding:"required"`
-	TemplateID  uint   `json:"templateId" binding:"required"`
-	CategoryIDs []uint `json:"categoryIds" binding:"required,min=1,max=100,dive,gt=0"`
-	Enabled     bool   `json:"enabled"`
-	Automatic   bool   `json:"automatic"`
+	ID            uint   `json:"id"`
+	BotRecordID   uint   `json:"botRecordId" binding:"required"`
+	TargetID      uint   `json:"targetId" binding:"required"`
+	TemplateID    uint   `json:"templateId" binding:"required"`
+	CategoryIDs   []uint `json:"categoryIds" binding:"max=100,dive,gt=0"`
+	AllCategories bool   `json:"allCategories"`
+	Enabled       bool   `json:"enabled"`
+	Automatic     bool   `json:"automatic"`
 }
 type TgPublishContent struct {
 	Title       string `json:"title" binding:"required,max=128"`

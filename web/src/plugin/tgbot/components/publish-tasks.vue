@@ -14,7 +14,12 @@
       <el-button v-else link type="primary" @click="show(row, bot)">详情</el-button>
     </template>
   </FileList>
-  <RecordDetail ref="detail" />
+  <RecordDetail ref="detail">
+    <div v-if="postLink || discussionLink" class="post-links">
+      <el-link v-if="postLink" :href="postLink" target="_blank" rel="noopener noreferrer" type="primary">打开主帖</el-link>
+      <el-link v-if="discussionLink" :href="discussionLink" target="_blank" rel="noopener noreferrer" type="primary">打开讨论组原帖</el-link>
+    </div>
+  </RecordDetail>
 </template>
 
 <script setup>
@@ -26,6 +31,7 @@
   import RecordDetail from '@/components/management/record-detail.vue'
   import FileList from './file-list.vue'
   import { getTgPublishTaskList, updateTgPublishTask } from '../api/tg-publish'
+  import { groupPostLink } from '../utils/group-reference'
   import { confirmFileAction, fileDate } from '../utils/file-library'
 
   defineOptions({ name: 'TgPublishTasks' })
@@ -39,6 +45,7 @@
   const actions = { queued: ['cancel'], waiting: ['cancel'], failed: ['retry', 'cancel'], uncertain: ['confirm', 'resend', 'cancel'] }
   const labels = { confirm: '确认已发送', resend: '确认未发，重新发送', retry: '重试', cancel: '取消任务' }
   const list = ref(), detail = ref(), busy = ref(false), refresh = ref(queue)
+  const postLink = ref(''), discussionLink = ref('')
   const timer = queue && setInterval(() => {
     if (refresh.value && !document.hidden && !busy.value && !list.value?.loading) list.value?.load(true)
   }, 5000)
@@ -48,13 +55,15 @@
     return states[row.status]
   }
   function show(row, bot) {
+    postLink.value = groupPostLink(row.chatId, row.postId)
+    discussionLink.value = groupPostLink(row.discussionId, row.replyId)
     const sent = row.sentVideos + ' / ' + row.videoIds.length
     detail.value.open('发布任务 #' + row.ID, row.title, [
-      ['状态', status(row)], row.lastError && ['处理提示', row.lastError], ['所属 Bot', bot], ['合集编号', row.resourceId],
+      ['状态', status(row)], row.lastError && ['处理提示', row.lastError, 'wide'], ['所属 Bot', bot], ['合集编号', row.resourceId],
       ['发布目标', row.targetTitle + ' · ' + row.chatId], row.discussionId && ['讨论组 ID', row.discussionId],
-      ['命中分类', row.categories.join('、')], ['发布模板', row.templateName], ['来源', row.automatic ? '自动发布' : '人工确认'],
+      ['命中分类', row.categories.join('、'), 'wide'], ['发布模板', row.templateName], ['来源', row.automatic ? '自动发布' : '人工确认'],
       ['预览图', row.photoIds.length + ' 张'], ['主帖 ID', row.postId || '—'], row.mode === 'video' && ['回复消息 ID', row.replyId || '—'],
-      ['回复进度', row.mode === 'link' ? '仅分享链接' : sent], ['发布文案', row.caption], ['计划时间', fileDate(row.scheduledAt)],
+      ['回复进度', row.mode === 'link' ? '仅分享链接' : sent], ['发布文案', row.caption, 'wide'], ['计划时间', fileDate(row.scheduledAt)],
       row.postedAt && ['发帖时间', fileDate(row.postedAt)], ['更新时间', fileDate(row.updatedAt)]
     ])
   }
@@ -67,7 +76,7 @@
       const item = row.postId ? '第 ' + (row.sentVideos + 1) + ' 个视频' : '预览主帖'
       if (action === 'confirm' && !row.postId) {
         const answer = await ElMessageBox.prompt(task + '核对预览主帖后，输入第一张图片的消息 ID。', labels.confirm, {
-          inputPattern: /^[1-9]\d{0,9}$/, inputErrorMessage: '请输入正整数消息 ID', confirmButtonText: '确认并继续', cancelButtonText: '取消'
+          customClass: 'mg-message', inputPattern: /^[1-9]\d{0,9}$/, inputErrorMessage: '请输入正整数消息 ID', confirmButtonText: '确认并继续', cancelButtonText: '取消'
         }).catch(() => null)
         if (!answer) return
         data.messageId = Number(answer.value)
@@ -86,3 +95,7 @@
     } finally { busy.value = false }
   }
 </script>
+
+<style scoped>
+  .post-links { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 16px }
+</style>

@@ -277,7 +277,7 @@ func (s *TgBotService) finishUpload(db *gorm.DB, t model.TgUploadTask, w model.T
 			}
 		}
 		if len(t.PublishCategoryIDs) > 0 {
-			if err := prepareNewPublish(tx, r, t.PublishCategoryIDs, t.AutoPublish); err != nil {
+			if err := prepareNewPublish(tx, r, t.PublishCategoryIDs, t.AutoPublish, t.ScheduledAt); err != nil {
 				return err
 			}
 		}

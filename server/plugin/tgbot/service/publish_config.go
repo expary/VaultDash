@@ -81,7 +81,7 @@ func (s *TgBotService) SaveTgPublishTemplate(ctx context.Context, owner uint, in
 	}
 	for _, v := range publishVariable.FindAllString(in.Body, -1) {
 		switch v {
-		case "{标题}", "{描述}", "{分类}", "{视频数}", "{大小}", "{链接}":
+		case "{标题}", "{纯标题}", "{描述}", "{分类}", "{视频数}", "{大小}", "{链接}":
 		default:
 			return errors.New("模板含有不支持的变量")
 		}
@@ -98,7 +98,12 @@ func (s *TgBotService) SaveTgPublishRule(ctx context.Context, owner uint, in req
 		check := func(row any, ids []uint) bool {
 			return len(ids) > 0 && publishScope(tx.Model(row), owner, in.BotRecordID).Where("id IN ?", ids).Count(&n).Error == nil && int(n) == len(ids)
 		}
-		if !check(&model.TgPublishTarget{}, []uint{in.TargetID}) || !check(&model.TgPublishTemplate{}, []uint{in.TemplateID}) || !check(&model.TgPublishCategory{}, in.CategoryIDs) {
+		if in.AllCategories {
+			in.CategoryIDs = []uint{}
+		} else if len(in.CategoryIDs) > 100 || !check(&model.TgPublishCategory{}, in.CategoryIDs) {
+			return errPublishConfig
+		}
+		if !check(&model.TgPublishTarget{}, []uint{in.TargetID}) || !check(&model.TgPublishTemplate{}, []uint{in.TemplateID}) {
 			return errPublishConfig
 		}
 		if in.ID != 0 && publishScope(tx.Model(&model.TgPublishRule{}), owner, in.BotRecordID).Where("id = ? AND target_id = ?", in.ID, in.TargetID).Count(&n).Error != nil {
@@ -108,8 +113,8 @@ func (s *TgBotService) SaveTgPublishRule(ctx context.Context, owner uint, in req
 			return errPublishConfig
 		}
 		slices.Sort(in.CategoryIDs)
-		row := model.TgPublishRule{OwnerID: owner, BotRecordID: in.BotRecordID, TargetID: in.TargetID, TemplateID: in.TemplateID, CategoryIDs: in.CategoryIDs, Enabled: in.Enabled, Automatic: in.Automatic}
-		return savePublishConfig(tx, owner, in.BotRecordID, in.ID, &row, "target_id", in.TargetID, "TemplateID", "CategoryIDs", "Enabled", "Automatic")
+		row := model.TgPublishRule{OwnerID: owner, BotRecordID: in.BotRecordID, TargetID: in.TargetID, TemplateID: in.TemplateID, CategoryIDs: in.CategoryIDs, AllCategories: in.AllCategories, Enabled: in.Enabled, Automatic: in.Automatic}
+		return savePublishConfig(tx, owner, in.BotRecordID, in.ID, &row, "target_id", in.TargetID, "TemplateID", "CategoryIDs", "AllCategories", "Enabled", "Automatic")
 	})
 }
 

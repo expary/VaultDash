@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" class="mg-dialog publish-composer" title="编排与发布" width="min(940px, 95vw)" append-to-body align-center destroy-on-close
+  <el-dialog v-model="visible" class="mg-dialog publish-composer" title="编排与发布" append-to-body align-center destroy-on-close
     :close-on-click-modal="false" :show-close="!saving" :close-on-press-escape="!saving" @close="stop">
     <div v-if="!content" class="publish-loading" role="status">
       <span>{{ failed ? '获取合集失败' : '正在读取合集…' }}</span>
@@ -73,7 +73,7 @@
     </div>
     <template #footer>
       <div class="publish-controls">
-        <el-date-picker v-model="scheduledAt" :disabled="saving" type="datetime" format="YYYY-MM-DD HH:mm" placeholder="立即发布或选择时间" :editable="false" />
+        <el-date-picker v-model="scheduledAt" popper-class="publish-date" :disabled="saving" type="datetime" format="YYYY-MM-DD HH:mm" placeholder="立即发布或选择时间" :editable="false" />
         <el-button :loading="saving" :disabled="!fresh" @click="save(false)">仅保存编排</el-button>
         <el-button type="primary" :loading="saving" :disabled="!fresh || !chosen.length" @click="save(true)">{{ scheduledAt ? '定时发布' : '确认发布' }}（{{ chosen.length }}）</el-button>
       </div>
@@ -204,6 +204,9 @@
 </script>
 
 <style scoped>
+  :global(.el-dialog.mg-dialog.publish-composer) { width: min(940px, 100vw - 24px) }
+  :global(.publish-date .el-date-picker) { max-width: calc(100vw - 16px) }
+  :global(.publish-date .el-date-picker .el-picker-panel__content) { width: auto }
   .publish-loading { padding: 60px 0; text-align: center }
   .publish-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 20px; font-size: 13px; overflow-wrap: anywhere; line-height: 1.55 }
   .publish-layout section { min-width: 0; overflow: auto; max-height: min(68vh, 720px); padding: 0 5px }
@@ -234,7 +237,7 @@
   .publish-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; width: 100% }
   .publish-controls :deep(.el-date-editor) { margin-right: auto; max-width: 100% }
   @media (max-width: 720px) {
-    .publish-layout { display: block; max-height: 60vh; overflow: auto }
+    .publish-layout { display: block }
     .publish-layout section { max-height: none; overflow: visible; padding: 0 2px }
     .publish-layout .compose-targets { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--el-border-color) }
     .publish-controls :deep(.el-date-editor) { width: 100% }
