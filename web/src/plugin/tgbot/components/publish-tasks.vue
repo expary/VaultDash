@@ -40,6 +40,7 @@
   import { getTgPublishTaskList, updateTgPublishTask } from '../api/tg-publish'
   import { groupPostLink } from '../utils/group-reference'
   import { confirmFileAction, fileDate } from '../utils/file-library'
+  import { pendingMessage, replyFormat, replyProgress } from '../utils/publish-replies'
 
   defineOptions({ name: 'TgPublishTasks' })
   const props = defineProps({ section: String, title: String })
@@ -69,8 +70,8 @@
   }
   function progress(row) {
     if (row.mode === 'link') return '分享链接'
-    const total = (row.replyPhotoIds?.length || 0) + (row.videoIds?.length || 0)
-    return total ? ((row.sentPhotos || 0) + (row.sentVideos || 0)) + ' / ' + total + ' 条回复' : '仅图文主帖'
+    const { sent, total } = replyProgress(row)
+    return total ? sent + ' / ' + total + ' 次回复' : '仅图文主帖'
   }
   function show(row, bot) {
     selected.value = row
@@ -82,7 +83,9 @@
       ['发布目标', row.chatId], row.discussionId && ['讨论组', row.discussionId],
       !!row.categories?.length && ['命中分类', row.categories.join('、'), 'wide'], ['发布模板', row.templateName], ['来源', row.automatic ? '自动发布' : '人工确认'],
       ['主帖图片', row.photoIds.length + ' 张'], ['主帖 ID', row.postId || '—'], !!(pictures || videos) && ['回复位置 ID', row.replyId || '—'],
-      ['回复进度', progress(row)], !!pictures && ['图片回复', (row.sentPhotos || 0) + ' / ' + pictures], !!videos && ['视频回复', (row.sentVideos || 0) + ' / ' + videos],
+      ['回复进度', progress(row)], !!(pictures || videos) && ['回复形式', replyFormat(row)],
+      !!pictures && ['已发图片', (row.sentPhotos || 0) + ' / ' + pictures + ' 张'], !!videos && ['已发视频', (row.sentVideos || 0) + ' / ' + videos + ' 个'],
+      row.status === 'uncertain' && ['待核对内容', pendingMessage(row), 'wide'],
       ['发布文案', row.caption, 'wide'], ['计划时间', taskDate(row, row.scheduledAt)],
       row.postedAt && ['发帖时间', taskDate(row, row.postedAt)], ['更新时间', taskDate(row, row.updatedAt)]
     ])
@@ -93,8 +96,7 @@
     try {
       const data = { id: row.ID, version: row.version, action }
       const task = hint => chatMessage('任务 #' + row.ID + '「' + row.title + '」。' + hint, [row])
-      const photos = row.sentPhotos || 0
-      const item = !row.postId ? '图文主帖' : photos < row.replyPhotoIds?.length ? '第 ' + (photos + 1) + ' 张回复图片' : '第 ' + (row.sentVideos + 1) + ' 个视频'
+      const item = pendingMessage(row)
       if (action === 'confirm' && !row.postId) {
         const answer = await ElMessageBox.prompt(task('核对预览主帖后，输入第一张图片的消息 ID。'), labels.confirm, {
           customClass: 'mg-message', inputPattern: /^[1-9]\d{0,9}$/, inputErrorMessage: '请输入正整数消息 ID', confirmButtonText: '确认并继续', cancelButtonText: '取消'
@@ -104,7 +106,7 @@
       } else {
         const hints = {
           retry: '从上次确认的位置继续，不会重复发送已确认的主帖或回复。',
-          confirm: '请确认' + item + '已发送。确认后会跳过这条回复并继续。',
+          confirm: '请确认' + item + '已完整送达。确认后将继续下一步。',
           resend: '请先确认' + item + '未送达。重新发送可能产生重复消息。',
           cancel: '将停止后续发送，已发布的 Telegram 消息会保留。'
         }

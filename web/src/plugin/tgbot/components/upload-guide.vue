@@ -50,7 +50,7 @@ result = await upload_collection(
             <pre>{{ manifest }}</pre>
           </div>
           <p><code>autoShare: true</code> 需要同步 Bot 用户名并开启接收。只入库可填 <code>false</code>。同一 Bot 排队，不同 Bot 可并行。</p>
-          <p>图文合集可仅上传图片。用 <code>"mainPhotoCount": 1</code> 指定第一张图片发主帖，<code>"caption": "海岛日记"</code> 设置主帖文案。「图文混排」模板会将其余图片和视频依次发到评论区。</p>
+          <p>图文合集可仅上传图片。用 <code>"mainPhotoCount": 1</code> 指定第一张图片发主帖，<code>"caption": "海岛日记"</code> 设置主帖文案。「图文混排」模板按入库顺序回复其余图片和视频。脚本逐个上传的文件会单发。要保留混合相册，可在 Bot 私聊中成组上传。</p>
           <p>用 <code>"targetIds": [10]</code> 指定目标，编号取自「发布目标 → 详情 → 目标编号」。也可用 <code>"categories": ["摄影"]</code> 匹配已有订阅。默认仅保存，显式设置 <code>"autoPublish": true</code> 才会触发允许自动发布的订阅。可用 <code>scheduledAt</code> 指定带时区的未来时间，例如 <code>2030-01-02T12:30:00+08:00</code>。开启「定时定量」的目标会从此时间起安排到有余量的时点。</p>
           <h3>3. 提交并等待结果</h3>
           <p v-if="scriptUrl">将 <el-link :href="scriptUrl" download="upload_queue.py" type="primary">upload_queue.py</el-link> 和清单放在当前工作目录。相对文件路径以该目录为准。</p>

@@ -132,7 +132,59 @@ func publishDelay(t model.TgPublishTask) time.Duration {
 	return time.Duration(max(1, t.IntervalSeconds)) * time.Second
 }
 
-func publishAdvance(t *model.TgPublishTask, id int64, now time.Time) {
+// 已确认的图片和视频数量必须恰好落在某一组的开头。读取、重发和人工确认共用同一份快照。
+func nextPublishReply(t model.TgPublishTask) ([]uint, int, error) {
+	if t.SentPhotos < 0 || t.SentPhotos > len(t.ReplyPhotoIDs) || t.SentVideos < 0 || t.SentVideos > len(t.VideoIDs) {
+		return nil, 0, errPublishState
+	}
+	if t.ReplyBatches == nil {
+		// 旧任务可能已逐条发出部分媒体，不能按当前仓库重新分组。
+		switch {
+		case t.SentPhotos < len(t.ReplyPhotoIDs) && t.SentVideos == 0:
+			return t.ReplyPhotoIDs[t.SentPhotos : t.SentPhotos+1], 1, nil
+		case t.SentPhotos == len(t.ReplyPhotoIDs) && t.SentVideos < len(t.VideoIDs):
+			return t.VideoIDs[t.SentVideos : t.SentVideos+1], 0, nil
+		default:
+			return nil, 0, errPublishState
+		}
+	}
+	isPhoto := make(map[uint]bool, len(t.ReplyPhotoIDs)+len(t.VideoIDs))
+	for _, id := range t.ReplyPhotoIDs {
+		isPhoto[id] = true
+	}
+	for _, id := range t.VideoIDs {
+		isPhoto[id] = false
+	}
+	var next []uint
+	var photos, videos, count int
+	for _, ids := range t.ReplyBatches {
+		if len(ids) == 0 || len(ids) > 10 {
+			return nil, 0, errPublishState
+		}
+		n := 0
+		for _, id := range ids {
+			photo, ok := isPhoto[id]
+			if !ok {
+				return nil, 0, errPublishState
+			}
+			delete(isPhoto, id)
+			if photo {
+				n++
+			}
+		}
+		if photos == t.SentPhotos && videos == t.SentVideos {
+			next, count = ids, n
+		}
+		photos += n
+		videos += len(ids) - n
+	}
+	if next == nil || photos != len(t.ReplyPhotoIDs) || videos != len(t.VideoIDs) {
+		return nil, 0, errPublishState
+	}
+	return next, count, nil
+}
+
+func publishAdvance(t *model.TgPublishTask, id int64, now time.Time) error {
 	t.Status = "queued"
 	t.LastError = ""
 	t.NextAt = now.Add(publishDelay(*t))
@@ -146,14 +198,18 @@ func publishAdvance(t *model.TgPublishTask, id int64, now time.Time) {
 			t.WaitSince = &now
 			t.Status = "waiting"
 		}
-	} else if t.SentPhotos < len(t.ReplyPhotoIDs) {
-		t.SentPhotos++
 	} else {
-		t.SentVideos++
+		ids, photos, err := nextPublishReply(*t)
+		if err != nil {
+			return err
+		}
+		t.SentPhotos += photos
+		t.SentVideos += len(ids) - photos
 	}
 	if t.SentPhotos == len(t.ReplyPhotoIDs) && t.SentVideos == len(t.VideoIDs) {
 		t.Status = "success"
 	}
+	return nil
 }
 func publishProgress(t model.TgPublishTask, advanceVersion bool) map[string]any {
 	// 同一条回复重发后也可能再次待核对，不能只按状态和已发送数量判断是否为同一次操作。
@@ -228,17 +284,17 @@ func publishItems(db *gorm.DB, t model.TgPublishTask, bot model.TgBot) ([]model.
 	}
 	ids := t.PhotoIDs
 	if t.PostID != 0 {
-		switch {
-		case t.SentPhotos < 0 || t.SentPhotos > len(t.ReplyPhotoIDs) || t.SentVideos < 0:
-			return nil, errPublishState
-		case t.SentPhotos < len(t.ReplyPhotoIDs) && t.SentVideos == 0:
-			ids = t.ReplyPhotoIDs[t.SentPhotos : t.SentPhotos+1]
-		case t.SentPhotos == len(t.ReplyPhotoIDs) && t.SentVideos < len(t.VideoIDs):
-			ids = t.VideoIDs[t.SentVideos : t.SentVideos+1]
-		default:
-			return nil, errPublishState
+		var err error
+		ids, _, err = nextPublishReply(t)
+		if err != nil {
+			return nil, err
 		}
 	} else {
+		if t.ReplyBatches != nil && len(t.ReplyBatches)+len(t.ReplyPhotoIDs)+len(t.VideoIDs) > 0 {
+			if _, _, err := nextPublishReply(t); err != nil {
+				return nil, errPublishMedia
+			}
+		}
 		for _, replies := range [][]uint{t.ReplyPhotoIDs, t.VideoIDs} {
 			if len(replies) > 0 && (scope().Model(&model.TgResourceItem{}).Where("resource_id = ? AND id IN ?", r.ID, replies).Count(&n).Error != nil || int(n) != len(replies)) {
 				return nil, errPublishMedia
@@ -366,7 +422,10 @@ func (s *TgBotService) processPublish(ctx context.Context, t model.TgPublishTask
 	messageID, code, retry := msg.send(work, s.client, token)
 	switch {
 	case code == http.StatusOK && messageID > 0:
-		publishAdvance(&t, messageID, time.Now().UTC())
+		if err := publishAdvance(&t, messageID, time.Now().UTC()); err != nil {
+			uncertain()
+			return
+		}
 		s.finishPublish(t, true)
 	case code == http.StatusTooManyRequests:
 		handleTelegramError(publishRateLimit(retry))
@@ -406,7 +465,9 @@ func (s *TgBotService) UpdateTgPublishTask(ctx context.Context, owner uint, in r
 			if t.PostID == 0 && in.MessageID <= 0 {
 				return errors.New("请填写已发送的主帖首条消息 ID")
 			}
-			publishAdvance(&t, in.MessageID, now)
+			if err := publishAdvance(&t, in.MessageID, now); err != nil {
+				return err
+			}
 		default:
 			return errPublishState
 		}

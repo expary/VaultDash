@@ -12030,6 +12030,16 @@ const docTemplate = `{
                 "protect": {
                     "type": "boolean"
                 },
+                "replyBatches": {
+                    "description": "每组为一次回复，单个文件独占一组。升级前的任务为 NULL，按原有顺序逐条发送。",
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    }
+                },
                 "replyId": {
                     "type": "integer"
                 },
@@ -14017,6 +14027,15 @@ const docTemplate = `{
                 },
                 "protect": {
                     "type": "boolean"
+                },
+                "replyBatches": {
+                    "type": "array",
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    }
                 },
                 "replyPhotoIds": {
                     "type": "array",

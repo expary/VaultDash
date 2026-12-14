@@ -43,6 +43,7 @@ type TgPublishRoute struct {
 	PhotoIDs        []uint   `json:"photoIds"`
 	ReplyPhotoIDs   []uint   `json:"replyPhotoIds"`
 	VideoIDs        []uint   `json:"videoIds"`
+	ReplyBatches    [][]uint `json:"replyBatches"`
 	Protect         bool     `json:"protect"`
 	IntervalSeconds int      `json:"intervalSeconds"`
 	Blocked         string   `json:"blocked"`

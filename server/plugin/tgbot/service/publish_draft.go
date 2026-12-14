@@ -193,7 +193,7 @@ func (s *TgBotService) pickDraftMainPhotos(ctx context.Context, token string, d 
 		}
 		return s.showDraft(ctx, token, d, true)
 	}
-	text := "<b>主帖图片</b>　" + draftMainPhotoLabel(d.PublishMainPhotoCount) + "\n按上传顺序选择前几张图片，图片不足时使用全部。视频和文字不占张数。\n直接发布或使用「图文混排」模板时，其余图片和视频依次回复主帖。\n例如上传 5 张图片，选 2 张作主图，剩下 3 张发到评论区。选 5 张就只发主帖。"
+	text := "<b>主帖图片</b>　" + draftMainPhotoLabel(d.PublishMainPhotoCount) + "\n按上传顺序选择前几张图片，图片不足时使用全部。视频和文字不占张数。\n直接发布或使用「图文混排」模板时，其余图片和视频按入库顺序回复主帖。同一相册里的图片和视频一起发，单独上传的仍单发。\n例如上传 5 张图片，选 2 张作主图，剩下 3 张发到评论区。选 5 张就只发主帖。"
 	keys := make(fileKeys, 2)
 	for i := 1; i <= 10; i++ {
 		label := strconv.Itoa(i)

@@ -186,6 +186,8 @@ func TestPublishHTTPPreviewAndQueueIsolation(t *testing.T) {
 	require.EqualValues(t, 0, result["code"], result)
 	v := result["data"].(map[string]any)
 	require.Len(t, v["routes"], 1)
+	route := v["routes"].([]any)[0].(map[string]any)
+	require.Equal(t, []any{route["videoIds"]}, route["replyBatches"])
 	require.NotContains(t, encode(v), "private-reference")
 	payload["version"] = v["version"]
 	payload["content"] = v["content"]
@@ -205,6 +207,7 @@ func TestPublishHTTPPreviewAndQueueIsolation(t *testing.T) {
 	require.NotContains(t, encode(page), "private-reference")
 	require.NotContains(t, encode(page), "dedupeKey")
 	task := page["list"].([]any)[0].(map[string]any)
+	require.Equal(t, route["replyBatches"], task["replyBatches"])
 	require.Equal(t, "2099-01-01T04:00:00Z", task["scheduledAt"])
 	require.EqualValues(t, 1, task["version"])
 	cancel := map[string]any{"id": task["ID"], "action": "cancel", "version": task["version"]}

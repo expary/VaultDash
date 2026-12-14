@@ -35,7 +35,7 @@
           <h4>图片分配 <span>主帖 {{ content.photoIds.length }} / 10 · 回复 {{ content.replyPhotoIds.length }} · 不发 {{ photos.length - content.photoIds.length - content.replyPhotoIds.length }}</span></h4>
           <small v-if="!photos.length">请向原合集追加图片。支持 Telegram 图片和不超过 10 MiB 的 JPG、PNG 文档。</small>
           <template v-else>
-            <small>按选择顺序发送。先发布主帖，再逐张回复图片。</small>
+            <small>主图按选择顺序发送。回复按入库顺序发送，同组图片和视频一起发，单条仍单发。</small>
             <small v-if="!content.direct">仅「图文混排」模板回复图片，超出主帖上限的图片也会放入回复。</small>
             <div v-if="photos.length > 1" class="media-tools">
               <el-button link type="primary" @click="splitPhotos(1)">首图发主帖，其余回复</el-button>
@@ -46,7 +46,7 @@
                 <div class="photo-thumb" :title="item.name">
                   <img v-if="thumbnails[item.ID]" :src="thumbnails[item.ID]" :alt="item.name" />
                   <span v-else>{{ thumbnails[item.ID] === '' ? '图片 #' + item.position : '加载中' }}</span>
-                  <b v-if="photoRole(item.ID)">{{ photoRole(item.ID) === 'photoIds' ? '主帖' : '回复' }} {{ content[photoRole(item.ID)].indexOf(item.ID) + 1 }}</b>
+                  <b v-if="photoRole(item.ID)">{{ photoRole(item.ID) === 'photoIds' ? '主帖 ' + (content.photoIds.indexOf(item.ID) + 1) : '回复' }}</b>
                 </div>
                 <div class="photo-roles">
                   <button v-for="role in roles" :key="role.key" type="button" :aria-label="'图片 ' + item.position + ' ' + role.label"
@@ -59,7 +59,7 @@
           </template>
           <template v-if="videos.length">
             <h4>回复视频 <span>已选 {{ content.videoIds.length }} / {{ videos.length }}</span></h4>
-            <el-select v-model="content.videoIds" multiple filterable collapse-tags :max-collapse-tags="2" :multiple-limit="1000" placeholder="可选，按选择顺序回复视频">
+            <el-select v-model="content.videoIds" multiple filterable collapse-tags :max-collapse-tags="2" :multiple-limit="1000" placeholder="可选，保留入库时的顺序和分组">
               <el-option v-for="item in videos" :key="item.ID" :value="item.ID" :label="label(item)" />
             </el-select>
             <div class="media-tools">
@@ -91,10 +91,14 @@
                 <div v-for="id in r.photoIds" :key="id"><img v-if="thumbnails[id]" :src="thumbnails[id]" alt="" /><span v-else>图 #{{ byId[id]?.position }}</span></div>
               </div>
               <div class="caption">{{ r.caption }}</div>
-              <details v-if="r.videoIds?.length || r.replyPhotoIds?.length">
+              <details v-if="r.videoIds?.length || r.replyPhotoIds?.length" :open="expanded[r.targetId]" @toggle="expanded[r.targetId] = $event.target.open">
                 <summary><GroupAvatar v-if="r.discussionId" :group="r.discussion" :size="20" aria-hidden="true" />{{ r.discussionId ? '讨论组「' + r.discussionTitle + '」评论' : '群内回复主帖' }} · {{ replySummary(r) }}</summary>
-                <div v-for="id in r.replyPhotoIds" :key="id">{{ label(byId[id]) }}</div>
-                <div v-for="id in r.videoIds" :key="id">{{ label(byId[id]) }}</div>
+                <template v-if="expanded[r.targetId]">
+                  <div v-for="(batch, index) in replyBatches(r)" :key="batch[0]" class="reply-batch">
+                    <strong>第 {{ index + 1 }} 次回复 · {{ batch.length > 1 ? '相册' : '单发' }}</strong>
+                    <div v-for="id in batch" :key="id">{{ FILE_KINDS[byId[id]?.kind] }} {{ label(byId[id]) }}</div>
+                  </div>
+                </template>
               </details>
               <small v-else>{{ r.mode === 'link' ? '仅发布预览图和分享链接' : '只发图文主帖，无回复' }}</small>
             </template>
@@ -115,7 +119,8 @@
 <script setup>
   import { computed, onBeforeUnmount, ref, watch } from 'vue'
   import { ElMessage } from 'element-plus'
-  import { confirmFileAction, fileSize } from '../utils/file-library'
+  import { confirmFileAction, FILE_KINDS, fileSize } from '../utils/file-library'
+  import { mediaCounts, replyBatches, replyFormat } from '../utils/publish-replies'
   import { onChatSync } from '../utils/chat-sync'
   import { chatMessage, publishChat } from '../utils/chat-display'
   import ChatLabel from './chat-label.vue'
@@ -127,6 +132,7 @@
   const visible = ref(false), saving = ref(false), failed = ref(false)
   const resourceId = ref(), bot = ref(''), plan = ref(), content = ref(), scheduledAt = ref()
   const thumbnails = ref({}), photoLimit = ref(12), checked = ref(''), displayed = ref('')
+  const expanded = ref({})
   const chosen = computed(() => content.value?.targetIds || [])
   // 只修改目标时保留当前预览卡片，仍要等后端签发本次选择的版本才可提交。
   const composition = computed(() => JSON.stringify({ ...content.value, targetIds: undefined }))
@@ -167,6 +173,7 @@
     checked.value = ''
     plan.value = content.value = scheduledAt.value = undefined
     thumbnails.value = {}
+    expanded.value = {}
     displayed.value = ''
     photoLimit.value = 12
     visible.value = true
@@ -220,7 +227,7 @@
   function replySummary(route) {
     const photos = route.replyPhotoIds?.length || 0
     const videos = route.videoIds?.length || 0
-    return [photos && photos + ' 张图片', videos && videos + ' 个视频'].filter(Boolean).join('、') || '无回复'
+    return replyFormat(route) + '（' + mediaCounts(photos, videos) + '）'
   }
   async function review(initial) {
     const current = ++seq
@@ -330,6 +337,8 @@
   .route-preview details { font-size: 12px; border-top: 1px solid var(--el-border-color-lighter); padding-top: 8px }
   .route-preview summary { cursor: pointer; color: var(--el-color-primary) }
   .route-preview summary .chat-avatar { vertical-align: middle; margin-right: 5px }
+  .reply-batch { margin-top: 8px; padding-left: 9px; border-left: 2px solid var(--mg-line); color: var(--mg-muted) }
+  .reply-batch strong { font-weight: 500; color: var(--mg-title) }
   .route-preview .blocked { color: var(--el-color-warning); margin: 8px 0 0 }
   .route-empty { margin-top: 40px; color: var(--el-text-color-secondary) }
   .publish-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; width: 100% }

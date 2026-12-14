@@ -123,6 +123,8 @@ type TgPublishTask struct {
 	IntervalSeconds int       `json:"intervalSeconds"`
 	ShareID         uint      `json:"-"`
 	ShareURL        string    `gorm:"size:256" json:"-"`
+	// 每组为一次回复，单个文件独占一组。升级前的任务为 NULL，按原有顺序逐条发送。
+	ReplyBatches [][]uint `gorm:"serializer:json;type:text" json:"replyBatches"`
 	// 只有定时定量的自动任务冻结计划。人工任务、即时任务和升级前的记录保持原行为。
 	Schedule []TgPublishSlot `gorm:"serializer:json;type:text" json:"-"`
 	// 取消且从未对外提交的任务释放唯一键，已发主帖或回执不明的任务始终保留。

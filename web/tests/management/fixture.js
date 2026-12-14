@@ -47,7 +47,8 @@ const lists = {
     { ...publishTask, ID: 12, version: 4, status: 'uncertain', lastError: '请核对主帖' },
     { ...publishTask, ID: 13, version: 7, status: 'uncertain', postId: 521, replyId: 707, videoIds: [3, 4], sentVideos: 1, lastError: '请核对视频' },
     { ...publishTask, ID: 14, version: 1, status: 'queued', automatic: true, scheduledAt: '2099-01-01T01:00:00Z', lastError: '' },
-    { ...publishTask, ID: 15, version: 3, status: 'uncertain', mode: 'media', postId: 521, replyId: 707, replyPhotoIds: [4, 5], sentPhotos: 1, videoIds: [], lastError: '请核对图片' }
+    { ...publishTask, ID: 15, version: 3, status: 'uncertain', mode: 'media', postId: 521, replyId: 707, replyPhotoIds: [4, 5], sentPhotos: 1, videoIds: [], replyBatches: null, lastError: '请核对图片' },
+    { ...publishTask, ID: 16, version: 5, status: 'uncertain', mode: 'media', postId: 521, replyId: 707, replyPhotoIds: [4, 5, 7], sentPhotos: 1, videoIds: [3, 6, 8], sentVideos: 1, replyBatches: [[3, 4], [5, 6, 7], [8]], lastError: '请核对相册' }
   ],
   getTgBotList: bots, getTgWarehouseList: warehouses, getTgResourceList: items, getTgShareList: items,
   getTgDeliveryList: items.map((r, i) => ({ ...r, status: i === 2 ? 'failed' : i === 3 ? 'partial' : 'success' })),
@@ -100,7 +101,16 @@ export default async function request({ url, params, data }) {
       photoIds: direct ? [1, 2, 3] : [1, 2], replyPhotoIds: [], videoIds: direct ? [] : [3]
     }
     const media = ['photo', 'photo', direct ? 'photo' : 'video'].map((kind, i) => ({ ID: i + 1, position: i + 1, kind, name: ['海岸', '松林', direct ? '晚霞' : '摄影技巧.mp4'][i], fileSize: 1048576 }))
+    if (data.resourceId === 23) {
+      if (!data.content) Object.assign(content, { photoIds: [1], replyPhotoIds: [3], videoIds: [2, 4] })
+      Object.assign(media[1], { kind: 'video', name: '松林.mp4' })
+      media.push({ ID: 4, position: 4, kind: 'video', name: '星夜.mp4', fileSize: 1048576 })
+    }
     const route = { ...publishTask, discussionTitle: publishTarget.discussionTitle, ...content, mode: content.direct ? 'media' : 'video', caption: content.caption || content.title + '\n' + content.description, blocked: content.photoIds.length ? '' : '请至少选择一张预览图' }
+    if (data.resourceId === 23) {
+      const replies = [...content.replyPhotoIds, ...content.videoIds]
+      route.replyBatches = [[2, 3], [4]].map(batch => batch.filter(id => replies.includes(id))).filter(batch => batch.length)
+    }
     const routes = content.direct || content.categoryIds.length ? [route, { ...route, targetId: 12, group: discussion, targetTitle: discussion.title, chatId: discussion.chatId, discussion: null, discussionId: '', blocked: content.direct ? route.blocked : '目标或订阅已停用' }] : []
     content.targetIds = content.targetIds.filter(id => routes.some(r => r.targetId === id && !r.blocked))
     window.previewContent = structuredClone(content)

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -72,14 +73,13 @@ func (s *TgBotService) publishFile(ctx context.Context, token string, item model
 }
 
 func (s *TgBotService) preparePublishMessage(ctx context.Context, token string, t model.TgPublishTask, items []model.TgResourceItem) (*publishMessage, error) {
+	if len(items) < 1 || len(items) > 10 {
+		return nil, errPublishMedia
+	}
 	m := &publishMessage{params: map[string]any{"chat_id": t.ChatID, "protect_content": t.Protect}, count: len(items)}
-	kind := "photo"
 	if t.PostID != 0 {
-		if t.ReplyID <= 0 || len(items) != 1 {
+		if t.ReplyID <= 0 {
 			return nil, errPublishChanged
-		}
-		if t.SentPhotos >= len(t.ReplyPhotoIDs) {
-			kind = "video"
 		}
 		if t.DiscussionID != "" {
 			m.params["chat_id"] = t.DiscussionID
@@ -89,6 +89,16 @@ func (s *TgBotService) preparePublishMessage(ctx context.Context, token string, 
 	}
 	media := make([]map[string]any, 0, len(items))
 	for i, item := range items {
+		kind := "photo"
+		if t.PostID != 0 {
+			switch {
+			case slices.Contains(t.VideoIDs, item.ID):
+				kind = "video"
+			case !slices.Contains(t.ReplyPhotoIDs, item.ID):
+				m.close()
+				return nil, errPublishChanged
+			}
+		}
 		if publishKind(item) != kind {
 			m.close()
 			return nil, errPublishMedia
@@ -115,13 +125,11 @@ func (s *TgBotService) preparePublishMessage(ctx context.Context, token string, 
 		}
 		media = append(media, part)
 	}
-	switch {
-	case len(items) == 0:
-		return nil, errPublishMedia
-	case len(items) > 1:
+	if len(items) > 1 {
 		m.method = "sendMediaGroup"
 		m.params["media"] = media
-	default:
+	} else {
+		kind := publishKind(items[0])
 		if kind == "photo" {
 			m.method = "sendPhoto"
 			if t.PostID == 0 {
@@ -213,10 +221,12 @@ func (m *publishMessage) send(ctx context.Context, client *http.Client, token st
 			return 0, 0, 0
 		}
 	}
+	seen := make(map[int64]bool, len(receipts))
 	for _, r := range receipts {
-		if r.ID <= 0 || fmt.Sprint(r.Chat.ID) != m.params["chat_id"] {
+		if r.ID <= 0 || seen[r.ID] || fmt.Sprint(r.Chat.ID) != m.params["chat_id"] {
 			return 0, 0, 0
 		}
+		seen[r.ID] = true
 	}
 	return receipts[0].ID, code, retry
 }

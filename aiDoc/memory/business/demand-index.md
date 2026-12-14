@@ -6,6 +6,7 @@
 
 ## Done
 
+- [Telegram 回复保留原始相册](done/telegram-reply-albums.md)（2026-12-14）同组图片和视频按入库顺序一起回复，单发文件保持独立，队列可整组核对。
 - [后台启动异常恢复](done/web-startup-retry.md)（2026-12-14）首次加载失败或长时间等待时显示重试入口，并保留原页面地址。
 - [Telegram 群组和频道头像与名称同步](done/telegram-chat-identity.md)（2026-12-14）发布管理和文件管理中的群组、频道及关联讨论组显示头像，名称和头像跟随 Bot 管理同步。
 - [Telegram 上传时指定主帖图文、评论和目标频道](done/telegram-publish-media.md)（2026-12-14）支持纯图片合集，私聊或脚本指定前几张做主图，后台逐图编排并确认目标。

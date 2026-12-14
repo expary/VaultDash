@@ -25,8 +25,8 @@
             <el-radio-button value="video">回复视频</el-radio-button>
             <el-radio-button value="link">分享链接</el-radio-button>
           </el-radio-group>
-          <small v-if="form.mode === 'media'">可只发图片和文案。超出主帖上限的图片和指定回复的图片会依次发到评论区，再回复所选视频。</small>
-          <small v-if="form.mode === 'video'">主帖下仅回复视频，至少需要一个视频。</small>
+          <small v-if="form.mode === 'media'">可只发图文。超出主帖上限的图片、指定回复的图片和视频按入库顺序跟帖。同一相册的图片和视频一起发，单条仍单发。</small>
+          <small v-if="form.mode === 'video'">主帖下仅回复视频，至少需要一个视频。所选视频保留入库时的顺序和分组。</small>
         </el-form-item>
         <el-form-item label="主帖文案" required>
           <el-input v-model="form.body" type="textarea" :rows="4" maxlength="1024" show-word-limit />
@@ -117,7 +117,7 @@
     if (template?.mode === 'link') return '当前模板只附分享链接。'
     const limit = template?.videoLimit
     const media = template?.mode === 'media' ? '图片和视频' : '视频'
-    return media + '随主帖逐条回复，不占主帖数。' + (limit ? '当前模板只发前 ' + limit + ' 个视频，视频上限设为 0 可发全部。' : '视频上限为 0 时回复全部所选视频。')
+    return media + '按入库顺序和分组回复，不占主帖数。' + (limit ? '当前模板只发前 ' + limit + ' 个视频，视频上限设为 0 可发全部。' : '视频上限为 0 时回复全部所选视频。')
   })
   const tags = ['{标题}', '{纯标题}', '{描述}', '{分类}', '{主图数}', '{回复图片数}', '{视频数}', '{大小}', '{链接}']
   let seq = 0

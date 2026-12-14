@@ -1111,6 +1111,13 @@ definitions:
         type: string
       protect:
         type: boolean
+      replyBatches:
+        description: 每组为一次回复，单个文件独占一组。升级前的任务为 NULL，按原有顺序逐条发送。
+        items:
+          items:
+            type: integer
+          type: array
+        type: array
       replyId:
         type: integer
       replyPhotoIds:
@@ -2486,6 +2493,12 @@ definitions:
         type: array
       protect:
         type: boolean
+      replyBatches:
+        items:
+          items:
+            type: integer
+          type: array
+        type: array
       replyPhotoIds:
         items:
           type: integer

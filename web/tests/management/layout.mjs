@@ -304,6 +304,21 @@ try {
         await channel.waitFor()
         assert.equal(await selected.count(), 0)
         await closeDialog()
+        await list.locator('.mg-row').nth(3).getByText('编排与发布').click()
+        const mixed = dialog.locator('.route-preview').first()
+        const summary = mixed.locator('summary').filter({ hasText: '1 组相册、1 条单发' })
+        await summary.waitFor()
+        const batches = mixed.locator('.reply-batch')
+        assert.equal(await batches.count(), 0)
+        await summary.click()
+        await batches.first().waitFor()
+        assert.equal(await batches.count(), 2)
+        assert.match(await batches.first().innerText(), /第 1 次回复 · 相册.*视频 #2 松林.mp4.*图片 #3 晚霞/s)
+        assert.match(await batches.last().innerText(), /第 2 次回复 · 单发.*视频 #4 星夜.mp4/s)
+        await checkDialog('publish-mixed', true)
+        await dialog.getByRole('button', { name: '图片 3 不发' }).click()
+        await mixed.locator('summary').filter({ hasText: '2 条单发' }).waitFor()
+        await closeDialog()
       } else {
         await row.getByText('详情', { exact: true }).click()
         await checkDialog(tab + '-detail', true)
@@ -396,13 +411,22 @@ try {
           await list.locator('.mg-row').nth(3).getByText('详情', { exact: true }).click()
           await dialog.getByText(/09:00:00（北京时间）/).waitFor()
           await closeDialog()
+          const mixed = list.locator('.mg-row').nth(5)
+          await mixed.getByText('1 / 3 次回复').waitFor()
+          await mixed.getByText('详情', { exact: true }).click()
+          await dialog.getByText('2 组相册、1 条单发').waitFor()
+          const current = '第 2 次回复的整组相册（2 张图片、1 个视频）'
+          await dialog.getByText(current).waitFor()
+          await closeDialog()
           const box = page.locator('.el-message-box:visible')
           for (const [index, label, data] of [
             [0, '重试', { id: 11, action: 'retry', version: 2 }],
             [1, '确认已发送', { id: 12, action: 'confirm', version: 4, messageId: 521 }],
             [2, '确认未发，重新发送', { id: 13, action: 'resend', version: 7 }],
             [2, '确认已发送', { id: 13, action: 'confirm', version: 7 }],
-            [4, '确认已发送', { id: 15, action: 'confirm', version: 3 }]
+            [4, '确认已发送', { id: 15, action: 'confirm', version: 3 }],
+            [5, '确认未发，重新发送', { id: 16, action: 'resend', version: 5 }],
+            [5, '确认已发送', { id: 16, action: 'confirm', version: 5 }]
           ]) {
             await list.locator('.mg-row').nth(index).locator('.mg-actions .el-dropdown').click()
             await menu.getByText(label, { exact: true }).click()
@@ -410,6 +434,7 @@ try {
             if (data.messageId) await box.locator('input').fill(String(data.messageId))
             if (index === 2) await box.getByText(/第 2 个视频/).waitFor()
             if (index === 4) await box.getByText(/第 2 张回复图片/).waitFor()
+            if (index === 5) await box.getByText(current).waitFor()
             await box.getByRole('button', { name: data.messageId ? '确认并继续' : label, exact: true }).click()
             await box.waitFor({ state: 'hidden' })
             assert.deepEqual(await page.evaluate(() => window.publishRequest), { method: 'updateTgPublishTask', data })

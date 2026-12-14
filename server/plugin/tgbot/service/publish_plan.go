@@ -23,6 +23,7 @@ import (
 type publishPlan struct {
 	preview   res.TgPublishPreview
 	resource  model.TgResource
+	items     []model.TgResourceItem
 	saved     model.TgPublishSelection
 	share     model.TgShare
 	url       string
@@ -82,8 +83,7 @@ func (p *publishPlan) loadContent(db *gorm.DB, content *request.TgPublishContent
 	if scope().Order("id").Find(&v.Categories).Error != nil || scope().Where("resource_id = ?", r.ID).Limit(1).Find(&p.saved).Error != nil {
 		return errStorage
 	}
-	var items []model.TgResourceItem
-	if scope().Select("id", "kind", "position", "file_name", "file_size", "mime_type", "file_id").Where("resource_id = ?", r.ID).Order("position, id").Find(&items).Error != nil {
+	if scope().Select("id", "kind", "position", "file_name", "file_size", "mime_type", "file_id", "source_chat_id", "media_group_id").Where("resource_id = ?", r.ID).Order("position, id").Find(&p.items).Error != nil {
 		return errStorage
 	}
 	allowed := make(map[uint]string)
@@ -93,7 +93,7 @@ func (p *publishPlan) loadContent(db *gorm.DB, content *request.TgPublishContent
 		mainCount = 10
 	}
 	v.Media = []res.TgPublishMedia{}
-	for _, item := range items {
+	for _, item := range p.items {
 		k := publishKind(item)
 		if k == "" {
 			continue
@@ -200,6 +200,37 @@ func publishPlainTitle(title string, categories []model.TgPublishCategory) strin
 	return strings.Join(slices.DeleteFunc(words, func(word string) bool { return known[word] }), " ")
 }
 
+// 主图分配、媒体勾选和模板上限只决定发哪些文件。回复的顺序和相册边界由入库记录决定。
+func (p *publishPlan) replyBatches(photos, videos []uint) [][]uint {
+	batches := [][]uint{}
+	if len(photos)+len(videos) == 0 {
+		return batches
+	}
+	selected := make(map[uint]bool, len(photos)+len(videos))
+	for _, ids := range [][]uint{photos, videos} {
+		for _, id := range ids {
+			selected[id] = true
+		}
+	}
+	type album struct{ chat, group string }
+	positions := make(map[album]int)
+	for _, item := range p.items {
+		if !selected[item.ID] {
+			continue
+		}
+		if item.MediaGroupID != "" && item.SourceChatID != "" {
+			key := album{item.SourceChatID, item.MediaGroupID}
+			if i, ok := positions[key]; ok && len(batches[i]) < 10 {
+				batches[i] = append(batches[i], item.ID)
+				continue
+			}
+			positions[key] = len(batches)
+		}
+		batches = append(batches, []uint{item.ID})
+	}
+	return batches
+}
+
 func (p *publishPlan) route(rule model.TgPublishRule, t model.TgPublishTarget, tpl model.TgPublishTemplate, matched []uint, used map[string]bool) res.TgPublishRoute {
 	c := p.preview.Content
 	r := res.TgPublishRoute{
@@ -226,6 +257,7 @@ func (p *publishPlan) route(rule model.TgPublishRule, t model.TgPublishTarget, t
 			r.VideoIDs = c.VideoIDs[:tpl.VideoLimit]
 		}
 	}
+	r.ReplyBatches = p.replyBatches(r.ReplyPhotoIDs, r.VideoIDs)
 	r.Caption = strings.TrimSpace(strings.NewReplacer(
 		"{标题}", c.Title, "{纯标题}", publishPlainTitle(c.Title, p.preview.Categories), "{描述}", c.Description,
 		"{分类}", strings.Join(publishNames(p.preview.Categories, c.CategoryIDs), "、"),
@@ -444,7 +476,8 @@ func (p *publishPlan) enqueue(tx *gorm.DB, ids []uint, at time.Time, auto bool) 
 			TargetID: d.TargetID, TargetTitle: d.TargetTitle, ChatID: d.ChatID, DiscussionID: d.DiscussionID,
 			RuleID: d.RuleID, TemplateID: d.TemplateID, TemplateName: d.TemplateName, Categories: d.Categories,
 			PhotoIDs: d.PhotoIDs, ReplyPhotoIDs: d.ReplyPhotoIDs, VideoIDs: d.VideoIDs, Caption: d.Caption, Protect: d.Protect,
-			Mode: d.Mode, IntervalSeconds: d.IntervalSeconds, Automatic: auto,
+			ReplyBatches: d.ReplyBatches,
+			Mode:         d.Mode, IntervalSeconds: d.IntervalSeconds, Automatic: auto,
 			DedupeKey: &key, Status: "queued", NextAt: at, ScheduledAt: at,
 		}
 		if auto {
