@@ -1091,12 +1091,18 @@ definitions:
         type: boolean
       replyId:
         type: integer
+      replyPhotoIds:
+        items:
+          type: integer
+        type: array
       resourceId:
         type: integer
       ruleId:
         type: integer
       scheduledAt:
         type: string
+      sentPhotos:
+        type: integer
       sentVideos:
         type: integer
       status:
@@ -1796,6 +1802,9 @@ definitions:
     type: object
   request.TgPublishContent:
     properties:
+      caption:
+        maxLength: 1024
+        type: string
       categoryIds:
         items:
           type: integer
@@ -1804,10 +1813,22 @@ definitions:
       description:
         maxLength: 1000
         type: string
+      direct:
+        type: boolean
       photoIds:
         items:
           type: integer
         maxItems: 10
+        type: array
+      replyPhotoIds:
+        items:
+          type: integer
+        maxItems: 1000
+        type: array
+      targetIds:
+        items:
+          type: integer
+        maxItems: 100
         type: array
       title:
         maxLength: 128
@@ -1925,6 +1946,7 @@ definitions:
         type: integer
       mode:
         enum:
+        - media
         - video
         - link
         type: string
@@ -2032,6 +2054,9 @@ definitions:
         type: boolean
       autoShare:
         type: boolean
+      caption:
+        maxLength: 1024
+        type: string
       categories:
         items:
           type: string
@@ -2047,11 +2072,21 @@ definitions:
           $ref: '#/definitions/request.TgUploadFileReq'
         maxItems: 1000
         type: array
+      mainPhotoCount:
+        maximum: 10
+        minimum: 0
+        type: integer
       requestId:
         maxLength: 80
         type: string
       scheduledAt:
         type: string
+      targetIds:
+        items:
+          type: integer
+        maxItems: 100
+        minItems: 1
+        type: array
       title:
         maxLength: 128
         type: string
@@ -2425,6 +2460,10 @@ definitions:
         type: array
       protect:
         type: boolean
+      replyPhotoIds:
+        items:
+          type: integer
+        type: array
       ruleId:
         type: integer
       targetId:

@@ -9,7 +9,7 @@
     <template #kind="{ row, bot }"><span class="mg-clip" :title="kind(row, bot)">{{ kind(row, bot) }}</span></template>
     <template #status="{ row }">
       <span v-if="config.toggle" class="mg-status" :data-type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '已启用' : '已停用' }}</span>
-      <span v-else-if="section === 'templates'">{{ row.mode === 'video' ? '回复视频' : '分享链接' }}</span>
+      <span v-else-if="section === 'templates'">{{ modes[row.mode] }}</span>
       <span v-else class="mg-clip" :title="'#' + row.name">#{{ row.name }}</span>
     </template>
     <template #count="{ row }"><span class="mg-clip" :title="plan(row) || metric(row)">{{ metric(row) }}</span></template>
@@ -41,6 +41,7 @@
   defineOptions({ name: 'TgPublishConfig' })
   const props = defineProps({ section: String, title: String })
   const list = ref(), detail = ref(), editor = ref(), busy = ref(false)
+  const modes = { media: '图文混排', video: '回复视频', link: '分享链接' }
   const config = {
     categories: {
       list: api.getTgPublishCategoryList, save: api.saveTgPublishCategory, remove: api.deleteTgPublishCategory, icon: CollectionTag,
@@ -49,17 +50,17 @@
     },
     templates: {
       list: api.getTgPublishTemplateList, save: api.saveTgPublishTemplate, remove: api.deleteTgPublishTemplate, icon: Document,
-      hint: '各目标可以使用不同文案、预览图数量和视频上限。', empty: '新建一个模板，为预览图添加文案，并选择视频或分享链接。', search: '模板名称或文案',
-      columns: ['模板名称', '所属 Bot', '发布方式', '预览图上限']
+      hint: '在「图文混排」模板里，可只发图文，也可随帖回复图片和视频。', empty: '新建模板，为各个目标设置文案、主帖图片数和回复方式。', search: '模板名称或文案',
+      columns: ['模板名称', '所属 Bot', '发布方式', '主帖图片上限']
     },
     targets: {
       list: api.getTgPublishTargetList, save: api.saveTgPublishTarget, remove: api.deleteTgPublishTarget, icon: Position, toggle: true,
       hint: '频道需绑定讨论组。保存和每次发送前都会核验 Bot 权限。', empty: '在 Bot 管理中核验群组或频道后，将它加入发布目标。', search: '目标、讨论组或聊天 ID',
-      columns: ['目标名称', '类型', '状态', '视频回复位置']
+      columns: ['目标名称', '类型', '状态', '回复位置']
     },
     rules: {
       list: api.getTgPublishRuleList, save: api.saveTgPublishRule, remove: api.deleteTgPublishRule, icon: Connection, toggle: true,
-      hint: '每个目标可单独设置订阅分类、发布时间和主帖数。视频回复不占主帖数。', empty: '为同一个 Bot 添加目标、分类和模板后，即可创建订阅。', search: '目标名称、聊天 ID 或模板',
+      hint: '每个目标可单独设置订阅分类、发布时间和主帖数。图片和视频回复不占主帖数。', empty: '为同一个 Bot 添加目标、分类和模板后，即可创建订阅。', search: '目标名称、聊天 ID 或模板',
       columns: ['订阅目标', '资源分类', '状态', '发布时机']
     }
   }[props.section]
@@ -85,10 +86,11 @@
   }
   function show(row, bot) {
     detail.value.open(props.title + '详情', name(row), [
-      ['所属 Bot', bot], row.chatId && ['聊天 ID', row.chatId], row.discussionId && ['讨论组', row.discussionTitle + ' · ' + row.discussionId],
+      ['所属 Bot', bot], props.section === 'targets' && ['目标编号', row.ID], row.chatId && ['聊天 ID', row.chatId], row.discussionId && ['讨论组', row.discussionTitle + ' · ' + row.discussionId],
       config.toggle && ['状态', row.enabled ? '已启用' : '已停用'], row.templateName && ['发布模板', row.templateName],
       row.categories && ['订阅分类', row.allCategories ? '全部分类（含以后新增的分类）' : kind(row, bot), 'wide'], [metricLabel, metric(row)], row.body && ['文案', row.body, 'wide'],
       plan(row) && ['定时定量', plan(row) + '。每个合集的图文计 1 帖，随帖回复不计数。', 'wide'],
+      row.body && ['发布方式', modes[row.mode]], row.mode === 'media' && ['回复图片', '主帖超出的图片和指定回复的图片'],
       row.body && ['回复视频', row.mode === 'link' ? '只发链接' : row.videoLimit ? '前 ' + row.videoLimit + ' 个' : '全部所选视频'],
       row.body && ['发送间隔', row.intervalSeconds + ' 秒'], row.body && ['内容保护', row.protect ? '已开启' : '已关闭'],
       ['更新时间', fileDate(row.updatedAt)]

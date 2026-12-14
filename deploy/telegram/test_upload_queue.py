@@ -33,6 +33,7 @@ class UploadPublishTest(unittest.TestCase):
         self.assertNotIn("categories", manifests[0])
         self.assertNotIn("autoPublish", manifests[0])
         self.assertNotIn("scheduledAt", manifests[0])
+        self.assertTrue({"caption", "mainPhotoCount", "targetIds"}.isdisjoint(manifests[0]))
         upload_queue.submit({**self.job, "categories": ["摄影", "旅行"], "autoPublish": True,
                              "scheduledAt": "2030-01-02T12:30:00+08:00"}, post)
         self.assertEqual(["摄影", "旅行"], manifests[1]["categories"])
@@ -40,6 +41,11 @@ class UploadPublishTest(unittest.TestCase):
         self.assertEqual("2030-01-02T12:30:00+08:00", manifests[1]["scheduledAt"])
         self.assertFalse(manifests[1]["autoShare"])
         self.assertNotIn("paths", manifests[1])
+        options = {"targetIds": [5], "autoPublish": True, "caption": "主帖\n海边", "mainPhotoCount": 1}
+        upload_queue.submit({**self.job, **options}, post)
+        for key, value in options.items():
+            self.assertEqual(value, manifests[2][key])
+        self.assertNotIn("categories", manifests[2])
 
     def test_reject_invalid_publish_before_sending(self):
         path = self.root / "jobs.json"
@@ -48,6 +54,9 @@ class UploadPublishTest(unittest.TestCase):
                         {**auto, "scheduledAt": "2030-01-02T12:30:00"},
                         {**auto, "scheduledAt": "2030-02-30T12:30:00Z"},
                         {**auto, "scheduledAt": 123}, {"autoPublish": True}, {"autoPublish": "false"},
+                        {"targetIds": []}, {"targetIds": [0]}, {"targetIds": [1, 1]}, {"targetIds": [True]},
+                        {"targetIds": [-100123]}, {"targetIds": "1"}, {"mainPhotoCount": -1}, {"mainPhotoCount": True},
+                        {"mainPhotoCount": 11}, {"caption": "🎉" * 513}, {"caption": 123},
                         {"categories": "摄影"}, {"categories": [""]}, {"categories": [3]}):
             with self.subTest(options=options):
                 path.write_text(json.dumps([{**self.job, **options}]), encoding="utf-8")

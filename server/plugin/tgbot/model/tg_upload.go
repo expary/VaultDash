@@ -4,6 +4,9 @@ import "time"
 
 // 文件任务与 Telegram 发放任务独立。发放只读取已确认入库的完整合集。
 type TgUploadTask struct {
+	MainPhotoCount     int        `gorm:"not null;default:0" json:"-"`
+	PublishCaption     string     `gorm:"type:text" json:"-"`
+	PublishTargetIDs   []uint     `gorm:"serializer:json;type:text" json:"-"`
 	ScheduledAt        *time.Time `json:"scheduledAt"`
 	PublishCategoryIDs []uint     `gorm:"serializer:json;type:text" json:"-"`
 	AutoPublish        bool       `json:"autoPublish"`

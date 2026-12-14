@@ -38,6 +38,7 @@ type TgPublishRoute struct {
 	Mode            string   `json:"mode"`
 	Caption         string   `json:"caption"`
 	PhotoIDs        []uint   `json:"photoIds"`
+	ReplyPhotoIDs   []uint   `json:"replyPhotoIds"`
 	VideoIDs        []uint   `json:"videoIds"`
 	Protect         bool     `json:"protect"`
 	IntervalSeconds int      `json:"intervalSeconds"`

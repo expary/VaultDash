@@ -2,7 +2,7 @@
   <FileList ref="list" :columns="columns" title="待发布" description="从仓库中选一个合集，确认各个目标实际收到的内容。" :states="states" :request="getTgPublishResourceList"
     :icon="Files" empty="没有符合条件的已保存合集" placeholder="合集标题、描述或编号">
     <template #action><el-button :icon="QuestionFilled" @click="guide = true">如何分发</el-button></template>
-    <template #empty><p>在 Bot 私聊中用 /new 新建合集，上传预览图和视频后发送 /done。</p></template>
+    <template #empty><p>在 Bot 私聊中用 /new 新建合集，上传图片后发送 /done。可同时上传视频。</p></template>
     <template #name="{ row, bot }"><ShortName :name="row.title" @click="composer.open(row, bot)" /></template>
     <template #kind="{ row }"><span class="mg-clip" :title="row.categories?.join('、')">{{ row.categories?.join('、') || '未分类' }}</span></template>
     <template #status="{ row }"><span class="mg-status" :data-type="row.taskCount ? 'success' : 'info'">{{ row.taskCount ? '已提交 ' + row.taskCount : '待发布' }}</span></template>
@@ -13,10 +13,10 @@
   <el-dialog v-model="guide" title="从一个仓库分发到多个目标" class="mg-dialog" append-to-body align-center>
     <ol class="publish-guide">
       <li>选择同一个 Bot。在「发布目标」中添加已核验的群组或频道。频道需要一个绑定的讨论组和运行中的文件接收器。</li>
-      <li>创建资源分类和发布模板。在「分发规则」中为每个目标选择模板，订阅指定分类或全部分类。未分类的合集不会自动发布。</li>
-      <li>自动发布可选「立即发布」或「定时定量」。每个目标可分别设置每天的北京时间和主帖数。多张预览图加文案算 1 帖，视频随帖回复，不占主帖数。模板的视频上限设为 0 可回复全部所选视频。</li>
-      <li>在 Bot 中发送 <code>/new 海岛日记</code>，点「选择分类」或在标题中写 <code>#旅行 #摄影</code>。上传预览图与视频后用 <code>/done</code> 保存。点「仅入库」可跳过本次自动发布。</li>
-      <li>已有合集可点「编排与发布」选择分类、检查文案，选择目标后立即排队或定时发布。同一目标命中多次只发一份。自动发布仅对明确启用的订阅生效。</li>
+      <li>只发一次时，在「编排与发布」里选「直接选目标」，填写主帖文案，给每张图选「主帖」「回复」或「不发」。主帖放 1 至 10 张图片，回复图片和视频都可省略。</li>
+      <li>勾选频道或群组并核对预览。时间留空立即排队，也可以预约。「仅保存编排」会保留目标和内容，稍后再发。</li>
+      <li>自动发布时，在「分发规则」中为各目标设置分类、模板和发布时间。「图文混排」模板支持纯图片。每组图文计 1 帖，图片和视频回复不占名额。</li>
+      <li>管理员私聊 Bot 发送 <code>/new 海岛日记</code>，可设置主帖图片、主帖文案和发布目标，或用 <code>#旅行</code> 匹配订阅。用 <code>/done</code> 保存合集，点「仅入库」跳过本次自动发布。</li>
     </ol>
   </el-dialog>
 </template>

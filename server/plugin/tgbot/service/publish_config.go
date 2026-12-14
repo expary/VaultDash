@@ -23,7 +23,7 @@ var (
 	errPublishUsed         = errors.New("仍有关联订阅、已保存的分类或未结束的任务，请先解除关联")
 	errPublishLinked       = errors.New("请在频道绑定讨论组，并确认 Bot 可访问该讨论组")
 	errPublishRights       = errors.New("请检查 Bot 在目标的发帖、发送图片与视频权限，以及在频道讨论组的发言权限")
-	errPublishPrivacy      = errors.New("请将 Bot 设为讨论组管理员，或关闭群组隐私模式并授予发送视频权限")
+	errPublishPrivacy      = errors.New("请将 Bot 设为讨论组管理员，或关闭群组隐私模式并授予相应的图片或视频发送权限")
 	errPublishReceiver     = errors.New("请先启用该 Bot 的文件接收器并等待运行正常")
 	errPublishChanged      = errors.New("发布内容、规则或目标已变更，请重新预览")
 	errPublishConflict     = errors.New("该名称、目标或订阅已存在")
@@ -73,7 +73,7 @@ func (s *TgBotService) SaveTgPublishCategory(ctx context.Context, owner uint, in
 
 func (s *TgBotService) SaveTgPublishTemplate(ctx context.Context, owner uint, in request.TgPublishTemplateReq) error {
 	in.Name, in.Body = strings.TrimSpace(in.Name), strings.TrimSpace(in.Body)
-	if in.Name == "" || in.Body == "" || tokenInText.MatchString(in.Body+" "+in.Name) || in.PhotoCount < 1 || in.PhotoCount > 10 || in.VideoLimit < 0 || in.VideoLimit > 1000 || in.IntervalSeconds < 1 || in.IntervalSeconds > 3600 || (in.Mode != "video" && in.Mode != "link") {
+	if in.Name == "" || in.Body == "" || tokenInText.MatchString(in.Body+" "+in.Name) || in.PhotoCount < 1 || in.PhotoCount > 10 || in.VideoLimit < 0 || in.VideoLimit > 1000 || in.IntervalSeconds < 1 || in.IntervalSeconds > 3600 || (in.Mode != "media" && in.Mode != "video" && in.Mode != "link") {
 		return errPublishConfig
 	}
 	if in.Mode == "link" && !strings.Contains(in.Body, "{链接}") {
@@ -81,7 +81,7 @@ func (s *TgBotService) SaveTgPublishTemplate(ctx context.Context, owner uint, in
 	}
 	for _, v := range publishVariable.FindAllString(in.Body, -1) {
 		switch v {
-		case "{标题}", "{纯标题}", "{描述}", "{分类}", "{视频数}", "{大小}", "{链接}":
+		case "{标题}", "{纯标题}", "{描述}", "{分类}", "{视频数}", "{大小}", "{链接}", "{主图数}", "{回复图片数}":
 		default:
 			return errors.New("模板含有不支持的变量")
 		}
@@ -155,7 +155,18 @@ type publishRateLimit int
 
 func (publishRateLimit) Error() string { return "Telegram 限流，请稍后重试" }
 
-func (s *TgBotService) checkPublishChat(ctx context.Context, token string, botID, id int64, discussion bool) (groupChat, error) {
+// 绑定普通群时要能发主帖图片，绑定讨论组时至少要能回复一种媒体。
+// 投递前按尚未发出的内容复核，避免主帖发出后才发现评论区缺少相应权限。
+func canPublishMedia(rights map[string]bool, discussion bool, task *model.TgPublishTask) bool {
+	if task == nil {
+		return rights["can_send_photos"] || discussion && rights["can_send_videos"]
+	}
+	photos := !discussion && task.PostID == 0 || task.SentPhotos < len(task.ReplyPhotoIDs)
+	videos := task.SentVideos < len(task.VideoIDs)
+	return (!photos || rights["can_send_photos"]) && (!videos || rights["can_send_videos"])
+}
+
+func (s *TgBotService) checkPublishChat(ctx context.Context, token string, botID, id int64, discussion bool, task *model.TgPublishTask) (groupChat, error) {
 	c, code, retry := fileCall[groupChat](ctx, s.client, token, "getChat", map[string]int64{"chat_id": id})
 	if code == http.StatusTooManyRequests {
 		return c, publishRateLimit(retry)
@@ -183,7 +194,7 @@ func (s *TgBotService) checkPublishChat(ctx context.Context, token string, botID
 		}
 	case !admin:
 		allowed := member.Status == "member" || member.Status == "restricted" && member.IsMember != nil && *member.IsMember
-		if !allowed || (!discussion && !rights["can_send_photos"]) || !rights["can_send_videos"] {
+		if !allowed || !canPublishMedia(rights, discussion, task) {
 			return c, errPublishRights
 		}
 		if discussion {
@@ -211,13 +222,17 @@ func checkPublishWarehouse(db *gorm.DB, target model.TgPublishTarget) error {
 }
 
 func (s *TgBotService) inspectPublishTarget(ctx context.Context, bot model.TgBot, token, chatID string) (model.TgPublishTarget, error) {
+	return s.inspectPublishTargetForTask(ctx, bot, token, chatID, nil)
+}
+
+func (s *TgBotService) inspectPublishTargetForTask(ctx context.Context, bot model.TgBot, token, chatID string, task *model.TgPublishTask) (model.TgPublishTarget, error) {
 	t := model.TgPublishTarget{OwnerID: bot.OwnerID, BotRecordID: bot.ID, ChatID: chatID}
 	id, e := strconv.ParseInt(chatID, 10, 64)
 	userID, e2 := strconv.ParseInt(bot.BotID, 10, 64)
 	if e != nil || id >= 0 || strconv.FormatInt(id, 10) != chatID || e2 != nil || userID <= 0 {
 		return t, errChat
 	}
-	c, err := s.checkPublishChat(ctx, token, userID, id, false)
+	c, err := s.checkPublishChat(ctx, token, userID, id, false, task)
 	if err != nil {
 		return t, err
 	}
@@ -226,7 +241,7 @@ func (s *TgBotService) inspectPublishTarget(ctx context.Context, bot model.TgBot
 		if c.LinkedChatID >= 0 || c.LinkedChatID == id {
 			return t, errPublishLinked
 		}
-		d, err := s.checkPublishChat(ctx, token, userID, c.LinkedChatID, true)
+		d, err := s.checkPublishChat(ctx, token, userID, c.LinkedChatID, true, task)
 		if err != nil {
 			return t, err
 		}

@@ -28,6 +28,8 @@ type publishPlan struct {
 	url       string
 	receiver  bool
 	warehouse bool
+	// 只有新上传自动排队时才使用。手动选择目标不能触发自动分发。
+	upload publishUploadOptions
 }
 
 func publishFileLimit(kind string) int64 {
@@ -85,7 +87,11 @@ func (p *publishPlan) loadContent(db *gorm.DB, content *request.TgPublishContent
 		return errStorage
 	}
 	allowed := make(map[uint]string)
-	photos, videos := []uint{}, []uint{}
+	photos, replies, videos := []uint{}, []uint{}, []uint{}
+	mainCount := p.upload.MainPhotoCount
+	if mainCount < 1 || mainCount > 10 {
+		mainCount = 10
+	}
 	v.Media = []res.TgPublishMedia{}
 	for _, item := range items {
 		k := publishKind(item)
@@ -94,8 +100,10 @@ func (p *publishPlan) loadContent(db *gorm.DB, content *request.TgPublishContent
 		}
 		allowed[item.ID] = k
 		if k == "photo" {
-			if len(photos) < 10 {
+			if len(photos) < mainCount {
 				photos = append(photos, item.ID)
+			} else if len(replies) < 1000 {
+				replies = append(replies, item.ID)
 			}
 		} else if len(videos) < 1000 {
 			videos = append(videos, item.ID)
@@ -107,20 +115,29 @@ func (p *publishPlan) loadContent(db *gorm.DB, content *request.TgPublishContent
 		v.Content = *content
 	case p.saved.ID != 0:
 		d := p.saved
-		v.Content = request.TgPublishContent{Title: d.Title, Description: d.Description, CategoryIDs: d.CategoryIDs, PhotoIDs: d.PhotoIDs, VideoIDs: d.VideoIDs}
+		v.Content = request.TgPublishContent{Title: d.Title, Description: d.Description, CategoryIDs: d.CategoryIDs, Direct: d.Direct, Caption: d.Caption, TargetIDs: d.TargetIDs}
 		// 编辑合集后已经删除的选择不再有效。保留仍然存在的选择，不自动换成其他文件。
 		v.Content.PhotoIDs = slices.DeleteFunc(slices.Clone(d.PhotoIDs), func(id uint) bool { return allowed[id] != "photo" })
+		v.Content.ReplyPhotoIDs = slices.DeleteFunc(slices.Clone(d.ReplyPhotoIDs), func(id uint) bool { return allowed[id] != "photo" })
 		v.Content.VideoIDs = slices.DeleteFunc(slices.Clone(d.VideoIDs), func(id uint) bool { return allowed[id] != "video" })
 	default:
-		v.Content = request.TgPublishContent{Title: r.Title, Description: r.Description, CategoryIDs: publishTags(v.Categories, r.Title, r.Description, nil), PhotoIDs: photos, VideoIDs: videos}
+		v.Content = request.TgPublishContent{Title: r.Title, Description: r.Description, CategoryIDs: publishTags(v.Categories, r.Title, r.Description, nil), PhotoIDs: photos, ReplyPhotoIDs: replies, VideoIDs: videos}
+	}
+	if content == nil && len(v.Categories) == 0 {
+		v.Content.Direct = true
 	}
 	c := &v.Content
 	c.Title = strings.TrimSpace(c.Title)
 	c.Description = strings.TrimSpace(c.Description)
+	c.Caption = strings.TrimSpace(c.Caption)
+	c.TargetIDs = append([]uint{}, c.TargetIDs...)
+	c.ReplyPhotoIDs = append([]uint{}, c.ReplyPhotoIDs...)
 	c.PhotoIDs = append([]uint{}, c.PhotoIDs...)
 	c.VideoIDs = append([]uint{}, c.VideoIDs...)
 	c.CategoryIDs = append([]uint{}, c.CategoryIDs...)
-	if c.Title == "" || tokenInText.MatchString(c.Title+" "+c.Description) || len(c.PhotoIDs) > 10 || len(c.VideoIDs) > 1000 || !publishIDsValid(c.PhotoIDs, allowed, "photo") || !publishIDsValid(c.VideoIDs, allowed, "video") {
+	if c.Title == "" || tokenInText.MatchString(c.Title+" "+c.Description+" "+c.Caption) || len(utf16.Encode([]rune(c.Caption))) > 1024 ||
+		len(c.PhotoIDs) > 10 || len(c.ReplyPhotoIDs) > 1000 || len(c.VideoIDs) > 1000 ||
+		!publishIDsValid(slices.Concat(c.PhotoIDs, c.ReplyPhotoIDs), allowed, "photo") || !publishIDsValid(c.VideoIDs, allowed, "video") {
 		return errors.New("请检查发布标题、描述和所选媒体，文件须属于该合集")
 	}
 	slices.Sort(c.CategoryIDs)
@@ -192,9 +209,18 @@ func (p *publishPlan) route(rule model.TgPublishRule, t model.TgPublishTarget, t
 		TemplateID: tpl.ID, TemplateName: tpl.Name, Mode: tpl.Mode,
 		Protect: tpl.Protect, IntervalSeconds: tpl.IntervalSeconds,
 	}
-	r.PhotoIDs = c.PhotoIDs[:min(len(c.PhotoIDs), max(tpl.PhotoCount, 0))]
+	limit := tpl.PhotoCount
+	if p.upload.MainPhotoCount > 0 {
+		limit = p.upload.MainPhotoCount
+	}
+	r.PhotoIDs = c.PhotoIDs[:min(len(c.PhotoIDs), max(limit, 0))]
+	r.ReplyPhotoIDs = []uint{}
+	if tpl.Mode == "media" {
+		r.ReplyPhotoIDs = append(r.ReplyPhotoIDs, c.PhotoIDs[len(r.PhotoIDs):]...)
+		r.ReplyPhotoIDs = append(r.ReplyPhotoIDs, c.ReplyPhotoIDs...)
+	}
 	r.VideoIDs = []uint{}
-	if tpl.Mode == "video" {
+	if tpl.Mode == "video" || tpl.Mode == "media" {
 		r.VideoIDs = c.VideoIDs
 		if tpl.VideoLimit > 0 && tpl.VideoLimit < len(c.VideoIDs) {
 			r.VideoIDs = c.VideoIDs[:tpl.VideoLimit]
@@ -203,8 +229,17 @@ func (p *publishPlan) route(rule model.TgPublishRule, t model.TgPublishTarget, t
 	r.Caption = strings.TrimSpace(strings.NewReplacer(
 		"{标题}", c.Title, "{纯标题}", publishPlainTitle(c.Title, p.preview.Categories), "{描述}", c.Description,
 		"{分类}", strings.Join(publishNames(p.preview.Categories, c.CategoryIDs), "、"),
+		"{主图数}", strconv.Itoa(len(r.PhotoIDs)), "{回复图片数}", strconv.Itoa(len(r.ReplyPhotoIDs)),
 		"{视频数}", strconv.Itoa(len(c.VideoIDs)), "{大小}", fileBytes(p.resource.TotalSize), "{链接}", p.url,
 	).Replace(tpl.Body))
+	needsLink := strings.Contains(tpl.Body, "{链接}")
+	if c.Caption != "" {
+		r.Caption = c.Caption
+		needsLink = tpl.Mode == "link"
+		if needsLink && p.url != "" && !strings.Contains(r.Caption, p.url) {
+			r.Caption += "\n" + p.url
+		}
+	}
 	switch {
 	case used[t.ChatID] || used[t.DiscussionID]:
 		r.Blocked = "该目标或关联讨论组已有发布任务"
@@ -216,9 +251,11 @@ func (p *publishPlan) route(rule model.TgPublishRule, t model.TgPublishTarget, t
 		r.Blocked = errPublishReceiver.Error()
 	case len(r.PhotoIDs) == 0:
 		r.Blocked = "请至少选择一张预览图"
+	case len(r.ReplyPhotoIDs) > 1000:
+		r.Blocked = "评论区图片最多 1000 张，请减少图片或增加主帖图片数量"
 	case tpl.Mode == "video" && len(r.VideoIDs) == 0:
 		r.Blocked = "请至少选择一个视频"
-	case strings.Contains(tpl.Body, "{链接}") && (p.url == "" || !p.receiver):
+	case needsLink && (p.url == "" || !p.receiver):
 		r.Blocked = "需要有效的分享链接和运行中的文件接收器"
 	case r.Caption == "" || len(utf16.Encode([]rune(r.Caption))) > 1024 || tokenInText.MatchString(r.Caption):
 		r.Blocked = "请检查文案，不能为空或超过 1024 个字符"
@@ -246,7 +283,7 @@ func (p *publishPlan) buildRoutes(db *gorm.DB) error {
 	var targets []model.TgPublishTarget
 	var templates []model.TgPublishTemplate
 	var tasks []model.TgPublishTask
-	if scope().Order("id").Find(&rules).Error != nil || scope().Find(&targets).Error != nil || scope().Find(&templates).Error != nil || scope().Select("chat_id", "discussion_id").Where("resource_id = ? AND dedupe_key IS NOT NULL", r.ID).Find(&tasks).Error != nil {
+	if scope().Order("id").Find(&rules).Error != nil || scope().Order("id").Find(&targets).Error != nil || scope().Find(&templates).Error != nil || scope().Select("chat_id", "discussion_id").Where("resource_id = ? AND dedupe_key IS NOT NULL", r.ID).Find(&tasks).Error != nil {
 		return errStorage
 	}
 	used := make(map[string]bool)
@@ -266,11 +303,33 @@ func (p *publishPlan) buildRoutes(db *gorm.DB) error {
 	}
 	v := &p.preview
 	v.Routes = []res.TgPublishRoute{}
+	if v.Content.Direct {
+		// 手动直发仍按当前账号与 Bot 过滤，最终只提交用户勾选的目标。
+		protect := make(map[uint]bool)
+		for _, rule := range rules {
+			protect[rule.TargetID] = formats[rule.TemplateID].Protect
+		}
+		for _, t := range targets {
+			if t.Enabled {
+				tpl := model.TgPublishTemplate{Name: "直接发布", Mode: "media", Body: "{标题}\n{描述}", PhotoCount: 10, IntervalSeconds: 3, Protect: protect[t.ID]}
+				v.Routes = append(v.Routes, p.route(model.TgPublishRule{Enabled: true}, t, tpl, v.Content.CategoryIDs, used))
+			}
+		}
+		return nil
+	}
 	discussions := map[string]bool{}
 	for _, rule := range rules {
 		matched := matchPublishCategories(rule, v.Content.CategoryIDs)
 		t, tpl := dest[rule.TargetID], formats[rule.TemplateID]
-		if len(matched) == 0 || t.ID == 0 || tpl.ID == 0 {
+		if p.upload.TargetIDs != nil {
+			if !slices.Contains(p.upload.TargetIDs, rule.TargetID) {
+				continue
+			}
+			matched = v.Content.CategoryIDs
+		} else if len(matched) == 0 {
+			continue
+		}
+		if t.ID == 0 || tpl.ID == 0 {
 			continue
 		}
 		route := p.route(rule, t, tpl, matched, used)
@@ -302,6 +361,20 @@ func (p *publishPlan) prepare(db *gorm.DB, content *request.TgPublishContent) er
 	if err := p.buildRoutes(db); err != nil {
 		return err
 	}
+	// 删除或停用目标后，不要让旧草稿重新勾选它。提交仍须按最新预览单独核验。
+	c := &p.preview.Content
+	available := map[uint]bool{}
+	for _, route := range p.preview.Routes {
+		available[route.TargetID] = route.Blocked == ""
+	}
+	if len(c.TargetIDs) > 100 {
+		return errPublishConfig
+	}
+	c.TargetIDs = slices.DeleteFunc(c.TargetIDs, func(id uint) bool {
+		ok := available[id]
+		delete(available, id)
+		return !ok
+	})
 	// 确认时用服务端查询结果重新计算。浏览器不能直接指定群号、file_id 或文案快照。
 	raw, err := json.Marshal([]any{p.resource.ID, p.resource.UpdatedAt, p.saved.UpdatedAt, p.preview})
 	if err != nil {
@@ -324,26 +397,35 @@ func (p *publishPlan) save(tx *gorm.DB) error {
 	d := model.TgPublishSelection{
 		ID: p.saved.ID, OwnerID: r.OwnerID, BotRecordID: r.BotRecordID, ResourceID: r.ID,
 		CategoryIDs: c.CategoryIDs, PhotoIDs: c.PhotoIDs, VideoIDs: c.VideoIDs,
+		Direct: c.Direct, Caption: c.Caption, ReplyPhotoIDs: c.ReplyPhotoIDs, TargetIDs: c.TargetIDs,
 		Title: c.Title, Description: c.Description,
 	}
 	if d.ID == 0 {
 		return fileResult(tx.Create(&d).Error)
 	}
-	return mutationResult(publishScope(tx.Model(&d), r.OwnerID, r.BotRecordID).Select("CategoryIDs", "PhotoIDs", "VideoIDs", "Title", "Description", "UpdatedAt").Updates(&d))
+	return mutationResult(publishScope(tx.Model(&d), r.OwnerID, r.BotRecordID).Select("CategoryIDs", "PhotoIDs", "ReplyPhotoIDs", "VideoIDs", "Title", "Description", "Direct", "Caption", "TargetIDs", "UpdatedAt").Updates(&d))
 }
 func (p *publishPlan) enqueue(tx *gorm.DB, ids []uint, at time.Time, auto bool) error {
 	r := p.resource
 	created := 0
+	used := map[string]bool{}
 	for _, d := range p.preview.Routes {
 		if d.Blocked != "" || (auto && !d.Automatic) || (!auto && !slices.Contains(ids, d.TargetID)) {
 			continue
+		}
+		if used[d.ChatID] || used[d.DiscussionID] {
+			return errors.New("请勿同时发布到频道和关联讨论组")
+		}
+		used[d.ChatID] = true
+		if d.DiscussionID != "" {
+			used[d.DiscussionID] = true
 		}
 		key := fmt.Sprintf("%d/%d/%s", r.BotRecordID, r.ID, d.ChatID)
 		task := model.TgPublishTask{
 			OwnerID: r.OwnerID, BotRecordID: r.BotRecordID, ResourceID: r.ID, Title: p.preview.Content.Title,
 			TargetID: d.TargetID, TargetTitle: d.TargetTitle, ChatID: d.ChatID, DiscussionID: d.DiscussionID,
 			RuleID: d.RuleID, TemplateID: d.TemplateID, TemplateName: d.TemplateName, Categories: d.Categories,
-			PhotoIDs: d.PhotoIDs, VideoIDs: d.VideoIDs, Caption: d.Caption, Protect: d.Protect,
+			PhotoIDs: d.PhotoIDs, ReplyPhotoIDs: d.ReplyPhotoIDs, VideoIDs: d.VideoIDs, Caption: d.Caption, Protect: d.Protect,
 			Mode: d.Mode, IntervalSeconds: d.IntervalSeconds, Automatic: auto,
 			DedupeKey: &key, Status: "queued", NextAt: at, ScheduledAt: at,
 		}
@@ -382,7 +464,10 @@ func (s *TgBotService) writePublish(ctx context.Context, owner uint, in request.
 		if err := p.prepare(tx, in.Content); err != nil {
 			return err
 		}
-		if p.preview.Version != in.Version {
+		if p.preview.Version != in.Version || !slices.Equal(p.preview.Content.TargetIDs, in.Content.TargetIDs) {
+			return errPublishChanged
+		}
+		if submit != nil && (in.Content.Direct || len(in.Content.TargetIDs) > 0) && !slices.Equal(in.Content.TargetIDs, submit.TargetIDs) {
 			return errPublishChanged
 		}
 		if err := p.save(tx); err != nil {
@@ -408,9 +493,19 @@ func (s *TgBotService) SubmitTgPublish(ctx context.Context, owner uint, in reque
 	return s.writePublish(ctx, owner, in.TgPublishSaveReq, &in)
 }
 
-// 只在新合集确认时执行一次。自动收录、追加、编辑和历史资源不回扫，避免误发。
+type publishUploadOptions struct {
+	MainPhotoCount int
+	Caption        string
+	TargetIDs      []uint // nil 按分类路由，显式空列表不发给任何目标。
+}
+
 func prepareNewPublish(tx *gorm.DB, r model.TgResource, explicit []uint, automatic bool, scheduledAt *time.Time) error {
-	p := publishPlan{resource: r}
+	return prepareUploadPublish(tx, r, explicit, automatic, scheduledAt, publishUploadOptions{})
+}
+
+// 只在新合集确认时执行一次。自动收录、追加、编辑和历史资源不回扫，避免误发。
+func prepareUploadPublish(tx *gorm.DB, r model.TgResource, explicit []uint, automatic bool, scheduledAt *time.Time, options publishUploadOptions) error {
+	p := publishPlan{resource: r, upload: options}
 	if err := p.loadContent(tx, nil); err != nil {
 		if errors.Is(err, errStorage) {
 			return err
@@ -419,20 +514,29 @@ func prepareNewPublish(tx *gorm.DB, r model.TgResource, explicit []uint, automat
 	}
 	if explicit != nil {
 		p.preview.Content.CategoryIDs = explicit
-		// 长时间上传期间若分类已删除，保留仓库文件，等待人工重新选择。
-		if len(publishNames(p.preview.Categories, explicit)) != len(explicit) {
-			return nil
+		// 上传期间若分类被删除，保留有效分类、媒体分配、文案和目标，交由人工确认。
+		if names := publishNames(p.preview.Categories, explicit); len(names) != len(explicit) {
+			p.preview.Content.CategoryIDs = publishTags(p.preview.Categories, "", "", names)
+			automatic = false
 		}
 	}
-	if len(p.preview.Content.CategoryIDs) == 0 && explicit == nil {
+	c := &p.preview.Content
+	c.Caption = strings.TrimSpace(options.Caption)
+	c.TargetIDs = slices.Clone(options.TargetIDs)
+	custom := options.MainPhotoCount > 0 || c.Caption != "" || options.TargetIDs != nil
+	if len(c.CategoryIDs) == 0 && explicit == nil && !custom {
 		return nil
 	}
+	// 有明确目标的待发布合集，即使没有订阅，也能在后台直接检查和确认。
+	c.Direct = options.TargetIDs != nil || (len(c.CategoryIDs) == 0 && custom)
 	if err := p.save(tx); err != nil {
 		return err
 	}
-	if !automatic || len(p.preview.Content.CategoryIDs) == 0 {
+	if !automatic || (options.TargetIDs == nil && len(c.CategoryIDs) == 0) || (options.TargetIDs != nil && len(options.TargetIDs) == 0) {
 		return nil
 	}
+	// 自动任务一律从有效规则加载模板和时点，不使用手动直发路径。
+	c.Direct = false
 	if err := p.loadAvailability(tx, true); err != nil {
 		return err
 	}

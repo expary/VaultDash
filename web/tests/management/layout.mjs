@@ -2,6 +2,7 @@ import { createServer } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import UnoCSS from '@unocss/vite'
 import path from 'node:path'
+import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 import { scheduleError, dailyPosts, scheduleDescription } from '../../src/plugin/tgbot/utils/publish-schedule.js'
@@ -149,7 +150,7 @@ try {
         assert.ok(await dialog.locator('.route-preview .album img').evaluateAll(images => images.every(img => img.naturalWidth > 0)))
         assert.equal(await dialog.locator('.route-preview input:checked').count(), 1)
         assert.equal(await dialog.locator('.route-preview input:disabled').count(), 1)
-        await dialog.getByRole('button', { name: '预览图 1', exact: true }).click()
+        await dialog.getByRole('button', { name: '图片 1 不发', exact: true }).click()
         await dialog.getByLabel('发布标题').fill('修改后的合集')
         await dialog.locator('.caption').filter({ hasText: '修改后的合集' }).waitFor()
         await page.setViewportSize({ width: 320, height: 780 })
@@ -160,6 +161,7 @@ try {
         const request = await page.evaluate(() => window.publishRequest)
         assert.equal(request.method, 'submitTgPublish')
         assert.deepEqual(request.data.targetIds, [10])
+        assert.deepEqual(request.data.content.targetIds, request.data.targetIds)
         assert.deepEqual(request.data.content.photoIds, [2])
         assert.equal(request.data.content.title, '修改后的合集')
         await page.goto(root + 'publishing#pending')
@@ -179,10 +181,73 @@ try {
         const scheduled = await page.evaluate(() => window.publishRequest)
         assert.equal(scheduled.method, 'submitTgPublish')
         assert.ok(Date.parse(scheduled.data.scheduledAt) > Date.now())
+        await page.goto(root + 'publishing#pending')
+        await page.setViewportSize({ width: 755, height: 805 })
+        const channel = dialog.getByText('旅行摄影频道', { exact: true })
+        const selected = dialog.locator('.route-preview input:checked')
+        const publishPhotos = list.locator('.mg-row').nth(1).getByText('编排与发布')
+        await publishPhotos.click()
+        await channel.waitFor()
+        assert.equal(await selected.count(), 0)
+        assert.equal(await dialog.locator('.route-preview input:disabled').count(), 0)
+        assert.equal(await dialog.getByText('不发视频').count(), 0)
+        await channel.click()
+        await dialog.getByText(/请勿重复投递同一讨论组/).waitFor()
+        assert.equal(await dialog.locator('.route-preview input:disabled').count(), 1)
+        const caption = '海岛日记\n清晨的海岸，傍晚的松林。更多照片见评论区。'
+        await dialog.getByLabel('主帖文案').fill(caption)
+        await dialog.getByText('首图发主帖，其余回复').click()
+        await dialog.locator('.route-preview summary').filter({ hasText: '2 张图片' }).waitFor()
+        assert.equal(await selected.count(), 1)
+        assert.equal(await dialog.locator('.route-preview .caption').innerText(), caption)
+        await checkDialog('publish-direct', true)
+        await dialog.getByRole('button', { name: '图片 2 主帖' }).click()
+        await dialog.getByRole('button', { name: '图片 1 回复' }).click()
+        await dialog.getByText('仅保存编排').click()
+        await dialog.waitFor({ state: 'hidden' })
+        const draft = await page.evaluate(() => window.publishRequest)
+        assert.equal(draft.method, 'saveTgPublishSelection')
+        assert.deepEqual(draft.data.content, await page.evaluate(() => window.previewContent))
+        assert.deepEqual(draft.data.content.targetIds, [10])
+        assert.deepEqual(draft.data.content.photoIds, [2])
+        assert.deepEqual(draft.data.content.replyPhotoIds, [3, 1])
+        assert.deepEqual(draft.data.content.videoIds, [])
+        assert.equal(draft.data.content.caption, caption)
+        assert.equal(draft.data.content.direct, true)
+        await publishPhotos.click()
+        await selected.waitFor({ state: 'attached' })
+        await dialog.getByText('按分发规则', { exact: true }).click()
+        await dialog.getByText(/先选择资源分类/).waitFor()
+        await dialog.getByText('直接选目标', { exact: true }).click()
+        await channel.waitFor()
+        assert.equal(await selected.count(), 0)
+        await channel.click()
+        await dialog.getByText('只发主帖，清空回复').click()
+        await dialog.getByText('只发图文主帖，无回复').waitFor()
+        await dialog.getByText('图片全放主帖').click()
+        await dialog.getByLabel('主帖文案').fill('海岛日记')
+        await dialog.getByText('确认发布（1）').click()
+        await page.locator('.el-message-box:visible').getByRole('button', { name: '确认发布', exact: true }).click()
+        await page.locator('.mg-list[aria-label="发布队列"]').waitFor()
+        const direct = await page.evaluate(() => window.publishRequest)
+        assert.equal(direct.method, 'submitTgPublish')
+        assert.deepEqual(direct.data.content, await page.evaluate(() => window.previewContent))
+        assert.deepEqual(direct.data.targetIds, [10])
+        assert.deepEqual(direct.data.content.targetIds, direct.data.targetIds)
+        assert.deepEqual(direct.data.content.photoIds, [1, 2, 3])
+        assert.deepEqual(direct.data.content.replyPhotoIds, [])
+        assert.deepEqual(direct.data.content.videoIds, [])
+        assert.equal(direct.data.content.caption, '海岛日记')
+        await page.goto(root + 'publishing#pending')
+        await list.locator('.mg-row').nth(2).getByText('编排与发布').click()
+        await channel.waitFor()
+        assert.equal(await selected.count(), 0)
+        await closeDialog()
       } else {
         await row.getByText('详情', { exact: true }).click()
         await checkDialog(tab + '-detail', true)
         assert.equal(await dialog.locator('.post-links a').count(), 0)
+        if (tab === 'targets') assert.match(await dialog.innerText(), /目标编号\s*10/)
         if (tab === 'rules') {
           assert.match(await row.innerText(), /每日 5 帖/)
           assert.match(await list.locator('.mg-row').nth(1).innerText(), /立即发布/)
@@ -252,6 +317,14 @@ try {
               assert.equal(updated.automatic, timing === '立即发布')
               assert.deepEqual(updated.schedule, [])
             }
+          } else if (tab === 'templates') {
+            await dialog.getByText('图文混排', { exact: true }).click()
+            for (const name of ['{主图数}', '{回复图片数}']) await dialog.getByRole('button', { name }).click()
+            await dialog.getByText('保存', { exact: true }).click()
+            await dialog.waitFor({ state: 'hidden' })
+            const template = await page.evaluate(() => window.publishRequest.data)
+            assert.equal(template.mode, 'media')
+            assert.match(template.body, /\{主图数\}\{回复图片数\}$/)
           } else await closeDialog()
         } else if (tab === 'queue') {
           await list.locator('.mg-row').nth(3).getByText('详情', { exact: true }).click()
@@ -262,12 +335,14 @@ try {
             [0, '重试', { id: 11, action: 'retry', version: 2 }],
             [1, '确认已发送', { id: 12, action: 'confirm', version: 4, messageId: 521 }],
             [2, '确认未发，重新发送', { id: 13, action: 'resend', version: 7 }],
-            [2, '确认已发送', { id: 13, action: 'confirm', version: 7 }]
+            [2, '确认已发送', { id: 13, action: 'confirm', version: 7 }],
+            [4, '确认已发送', { id: 15, action: 'confirm', version: 3 }]
           ]) {
             await list.locator('.mg-row').nth(index).locator('.mg-actions .el-dropdown').click()
             await menu.getByText(label, { exact: true }).click()
             if (data.messageId) await box.locator('input').fill(String(data.messageId))
             if (index === 2) await box.getByText(/第 2 个视频/).waitFor()
+            if (index === 4) await box.getByText(/第 2 张回复图片/).waitFor()
             await box.getByRole('button', { name: data.messageId ? '确认并继续' : label, exact: true }).click()
             await box.waitFor({ state: 'hidden' })
             assert.deepEqual(await page.evaluate(() => window.publishRequest), { method: 'updateTgPublishTask', data })
@@ -425,6 +500,12 @@ try {
       await checkDialog('guide', true)
       await dialog.getByRole('tab', { name: '批量脚本' }).click()
       await checkDialog('guide-script')
+      const [script] = await Promise.all([
+        page.waitForEvent('download'),
+        dialog.getByRole('link', { name: 'upload_queue.py' }).click()
+      ])
+      assert.equal(script.suggestedFilename(), 'upload_queue.py')
+      assert.deepEqual(await readFile(await script.path()), await readFile('../deploy/telegram/upload_queue.py'))
       await dialog.getByRole('tab', { name: 'HTTP 接口' }).click()
       await checkDialog('guide-http')
       await closeDialog()

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model/request"
@@ -106,6 +107,9 @@ func (s *TgBotService) CreateTgUploadTask(ctx context.Context, a UploadActor, in
 	if !requestPattern.MatchString(in.RequestID) {
 		return empty, errors.New("请求编号只能包含英文、数字、下划线或短横线")
 	}
+	if in.TargetIDs != nil && (len(in.TargetIDs) == 0 || len(in.TargetIDs) > 100) {
+		return empty, errors.New("请指定 1 至 100 个发布目标，按分类匹配时请省略 targetIds")
+	}
 	autoShare := in.AutoShare == nil || *in.AutoShare
 	w, b, err := s.uploadTarget(ctx, a, in.WarehouseID, autoShare)
 	if err != nil {
@@ -141,9 +145,22 @@ func (s *TgBotService) CreateTgUploadTask(ctx context.Context, a UploadActor, in
 		at := in.ScheduledAt.UTC()
 		task.ScheduledAt = &at
 	}
-	if in.AutoPublish && len(in.Categories) == 0 {
-		return empty, errors.New("自动发布需要明确指定分类")
+	if in.AutoPublish && len(in.Categories) == 0 && len(in.TargetIDs) == 0 {
+		return empty, errors.New("自动发布需要明确指定分类或发布目标")
 	}
+	if in.MainPhotoCount < 0 || in.MainPhotoCount > 10 || tokenInText.MatchString(in.Caption) || len(utf16.Encode([]rune(in.Caption))) > 1024 {
+		return empty, errors.New("请检查主帖图片数量和文案")
+	}
+	if in.TargetIDs != nil {
+		var n int64
+		if err := publishScope(db.Model(&model.TgPublishTarget{}), a.OwnerID, b.ID).Where("id IN ? AND enabled = ?", in.TargetIDs, true).Count(&n).Error; err != nil {
+			return empty, errStorage
+		}
+		if int(n) != len(in.TargetIDs) {
+			return empty, errors.New("请指定同一个 Bot 下已启用且不重复的发布目标编号")
+		}
+	}
+	task.PublishTargetIDs, task.MainPhotoCount, task.PublishCaption, task.AutoPublish = in.TargetIDs, in.MainPhotoCount, strings.TrimSpace(in.Caption), in.AutoPublish
 	if len(in.Categories) > 0 {
 		cats, err := publishCategories(db, a.OwnerID, []uint{b.ID})
 		if err != nil {
@@ -153,7 +170,6 @@ func (s *TgBotService) CreateTgUploadTask(ctx context.Context, a UploadActor, in
 		if len(task.PublishCategoryIDs) != len(in.Categories) {
 			return empty, errors.New("请检查分类是否重复或未在该 Bot 中创建")
 		}
-		task.AutoPublish = in.AutoPublish
 	}
 	if len(in.Files) > 0 {
 		task.Source = "local"

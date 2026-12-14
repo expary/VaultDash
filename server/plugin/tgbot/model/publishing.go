@@ -74,17 +74,21 @@ func (TgPublishRule) TableName() string { return "telegram_publish_rules" }
 
 // 手动编排与仓库的原始合集分开保存。
 type TgPublishSelection struct {
-	ID          uint      `gorm:"primaryKey" json:"ID"`
-	CreatedAt   time.Time `json:"createdAt"`
-	UpdatedAt   time.Time `json:"updatedAt"`
-	OwnerID     uint      `gorm:"not null;index" json:"-"`
-	BotRecordID uint      `gorm:"not null;index" json:"botRecordId"`
-	ResourceID  uint      `gorm:"not null;uniqueIndex" json:"resourceId"`
-	CategoryIDs []uint    `gorm:"serializer:json;type:text" json:"categoryIds"`
-	PhotoIDs    []uint    `gorm:"serializer:json;type:text" json:"photoIds"`
-	VideoIDs    []uint    `gorm:"serializer:json;type:text" json:"videoIds"`
-	Title       string    `gorm:"size:128" json:"title"`
-	Description string    `gorm:"type:text" json:"description"`
+	ID            uint      `gorm:"primaryKey" json:"ID"`
+	CreatedAt     time.Time `json:"createdAt"`
+	UpdatedAt     time.Time `json:"updatedAt"`
+	OwnerID       uint      `gorm:"not null;index" json:"-"`
+	BotRecordID   uint      `gorm:"not null;index" json:"botRecordId"`
+	ResourceID    uint      `gorm:"not null;uniqueIndex" json:"resourceId"`
+	Direct        bool      `gorm:"not null;default:false" json:"direct"`
+	Caption       string    `gorm:"type:text" json:"caption"`
+	TargetIDs     []uint    `gorm:"serializer:json;type:text" json:"targetIds"`
+	ReplyPhotoIDs []uint    `gorm:"serializer:json;type:text" json:"replyPhotoIds"`
+	CategoryIDs   []uint    `gorm:"serializer:json;type:text" json:"categoryIds"`
+	PhotoIDs      []uint    `gorm:"serializer:json;type:text" json:"photoIds"`
+	VideoIDs      []uint    `gorm:"serializer:json;type:text" json:"videoIds"`
+	Title         string    `gorm:"size:128" json:"title"`
+	Description   string    `gorm:"type:text" json:"description"`
 }
 
 func (TgPublishSelection) TableName() string { return "telegram_publish_selections" }
@@ -109,6 +113,7 @@ type TgPublishTask struct {
 	TemplateName    string    `gorm:"size:64" json:"templateName"`
 	Categories      []string  `gorm:"serializer:json;type:text" json:"categories"`
 	PhotoIDs        []uint    `gorm:"serializer:json;type:text" json:"photoIds"`
+	ReplyPhotoIDs   []uint    `gorm:"serializer:json;type:text" json:"replyPhotoIds"`
 	VideoIDs        []uint    `gorm:"serializer:json;type:text" json:"videoIds"`
 	Protect         bool      `json:"protect"`
 	Automatic       bool      `json:"automatic"`
@@ -128,6 +133,7 @@ type TgPublishTask struct {
 	PostID         int64      `json:"postId"`
 	ReplyID        int64      `json:"replyId"`
 	SentVideos     int        `json:"sentVideos"`
+	SentPhotos     int        `gorm:"not null;default:0" json:"sentPhotos"`
 	LastError      string     `gorm:"size:256" json:"lastError"`
 	Lease          string     `gorm:"size:48" json:"-"`
 	PendingReceipt bool       `json:"-"`

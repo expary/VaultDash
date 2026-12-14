@@ -48,7 +48,7 @@ func privateFileGuide(m *fileMessage, command, user string, admin bool) string {
 		return "你的 Telegram ID 为 <code>" + user + "</code>。"
 	case "/start", "/help":
 		if admin {
-			return fileRecipientHelp + "\n\n" + fileHelp
+			return fileRecipientHelp + "\n\n" + fileHelp + "\n\n私聊新建合集后，可点「主帖图片」选择前几张做主图，点「发布目标」选择频道或群组。\n/caption 文案　设置这次发布的主帖文案"
 		}
 		return fileRecipientHelp
 	}
@@ -56,7 +56,7 @@ func privateFileGuide(m *fileMessage, command, user string, admin bool) string {
 		return ""
 	}
 	switch command {
-	case "/new", "/append", "/title", "/preview", "/done", "/cancel", "/list":
+	case "/new", "/append", "/title", "/caption", "/preview", "/done", "/cancel", "/list":
 		return "你没有上传管理权限。请使用分享链接领取文件。"
 	case "":
 		if m.Text != "" {

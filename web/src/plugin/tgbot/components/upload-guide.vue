@@ -20,7 +20,7 @@
             <li>按顺序发完这一组文件。普通文字也会被收录，避免夹入无关消息。</li>
             <li>发送 <code>/preview</code> 核对总数，再发送一次 <code>/done</code>。看到「已保存」后记录分享 ID 和链接。</li>
           </ol>
-          <p>新建合集可点「选择分类」或在标题中加 <code>#分类名</code>。若有自动发布订阅，点「仅入库」可跳过本次发布。</p>
+          <p>管理员可在新合集里选择「主帖图片」和「发布目标」，发送 <code>/caption 这次的主帖文案</code>。也可以点「选择分类」或在标题中加 <code>#分类名</code> 匹配目标。点「仅入库」跳过本次自动发布。</p>
           <h3>用账号脚本分流</h3>
           <p>给 A、B 两个 Bot 分别授权。将课程 A 发给 Bot A，课程 B 发给 Bot B。每个私聊同时只处理一个合集。监听新消息和消息编辑，Bot 会更新原来的进度消息。</p>
           <p>如果已用 Telethon 1.x 登录并获授权，可以使用 <el-link :href="accountUrl" target="_blank" rel="noopener noreferrer" type="primary">account_upload.py</el-link>。将示例中的用户名和路径换成自己的。</p>
@@ -50,9 +50,11 @@ result = await upload_collection(
             <pre>{{ manifest }}</pre>
           </div>
           <p><code>autoShare: true</code> 需要同步 Bot 用户名并开启接收。只入库可填 <code>false</code>。同一 Bot 排队，不同 Bot 可并行。</p>
-          <p>若要分发，同一个合集应包含预览图和 MP4。可填写 <code>"categories": ["摄影"]</code>，分类须在该 Bot 中已创建。默认仅保存，显式设置 <code>"autoPublish": true</code> 才会触发允许自动发布的订阅。可用 <code>scheduledAt</code> 指定带时区的未来时间，例如 <code>2030-01-02T12:30:00+08:00</code>。开启「定时定量」的目标会从此时间起安排到有余量的时点。请在「TG 发布管理」核对每个目标的结果。</p>
+          <p>图文合集可仅上传图片。用 <code>"mainPhotoCount": 1</code> 指定第一张图片发主帖，<code>"caption": "海岛日记"</code> 设置主帖文案。「图文混排」模板会将其余图片和视频依次发到评论区。</p>
+          <p>用 <code>"targetIds": [10]</code> 指定目标，编号取自「发布目标 → 详情 → 目标编号」。也可用 <code>"categories": ["摄影"]</code> 匹配已有订阅。默认仅保存，显式设置 <code>"autoPublish": true</code> 才会触发允许自动发布的订阅。可用 <code>scheduledAt</code> 指定带时区的未来时间，例如 <code>2030-01-02T12:30:00+08:00</code>。开启「定时定量」的目标会从此时间起安排到有余量的时点。</p>
           <h3>3. 提交并等待结果</h3>
-          <p>将 <el-link :href="scriptUrl" target="_blank" rel="noopener noreferrer" type="primary">upload_queue.py</el-link> 和清单放在当前工作目录。相对文件路径以该目录为准。</p>
+          <p v-if="scriptUrl">将 <el-link :href="scriptUrl" download="upload_queue.py" type="primary">upload_queue.py</el-link> 和清单放在当前工作目录。相对文件路径以该目录为准。</p>
+          <p v-else>此构建未附带脚本。请从与当前服务版本一致的源码中取出 <code>deploy/telegram/upload_queue.py</code>，与清单放在当前工作目录。</p>
           <div class="snippet">
             <el-button link type="primary" @click="copyFileText(command, '上传命令')">复制上传命令</el-button>
             <pre>{{ command }}</pre>
@@ -104,7 +106,8 @@ Content-Type: application/json
   const tab = ref('account')
   const guideUrl = 'https://github.com/expary/VaultDash/blob/main/deploy/telegram/BATCH_UPLOAD.md'
   const accountUrl = 'https://github.com/expary/VaultDash/blob/main/deploy/telegram/account_upload.py'
-  const scriptUrl = 'https://github.com/expary/VaultDash/blob/main/deploy/telegram/upload_queue.py'
+  // 仅使用同一版本仓库的脚本。独立构建 web/ 镜像时可能不含 deploy/。
+  const [scriptUrl] = Object.values(import.meta.glob('../../../../../deploy/telegram/upload_queue.py', { query: '?url', import: 'default', eager: true }))
   const hasKeys = computed(() => props.keys.length > 0)
   const ids = computed(() => hasKeys.value
     ? [...new Set(props.keys.map((key) => key.warehouseId))].slice(0, 2)

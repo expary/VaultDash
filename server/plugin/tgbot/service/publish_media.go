@@ -78,7 +78,9 @@ func (s *TgBotService) preparePublishMessage(ctx context.Context, token string, 
 		if t.ReplyID <= 0 || len(items) != 1 {
 			return nil, errPublishChanged
 		}
-		kind = "video"
+		if t.SentPhotos >= len(t.ReplyPhotoIDs) {
+			kind = "video"
+		}
 		if t.DiscussionID != "" {
 			m.params["chat_id"] = t.DiscussionID
 		}
@@ -108,7 +110,7 @@ func (s *TgBotService) preparePublishMessage(ctx context.Context, token string, 
 			m.files = append(m.files, a)
 		}
 		part := map[string]any{"type": kind, "media": ref}
-		if kind == "photo" && i == 0 {
+		if t.PostID == 0 && i == 0 {
 			part["caption"] = t.Caption
 		}
 		media = append(media, part)
@@ -122,7 +124,9 @@ func (s *TgBotService) preparePublishMessage(ctx context.Context, token string, 
 	default:
 		if kind == "photo" {
 			m.method = "sendPhoto"
-			m.params["caption"] = t.Caption
+			if t.PostID == 0 {
+				m.params["caption"] = t.Caption
+			}
 		} else {
 			m.method = "sendVideo"
 		}

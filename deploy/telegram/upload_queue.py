@@ -51,7 +51,7 @@ def submit(job, post):
     paths = [Path(name) for name in job["paths"]]
     manifest = {k: job[k] for k in ("warehouseId", "requestId", "autoShare")}
     manifest["title"] = job.get("title", "")
-    for key in ("categories", "autoPublish", "scheduledAt"):
+    for key in ("categories", "autoPublish", "scheduledAt", "targetIds", "mainPhotoCount", "caption"):
         if key in job:
             manifest[key] = job[key]
     manifest["items"] = [describe(path) for path in paths]
@@ -175,11 +175,17 @@ def main():
                 or not isinstance(job.get("categories", []), list)
                 or len(job.get("categories", [])) > 100
                 or not all(isinstance(v, str) and 1 <= len(v) <= 32 for v in job.get("categories", []))
-                or (job.get("autoPublish") and not job.get("categories"))
+                or ("targetIds" in job and (not isinstance(job["targetIds"], list)
+                    or not 1 <= len(job["targetIds"]) <= 100
+                    or not all(type(v) is int and v > 0 for v in job["targetIds"])
+                    or len(set(job["targetIds"])) != len(job["targetIds"])))
+                or type(job.get("mainPhotoCount", 0)) is not int or not 0 <= job.get("mainPhotoCount", 0) <= 10
+                or not isinstance(job.get("caption", ""), str) or len(job.get("caption", "").encode("utf-16-le")) > 2048
+                or (job.get("autoPublish") and not (job.get("categories") or job.get("targetIds")))
                 or not isinstance(job.get("paths"), list) or not 1 <= len(job["paths"]) <= 1000
                 or not all(isinstance(p, str) and p for p in job["paths"])):
             parser.error("请检查 warehouseId、requestId（1 至 80 位英文、数字、短横线或下划线）、"
-                         "title（最多 128 字）、布尔值 autoShare、可选分类 categories、自动发布 autoPublish 及 paths（1 至 1000 个文件路径）")
+                         "title（最多 128 字）、布尔值 autoShare、分类 categories、目标 targetIds、主图数量 mainPhotoCount、文案 caption、自动发布 autoPublish 及 paths（1 至 1000 个文件路径）")
         if "scheduledAt" in job:
             stamp = job["scheduledAt"]
             if (not job.get("autoPublish") or not isinstance(stamp, str)

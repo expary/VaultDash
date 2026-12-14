@@ -14,7 +14,7 @@
             <el-option v-for="g in groups" :key="g.chatId" :label="(g.type === 'channel' ? '频道 · ' : '群组 · ') + g.title + ' (' + g.chatId + ')'" :value="g.chatId" />
           </el-select>
         </el-form-item>
-        <p>仅显示此 Bot 已核验的聊天。频道请先绑定讨论组，并确保 Bot 能接收讨论组消息和发送视频。建议设为讨论组管理员。保存后可在详情查看绑定结果。</p>
+        <p>仅显示此 Bot 已核验的聊天。频道请先绑定讨论组，并确保 Bot 在讨论组能收消息、发图片和视频。建议设为讨论组管理员。保存后可在详情查看绑定结果和目标编号。</p>
       </template>
       <el-form-item v-if="['categories', 'templates'].includes(section)" :label="section === 'categories' ? '分类名称' : '模板名称'" required>
         <el-input v-model.trim="form.name" :maxlength="section === 'categories' ? 32 : 64" :placeholder="section === 'categories' ? '例如 摄影，无需输入 #' : '例如 频道精选'" show-word-limit />
@@ -22,7 +22,13 @@
       <p v-if="section === 'categories'">支持文字、数字、下划线和短横线。重命名后，新上传的合集需使用新标签。</p>
       <template v-if="section === 'templates'">
         <el-form-item label="发布方式">
-          <el-radio-group v-model="form.mode"><el-radio-button value="video">主帖下回复视频</el-radio-button><el-radio-button value="link">只附分享链接</el-radio-button></el-radio-group>
+          <el-radio-group v-model="form.mode" class="rule-timing template-mode">
+            <el-radio-button value="media">图文混排</el-radio-button>
+            <el-radio-button value="video">回复视频</el-radio-button>
+            <el-radio-button value="link">分享链接</el-radio-button>
+          </el-radio-group>
+          <small v-if="form.mode === 'media'">可只发图片和文案。超出主帖上限的图片和指定回复的图片会依次发到评论区，再回复所选视频。</small>
+          <small v-if="form.mode === 'video'">主帖下仅回复视频，至少需要一个视频。</small>
         </el-form-item>
         <el-form-item label="主帖文案" required>
           <el-input v-model="form.body" type="textarea" :rows="4" maxlength="1024" show-word-limit />
@@ -31,8 +37,8 @@
         <p>用 {纯标题} 可隐藏标题中已识别的分类标签，保留其他文字。</p>
         <p v-if="form.mode === 'link'">文案需要包含 {链接}。使用合集最近创建且可领取的分享链接，不会在下方回复视频。</p>
         <div class="limits">
-          <el-form-item label="预览图上限"><el-input-number v-model="form.photoCount" :min="1" :max="10" :precision="0" /></el-form-item>
-          <el-form-item v-if="form.mode === 'video'" label="视频上限，0 为全部"><el-input-number v-model="form.videoLimit" :min="0" :max="1000" :precision="0" /></el-form-item>
+          <el-form-item label="主帖图片上限"><el-input-number v-model="form.photoCount" :min="1" :max="10" :precision="0" /></el-form-item>
+          <el-form-item v-if="form.mode !== 'link'" label="视频上限，0 为全部"><el-input-number v-model="form.videoLimit" :min="0" :max="1000" :precision="0" /></el-form-item>
           <el-form-item label="发送间隔（秒）"><el-input-number v-model="form.intervalSeconds" :min="1" :max="3600" :precision="0" /></el-form-item>
         </div>
         <el-checkbox v-model="form.protect">开启 Telegram 内容保护</el-checkbox>
@@ -78,7 +84,7 @@
             <div v-if="invalidSchedule" role="alert" class="tg-file-danger">{{ invalidSchedule }}</div>
             <small>一组预览图和文案算 1 帖，超出的合集顺延。{{ replyHint }}</small>
           </section>
-          <p>仅自动发布 Bot 新收录的分类合集和脚本指定的新合集。「仅入库」和历史合集除外。</p>
+          <p>新合集按上传时指定的目标或订阅分类自动发布。「仅入库」和历史合集除外。</p>
         </template>
       </template>
       <el-checkbox v-if="['targets', 'rules'].includes(section)" v-model="form.enabled">启用{{ title }}</el-checkbox>
@@ -111,9 +117,10 @@
     const template = templates.value.find(t => t.ID === form.value.templateId)
     if (template?.mode === 'link') return '当前模板只附分享链接。'
     const limit = template?.videoLimit
-    return '视频随主帖逐条回复，不占主帖数。' + (limit ? '当前模板只发前 ' + limit + ' 个，视频上限设为 0 可发全部。' : '视频上限为 0 时回复全部所选视频。')
+    const media = template?.mode === 'media' ? '图片和视频' : '视频'
+    return media + '随主帖逐条回复，不占主帖数。' + (limit ? '当前模板只发前 ' + limit + ' 个视频，视频上限设为 0 可发全部。' : '视频上限为 0 时回复全部所选视频。')
   })
-  const tags = ['{标题}', '{纯标题}', '{描述}', '{分类}', '{视频数}', '{大小}', '{链接}']
+  const tags = ['{标题}', '{纯标题}', '{描述}', '{分类}', '{主图数}', '{回复图片数}', '{视频数}', '{大小}', '{链接}']
   let seq = 0
   const valid = computed(() => {
     const f = form.value
@@ -128,7 +135,7 @@
     bots.value = options
     form.value = row ? { ...row, id: row.ID, categoryIds: [...(row.categoryIds || [])] } : {
       botRecordId: options.length === 1 ? options[0].ID : undefined, name: '', enabled: true, automatic: false, allCategories: false, categoryIds: [],
-      mode: 'video', body: '{标题}\n{描述}', photoCount: 3, videoLimit: 0, intervalSeconds: 3, protect: true
+      mode: 'media', body: '{标题}\n{描述}', photoCount: 3, videoLimit: 0, intervalSeconds: 3, protect: true
     }
     if (props.section === 'rules') {
       timing.value = !row?.automatic ? 'manual' : row.schedule?.length ? 'daily' : 'immediate'
@@ -181,7 +188,7 @@
         const scope = f.allCategories ? '所有已分类的新合集（包括以后新增的分类）' : '匹配所选分类的新合集'
         const when = f.schedule.length ? '按北京时间每天 ' + scheduleDescription(f.schedule) : '入库后立即发布，脚本指定时间时按指定时间发布'
         const target = targets.value.find(t => t.ID === f.targetId)?.title || f.targetTitle
-        if (!await confirmFileAction('启用自动发布', scope + '将自动发往「' + target + '」，无需逐次确认。' + when + '。', '启用并保存')) return
+        if (!await confirmFileAction('启用自动发布', scope + '或上传时指定此目标的新合集将自动发往「' + target + '」，无需逐次确认。' + when + '。', '启用并保存')) return
       }
       const result = await props.save(f)
       if (result.code !== 0) return
@@ -206,6 +213,7 @@
   .publish-form .el-checkbox { display: flex; white-space: normal; height: auto; min-height: 32px }
   .rule-form .el-form-item { margin-bottom: 10px }
   .rule-timing :deep(.el-radio-button__inner) { padding-inline: clamp(8px, 3vw, 16px) }
+  .template-mode { margin-bottom: 6px }
   .rule-timing :deep(.el-radio-button.is-active .el-radio-button__inner) { color: var(--mg-panel); background-color: var(--mg-accent); border-color: var(--mg-accent) }
   .schedule { margin-bottom: 10px; padding: 10px; background: var(--mg-subtle); border-radius: var(--mg-radius) }
   .slot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 26px; align-items: center; gap: 6px; margin-bottom: 6px }

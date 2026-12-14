@@ -42,7 +42,8 @@ const lists = {
     { ...publishTask, version: 2 },
     { ...publishTask, ID: 12, version: 4, status: 'uncertain', lastError: '请核对主帖' },
     { ...publishTask, ID: 13, version: 7, status: 'uncertain', postId: 521, replyId: 707, videoIds: [3, 4], sentVideos: 1, lastError: '请核对视频' },
-    { ...publishTask, ID: 14, version: 1, status: 'queued', automatic: true, scheduledAt: '2099-01-01T01:00:00Z', lastError: '' }
+    { ...publishTask, ID: 14, version: 1, status: 'queued', automatic: true, scheduledAt: '2099-01-01T01:00:00Z', lastError: '' },
+    { ...publishTask, ID: 15, version: 3, status: 'uncertain', mode: 'media', postId: 521, replyId: 707, replyPhotoIds: [4, 5], sentPhotos: 1, videoIds: [], lastError: '请核对图片' }
   ],
   getTgBotList: bots, getTgWarehouseList: warehouses, getTgResourceList: items, getTgShareList: items,
   getTgDeliveryList: items.map((r, i) => ({ ...r, status: i === 2 ? 'failed' : i === 3 ? 'partial' : 'success' })),
@@ -78,18 +79,27 @@ function previewPhoto(id) {
   return canvas.toDataURL('image/jpeg').split(',')[1]
 }
 
+const selections = new Map()
 export default async function request({ url, params, data }) {
   const method = url.split('/').pop()
   if (method === 'previewTgPublish') {
-    const content = data.content || { title: titles[0], description: '冬季旅行实拍', categoryIds: [1], photoIds: [1, 2], videoIds: [3] }
-    const media = ['photo', 'photo', 'video'].map((kind, i) => ({ ID: i + 1, position: i + 1, kind, name: ['海岸', '松林', '摄影技巧.mp4'][i], fileSize: 1048576 }))
-    const route = { ...publishTask, discussionTitle: publishTarget.discussionTitle, ...content, caption: content.title + '\n' + content.description }
-    const routes = content.categoryIds.length ? [route, { ...route, targetId: 12, targetTitle: '旅行交流小组', chatId: '-1001111222233', discussionId: '', blocked: '目标或订阅已停用' }] : []
+    const direct = data.resourceId !== 26
+    const content = data.content || selections.get(data.resourceId) || {
+      title: direct ? '海岛日记' : titles[0], description: '冬季旅行实拍', direct, caption: '',
+      targetIds: data.resourceId === 24 ? [10, 12] : direct ? [] : [10], categoryIds: direct ? [] : [1],
+      photoIds: direct ? [1, 2, 3] : [1, 2], replyPhotoIds: [], videoIds: direct ? [] : [3]
+    }
+    const media = ['photo', 'photo', direct ? 'photo' : 'video'].map((kind, i) => ({ ID: i + 1, position: i + 1, kind, name: ['海岸', '松林', direct ? '晚霞' : '摄影技巧.mp4'][i], fileSize: 1048576 }))
+    const route = { ...publishTask, discussionTitle: publishTarget.discussionTitle, ...content, mode: content.direct ? 'media' : 'video', caption: content.caption || content.title + '\n' + content.description, blocked: content.photoIds.length ? '' : '请至少选择一张预览图' }
+    const routes = content.direct || content.categoryIds.length ? [route, { ...route, targetId: 12, targetTitle: '旅行摄影讨论组', chatId: publishTarget.discussionId, discussionId: '', blocked: content.direct ? route.blocked : '目标或订阅已停用' }] : []
+    content.targetIds = content.targetIds.filter(id => routes.some(r => r.targetId === id && !r.blocked))
+    window.previewContent = structuredClone(content)
     return { code: 0, data: { content, categories: [publishCategory], routes, media, version: 'a'.repeat(64) } }
   }
   if (method === 'getTgPublishThumbnail') return { code: 0, data: previewPhoto(params.id) }
   if (/^(save|submit|update)TgPublish/.test(method)) {
     window.publishRequest = JSON.parse(JSON.stringify({ method, data }))
+    if (method === 'saveTgPublishSelection') selections.set(data.resourceId, window.publishRequest.data.content)
     if (method === 'saveTgPublishRule') Object.assign(lists.getTgPublishRuleList.find(rule => rule.ID === data.id), window.publishRequest.data)
     return { code: 0 }
   }

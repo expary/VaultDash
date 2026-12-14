@@ -129,8 +129,30 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 		if strings.HasPrefix(command, "/cats.") {
 			return s.pickDraftCategories(ctx, token, draft, strings.TrimPrefix(command, "/cats."))
 		}
+		if private && privatePublishDraft(draft) {
+			switch {
+			case strings.HasPrefix(command, "/to."):
+				return s.pickDraftTargets(ctx, token, draft, strings.TrimPrefix(command, "/to."))
+			case command == "/photos" || strings.HasPrefix(command, "/photos."):
+				return s.pickDraftMainPhotos(ctx, token, draft, command)
+			case command == "/caption.clear":
+				return s.setDraftCaption(ctx, token, draft, "")
+			}
+		}
 	}
 	switch command {
+	case "/caption":
+		if !private {
+			return nil
+		}
+		if !privatePublishDraft(draft) {
+			say("请先在私聊中发送 /new 新建合集，再用 /caption 设置主帖文案。")
+			return nil
+		}
+		if arg == "" {
+			return s.showDraftCaption(ctx, token, draft)
+		}
+		return s.setDraftCaption(ctx, token, draft, arg)
 	case "/start", "/help":
 		say(fileHelp)
 		return nil

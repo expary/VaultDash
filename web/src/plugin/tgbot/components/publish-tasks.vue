@@ -6,7 +6,7 @@
     <template #name="{ row, bot }"><ShortName :name="row.title" @click="show(row, bot)" /></template>
     <template #kind="{ row }"><span class="mg-clip" :title="row.targetTitle">{{ row.targetTitle }}</span></template>
     <template #status="{ row }"><span class="mg-status" :data-type="color[row.status]" :title="row.lastError || taskDate(row, row.scheduledAt)">{{ status(row) }}</span></template>
-    <template #count="{ row }">{{ row.mode === 'link' ? '分享链接' : row.sentVideos + ' / ' + row.videoIds.length + ' 个视频' }}</template>
+    <template #count="{ row }"><span class="mg-clip" :title="progress(row)">{{ progress(row) }}</span></template>
     <template #actions="{ row, bot }">
       <RecordActions v-if="queue && actions[row.status]" :name="'任务 ' + row.ID" :disabled="busy" @detail="show(row, bot)" @command="operate(row, $event)">
         <el-dropdown-item v-for="key in actions[row.status]" :key="key" :command="key" :class="{ 'tg-file-danger': key === 'cancel' }">{{ labels[key] }}</el-dropdown-item>
@@ -59,16 +59,22 @@
     if (row.status === 'queued' && Date.parse(row.scheduledAt) > Date.now()) return '定时发布'
     return states[row.status]
   }
+  function progress(row) {
+    if (row.mode === 'link') return '分享链接'
+    const total = (row.replyPhotoIds?.length || 0) + (row.videoIds?.length || 0)
+    return total ? ((row.sentPhotos || 0) + (row.sentVideos || 0)) + ' / ' + total + ' 条回复' : '仅图文主帖'
+  }
   function show(row, bot) {
     postLink.value = groupPostLink(row.chatId, row.postId)
     discussionLink.value = groupPostLink(row.discussionId, row.replyId)
-    const sent = row.sentVideos + ' / ' + row.videoIds.length
+    const pictures = row.replyPhotoIds?.length || 0, videos = row.videoIds?.length || 0
     detail.value.open('发布任务 #' + row.ID, row.title, [
       ['状态', status(row)], row.lastError && ['处理提示', row.lastError, 'wide'], ['所属 Bot', bot], ['合集编号', row.resourceId],
       ['发布目标', row.targetTitle + ' · ' + row.chatId], row.discussionId && ['讨论组 ID', row.discussionId],
-      ['命中分类', row.categories.join('、'), 'wide'], ['发布模板', row.templateName], ['来源', row.automatic ? '自动发布' : '人工确认'],
-      ['预览图', row.photoIds.length + ' 张'], ['主帖 ID', row.postId || '—'], row.mode === 'video' && ['回复消息 ID', row.replyId || '—'],
-      ['回复进度', row.mode === 'link' ? '仅分享链接' : sent], ['发布文案', row.caption, 'wide'], ['计划时间', taskDate(row, row.scheduledAt)],
+      !!row.categories?.length && ['命中分类', row.categories.join('、'), 'wide'], ['发布模板', row.templateName], ['来源', row.automatic ? '自动发布' : '人工确认'],
+      ['主帖图片', row.photoIds.length + ' 张'], ['主帖 ID', row.postId || '—'], !!(pictures || videos) && ['回复位置 ID', row.replyId || '—'],
+      ['回复进度', progress(row)], !!pictures && ['图片回复', (row.sentPhotos || 0) + ' / ' + pictures], !!videos && ['视频回复', (row.sentVideos || 0) + ' / ' + videos],
+      ['发布文案', row.caption, 'wide'], ['计划时间', taskDate(row, row.scheduledAt)],
       row.postedAt && ['发帖时间', taskDate(row, row.postedAt)], ['更新时间', taskDate(row, row.updatedAt)]
     ])
   }
@@ -78,7 +84,8 @@
     try {
       const data = { id: row.ID, version: row.version, action }
       const task = '任务 #' + row.ID + '「' + row.title + '」→「' + row.targetTitle + '」。'
-      const item = row.postId ? '第 ' + (row.sentVideos + 1) + ' 个视频' : '预览主帖'
+      const photos = row.sentPhotos || 0
+      const item = !row.postId ? '图文主帖' : photos < row.replyPhotoIds?.length ? '第 ' + (photos + 1) + ' 张回复图片' : '第 ' + (row.sentVideos + 1) + ' 个视频'
       if (action === 'confirm' && !row.postId) {
         const answer = await ElMessageBox.prompt(task + '核对预览主帖后，输入第一张图片的消息 ID。', labels.confirm, {
           customClass: 'mg-message', inputPattern: /^[1-9]\d{0,9}$/, inputErrorMessage: '请输入正整数消息 ID', confirmButtonText: '确认并继续', cancelButtonText: '取消'
@@ -87,8 +94,8 @@
         data.messageId = Number(answer.value)
       } else {
         const hints = {
-          retry: '从上次确认的位置继续，不会重复发送已确认的主帖或视频。',
-          confirm: '请确认' + item + '已发送。确认后会跳过该视频并继续。',
+          retry: '从上次确认的位置继续，不会重复发送已确认的主帖或回复。',
+          confirm: '请确认' + item + '已发送。确认后会跳过这条回复并继续。',
           resend: '请先确认' + item + '未送达。重新发送可能产生重复消息。',
           cancel: '将停止后续发送，已发布的 Telegram 消息会保留。'
         }

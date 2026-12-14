@@ -34,7 +34,9 @@ func (s *TgBotService) recordPublishForward(ctx context.Context, bot model.TgBot
 	f := model.TgPublishForward{OwnerID: bot.OwnerID, BotRecordID: bot.ID, ChannelID: strconv.FormatInt(o.Chat.ID, 10), DiscussionID: strconv.FormatInt(m.Chat.ID, 10), PostID: o.MessageID, ReplyID: m.ID}
 	// 只接受已确认主帖，或主帖请求发出后、响应落库前的事件。乱序时也按完整键匹配。
 	var n int64
-	err := publishScope(db.Model(&model.TgPublishTask{}), bot.OwnerID, bot.ID).Where("chat_id = ? AND discussion_id = ? AND mode = ? AND reply_id = 0", f.ChannelID, f.DiscussionID, "video").Where("(post_id = ? AND status IN ?) OR (post_id = 0 AND pending_receipt = ? AND status IN ?)", f.PostID, []string{"waiting", "queued", "sending", "failed"}, true, []string{"sending", "uncertain"}).Count(&n).Error
+	err := publishScope(db.Model(&model.TgPublishTask{}), bot.OwnerID, bot.ID).
+		Where("chat_id = ? AND discussion_id = ? AND mode IN ? AND reply_id = 0", f.ChannelID, f.DiscussionID, []string{"video", "media"}).
+		Where("(post_id = ? AND status IN ?) OR (post_id = 0 AND pending_receipt = ? AND status IN ?)", f.PostID, []string{"waiting", "queued", "sending", "failed"}, true, []string{"sending", "uncertain"}).Count(&n).Error
 	if err != nil || n == 0 {
 		return fileResult(err)
 	}
@@ -138,27 +140,29 @@ func publishAdvance(t *model.TgPublishTask, id int64, now time.Time) {
 	if t.PostID == 0 {
 		t.PostID = id
 		t.PostedAt = &now
-		t.WaitSince = &now
 		if t.DiscussionID == "" {
 			t.ReplyID = id
-		} else {
+		} else if len(t.ReplyPhotoIDs)+len(t.VideoIDs) > 0 {
+			t.WaitSince = &now
 			t.Status = "waiting"
 		}
+	} else if t.SentPhotos < len(t.ReplyPhotoIDs) {
+		t.SentPhotos++
 	} else {
 		t.SentVideos++
 	}
-	if t.SentVideos >= len(t.VideoIDs) {
+	if t.SentPhotos == len(t.ReplyPhotoIDs) && t.SentVideos == len(t.VideoIDs) {
 		t.Status = "success"
 	}
 }
 func publishProgress(t model.TgPublishTask, advanceVersion bool) map[string]any {
-	// 同一段视频重发后也可能再次待核对，不能只按状态和已发送数量判断是否为同一次操作。
+	// 同一条回复重发后也可能再次待核对，不能只按状态和已发送数量判断是否为同一次操作。
 	if advanceVersion {
 		t.Version++
 	}
 	return map[string]any{
 		"post_id": t.PostID, "reply_id": t.ReplyID, "posted_at": t.PostedAt, "wait_since": t.WaitSince,
-		"sent_videos": t.SentVideos, "status": t.Status, "last_error": t.LastError, "lease": "",
+		"sent_photos": t.SentPhotos, "sent_videos": t.SentVideos, "status": t.Status, "last_error": t.LastError, "lease": "",
 		"pending_receipt": t.PendingReceipt, "next_at": t.NextAt, "dedupe_key": t.DedupeKey, "version": t.Version,
 	}
 }
@@ -207,8 +211,11 @@ func publishItems(db *gorm.DB, t model.TgPublishTask, bot model.TgBot) ([]model.
 	if scope().Where("id = ? AND enabled = ?", t.TargetID, true).Take(&target).Error != nil || target.ChatID != t.ChatID || target.DiscussionID != t.DiscussionID {
 		return nil, errors.New("目标已停用或讨论组绑定已变更")
 	}
-	if scope().Where("id = ? AND target_id = ? AND enabled = ?", t.RuleID, t.TargetID, true).Take(&rule).Error != nil || t.Automatic && !rule.Automatic {
-		return nil, errors.New("分发规则已停用或自动发布已关闭")
+	// 直接手动发布无需绑定规则。自动发布和按规则提交的任务仍需复核原有订阅。
+	if t.Automatic || t.RuleID != 0 {
+		if t.RuleID == 0 || scope().Where("id = ? AND target_id = ? AND enabled = ?", t.RuleID, t.TargetID, true).Take(&rule).Error != nil || t.Automatic && !rule.Automatic {
+			return nil, errors.New("分发规则已停用或自动发布已关闭")
+		}
 	}
 	if scope().Where("id = ? AND status = ?", t.ResourceID, "ready").Take(&r).Error != nil || scope().Model(&model.TgWarehouse{}).Where("id = ? AND enabled = ?", r.WarehouseID, true).Count(&n).Error != nil || n != 1 {
 		return nil, errors.New("资源或仓库已停用或删除")
@@ -221,13 +228,21 @@ func publishItems(db *gorm.DB, t model.TgPublishTask, bot model.TgBot) ([]model.
 	}
 	ids := t.PhotoIDs
 	if t.PostID != 0 {
-		if t.SentVideos < 0 || t.SentVideos >= len(t.VideoIDs) {
+		switch {
+		case t.SentPhotos < 0 || t.SentPhotos > len(t.ReplyPhotoIDs) || t.SentVideos < 0:
+			return nil, errPublishState
+		case t.SentPhotos < len(t.ReplyPhotoIDs) && t.SentVideos == 0:
+			ids = t.ReplyPhotoIDs[t.SentPhotos : t.SentPhotos+1]
+		case t.SentPhotos == len(t.ReplyPhotoIDs) && t.SentVideos < len(t.VideoIDs):
+			ids = t.VideoIDs[t.SentVideos : t.SentVideos+1]
+		default:
 			return nil, errPublishState
 		}
-		ids = t.VideoIDs[t.SentVideos : t.SentVideos+1]
-	} else if len(t.VideoIDs) > 0 {
-		if scope().Model(&model.TgResourceItem{}).Where("resource_id = ? AND id IN ?", r.ID, t.VideoIDs).Count(&n).Error != nil || int(n) != len(t.VideoIDs) {
-			return nil, errPublishMedia
+	} else {
+		for _, replies := range [][]uint{t.ReplyPhotoIDs, t.VideoIDs} {
+			if len(replies) > 0 && (scope().Model(&model.TgResourceItem{}).Where("resource_id = ? AND id IN ?", r.ID, replies).Count(&n).Error != nil || int(n) != len(replies)) {
+				return nil, errPublishMedia
+			}
 		}
 	}
 	var data []model.TgResourceItem
@@ -323,7 +338,7 @@ func (s *TgBotService) processPublish(ctx context.Context, t model.TgPublishTask
 		return
 	}
 	defer msg.close()
-	target, err := s.inspectPublishTarget(work, bot, token, t.ChatID)
+	target, err := s.inspectPublishTargetForTask(work, bot, token, t.ChatID, &t)
 	if err != nil {
 		handleTelegramError(err)
 		return

@@ -48,17 +48,31 @@ func (s *TgBotService) showDraft(ctx context.Context, token string, d model.TgFi
 		return fileResult(err)
 	}
 	text := fileSummary(r, "已收录")
+	private := privatePublishDraft(d)
 	if preview {
 		var items []model.TgResourceItem
 		if db.Where("owner_id = ? AND resource_id = ?", d.OwnerID, r.ID).Order("position").Limit(31).Find(&items).Error != nil {
 			return errStorage
 		}
+		photo := 0
 		for i, item := range items {
 			if i == 30 {
 				text += "\n其余内容可在后台查看。"
 				break
 			}
-			text += fmt.Sprintf("\n%d　%s", i+1, html.EscapeString(fileLabel(item)))
+			label := fileLabel(item)
+			if private {
+				label = fileShort(label, 28)
+				if d.PublishMainPhotoCount > 0 && publishKind(item) == "photo" {
+					photo++
+					if photo <= d.PublishMainPhotoCount {
+						label = "主图 · " + label
+					} else {
+						label = "内容 · " + label
+					}
+				}
+			}
+			text += fmt.Sprintf("\n%d　%s", i+1, html.EscapeString(label))
 		}
 	} else if d.AppendTo != 0 {
 		text += "\n保存后会更新原合集，所有指向该合集的分享链接都将使用新目录。"
@@ -76,6 +90,20 @@ func (s *TgBotService) showDraft(ctx context.Context, token string, d model.TgFi
 			}
 			if len(cats.options) > 0 {
 				text += "\n分类　" + cats.labels()
+			}
+			if private {
+				summary, err := draftPublishSummary(db, d, cats.ids)
+				if err != nil {
+					return err
+				}
+				text += summary
+				keys = append(keys, []fileButton{key("主帖图片", "photos"), key("主帖文案", "caption")})
+				row := []fileButton{key("发布目标", "to.0")}
+				if len(cats.options) > 0 {
+					row = append(row, key("选择分类", "cats.0"))
+				}
+				keys = append(keys, append(row, key("仅入库", "store")))
+			} else if len(cats.options) > 0 {
 				if len(cats.ids) > 0 {
 					text += "\n保存合集会触发匹配的自动发布订阅。仅入库仍会生成分享链接。"
 				}
@@ -121,6 +149,7 @@ func (s *TgBotService) saveDraft(ctx context.Context, bot model.TgBot, cfg model
 		}
 	}
 	var empty bool
+	var prepared bool
 	err := fileTransaction(db, func(tx *gorm.DB) error {
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("owner_id = ? AND bot_record_id = ? AND id = ? AND status = 'draft'", bot.OwnerID, bot.ID, d.ResourceID).Take(&r).Error; err != nil {
 			return fileResult(err)
@@ -179,12 +208,14 @@ func (s *TgBotService) saveDraft(ctx context.Context, bot model.TgBot, cfg model
 		if err := mutationResult(tx.Model(&r).Select("Status", "FileCount", "TotalSize", "UpdatedAt").Updates(&r)); err != nil {
 			return err
 		}
-		if d.AppendTo == 0 && d.Album == "" && (d.PublishCategoriesSet || strings.Contains(r.Title, "#")) {
+		options := draftPublishOptions(d)
+		prepared = d.AppendTo == 0 && d.Album == "" && (d.PublishCategoriesSet || strings.Contains(r.Title, "#") || options.TargetIDs != nil || options.MainPhotoCount > 0 || options.Caption != "")
+		if prepared {
 			var explicit []uint
 			if d.PublishCategoriesSet {
 				explicit = append([]uint{}, d.PublishCategoryIDs...)
 			}
-			return prepareNewPublish(tx, r, explicit, automatic, nil)
+			return prepareUploadPublish(tx, r, explicit, automatic, nil, options)
 		}
 		return nil
 	})
@@ -204,11 +235,14 @@ func (s *TgBotService) saveDraft(ctx context.Context, bot model.TgBot, cfg model
 	text := fileSummary(r, "已保存") + "\n分享 ID <code>" + html.EscapeString(share.Code) + "</code>"
 	if !automatic {
 		text += "\n已仅入库，可在后台「待发布」中编排。"
-	} else if d.AppendTo == 0 && d.Album == "" && (d.PublishCategoriesSet || strings.Contains(r.Title, "#")) {
+	} else if prepared {
 		var jobs int64
 		if publishScope(db.Model(&model.TgPublishTask{}), bot.OwnerID, bot.ID).Where("resource_id = ? AND automatic = ?", r.ID, true).Count(&jobs).Error == nil {
 			if jobs > 0 {
 				text += fmt.Sprintf("\n已加入 %d 个目标的发布队列。", jobs)
+				if d.PublishTargetsSet && int(jobs) < len(d.PublishTargetIDs) {
+					text += "其余目标可在后台「待发布」中核对并确认。"
+				}
 			} else {
 				text += "\n未自动发布，可在后台「待发布」中编排。"
 			}

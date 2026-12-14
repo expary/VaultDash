@@ -12000,6 +12000,12 @@ const docTemplate = `{
                 "replyId": {
                     "type": "integer"
                 },
+                "replyPhotoIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
                 "resourceId": {
                     "type": "integer"
                 },
@@ -12008,6 +12014,9 @@ const docTemplate = `{
                 },
                 "scheduledAt": {
                     "type": "string"
+                },
+                "sentPhotos": {
+                    "type": "integer"
                 },
                 "sentVideos": {
                     "type": "integer"
@@ -13005,6 +13014,10 @@ const docTemplate = `{
                 "title"
             ],
             "properties": {
+                "caption": {
+                    "type": "string",
+                    "maxLength": 1024
+                },
                 "categoryIds": {
                     "type": "array",
                     "maxItems": 100,
@@ -13016,9 +13029,26 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 1000
                 },
+                "direct": {
+                    "type": "boolean"
+                },
                 "photoIds": {
                     "type": "array",
                     "maxItems": 10,
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "replyPhotoIds": {
+                    "type": "array",
+                    "maxItems": 1000,
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "targetIds": {
+                    "type": "array",
+                    "maxItems": 100,
                     "items": {
                         "type": "integer"
                     }
@@ -13194,6 +13224,7 @@ const docTemplate = `{
                 "mode": {
                     "type": "string",
                     "enum": [
+                        "media",
                         "video",
                         "link"
                     ]
@@ -13345,6 +13376,10 @@ const docTemplate = `{
                 "autoShare": {
                     "type": "boolean"
                 },
+                "caption": {
+                    "type": "string",
+                    "maxLength": 1024
+                },
                 "categories": {
                     "type": "array",
                     "maxItems": 100,
@@ -13366,12 +13401,25 @@ const docTemplate = `{
                         "$ref": "#/definitions/request.TgUploadFileReq"
                     }
                 },
+                "mainPhotoCount": {
+                    "type": "integer",
+                    "maximum": 10,
+                    "minimum": 0
+                },
                 "requestId": {
                     "type": "string",
                     "maxLength": 80
                 },
                 "scheduledAt": {
                     "type": "string"
+                },
+                "targetIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "items": {
+                        "type": "integer"
+                    }
                 },
                 "title": {
                     "type": "string",
@@ -13930,6 +13978,12 @@ const docTemplate = `{
                 },
                 "protect": {
                     "type": "boolean"
+                },
+                "replyPhotoIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
                 },
                 "ruleId": {
                     "type": "integer"
