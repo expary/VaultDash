@@ -2,6 +2,8 @@ package request
 
 // TgUploadReq 的 files 是导入目录中的相对路径。远程上传改用 items 提交文件清单。
 type TgUploadReq struct {
+	Categories  []string          `json:"categories,omitempty" binding:"max=100,dive,required,max=32"`
+	AutoPublish bool              `json:"autoPublish,omitempty"`
 	WarehouseID uint              `json:"warehouseId" binding:"required"`
 	RequestID   string            `json:"requestId" binding:"omitempty,max=80"`
 	Title       string            `json:"title" binding:"max=128"`

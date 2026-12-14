@@ -65,6 +65,9 @@ func (s *TgBotService) showDraft(ctx context.Context, token string, d model.TgFi
 	} else {
 		text += "\n请发送文件、图片、视频或文字。全部发送后，点击保存合集。"
 	}
+	if d.AppendTo == 0 && d.Album == "" && strings.Contains(r.Title, "#") {
+		text += "\n标题含分类标签。保存时，已启用自动发布的匹配订阅会直接入队。"
+	}
 	key := func(label, cmd string) fileButton { return fileAction(label, fmt.Sprintf("in:%s:%d", cmd, d.ID)) }
 	keys := fileKeys{{key("查看目录", "preview")}, {key("取消收录", "cancel"), key("保存合集", "done")}}
 	if d.AppendTo == 0 {
@@ -154,7 +157,13 @@ func (s *TgBotService) finishDraft(ctx context.Context, bot model.TgBot, cfg mod
 		if err := updateResourceCounts(tx, &r); err != nil {
 			return err
 		}
-		return mutationResult(tx.Model(&r).Select("Status", "FileCount", "TotalSize", "UpdatedAt").Updates(&r))
+		if err := mutationResult(tx.Model(&r).Select("Status", "FileCount", "TotalSize", "UpdatedAt").Updates(&r)); err != nil {
+			return err
+		}
+		if d.AppendTo == 0 && d.Album == "" && strings.Contains(r.Title, "#") {
+			return prepareNewPublish(tx, r, nil, true)
+		}
+		return nil
 	})
 	if errors.Is(err, errShareUnavailable) {
 		s.fileNotice(ctx, token, d.SourceChatID, 0, "原分享 ID 已失效，本次追加未合并。请发送 /cancel 取消收录，再使用最新分享 ID 追加。", nil)
@@ -170,6 +179,16 @@ func (s *TgBotService) finishDraft(ctx context.Context, bot model.TgBot, cfg mod
 		return nil
 	}
 	text := fileSummary(r, "已保存") + "\n分享 ID <code>" + html.EscapeString(share.Code) + "</code>"
+	if d.AppendTo == 0 && d.Album == "" && strings.Contains(r.Title, "#") {
+		var jobs int64
+		if publishScope(db.Model(&model.TgPublishTask{}), bot.OwnerID, bot.ID).Where("resource_id = ? AND automatic = ?", r.ID, true).Count(&jobs).Error == nil {
+			if jobs > 0 {
+				text += fmt.Sprintf("\n已加入 %d 个目标的发布队列。", jobs)
+			} else {
+				text += "\n未自动发布，可在后台「待发布」中编排。"
+			}
+		}
+	}
 	var keys fileKeys
 	if url := shareURL(bot.Username, share.Code); url != "" && r.Status == "ready" && canReceiveShare(share) && (share.MaxClaims == 0 || share.Claims < share.MaxClaims) {
 		text += "\n\n分享链接\n" + html.EscapeString(url)

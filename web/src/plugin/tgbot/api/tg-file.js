@@ -1,7 +1,7 @@
 import service from '@/utils/request'
 
 // 与后端操作名逐一对应。查询和移除统一使用 URL 参数，不发送整条记录。
-function fileRequest(method, action, payload) {
+export function fileRequest(method, action, payload) {
   return service({
     url: '/tgBot/' + action,
     method,

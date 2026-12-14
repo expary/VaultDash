@@ -20,9 +20,10 @@
     import ElementPlus from 'element-plus'
     import Files from '@/plugin/tgbot/view/files.vue'
     import Bots from '@/plugin/tgbot/view/index.vue'
+    import Publishing from '@/plugin/tgbot/view/publishing.vue'
     const router = createRouter({
       history: createWebHashHistory(),
-      routes: [{ path: '/files', component: Files }, { path: '/bots', component: Bots }]
+      routes: [{ path: '/publishing', component: Publishing }, { path: '/files', component: Files }, { path: '/bots', component: Bots }]
     })
     createApp(RouterView).use(router).use(ElementPlus).mount('#app')
   </script>

@@ -4,29 +4,31 @@ import "time"
 
 // 文件任务与 Telegram 发放任务独立。发放只读取已确认入库的完整合集。
 type TgUploadTask struct {
-	ID             uint      `gorm:"primaryKey" json:"ID"`
-	CreatedAt      time.Time `json:"createdAt"`
-	UpdatedAt      time.Time `json:"updatedAt"`
-	OwnerID        uint      `gorm:"not null;uniqueIndex:idx_upload_request" json:"-"`
-	BotRecordID    uint      `gorm:"not null;index" json:"botRecordId"`
-	WarehouseID    uint      `gorm:"not null;index" json:"warehouseId"`
-	KeyID          uint      `gorm:"not null;uniqueIndex:idx_upload_request" json:"keyId"`
-	RequestID      string    `gorm:"size:80;not null;uniqueIndex:idx_upload_request" json:"requestId"`
-	Manifest       string    `gorm:"size:64" json:"-"`
-	Title          string    `gorm:"size:128" json:"title"`
-	Source         string    `gorm:"size:12" json:"source"`
-	AutoShare      bool      `json:"autoShare"`
-	Status         string    `gorm:"size:16;index" json:"status"`
-	LastError      string    `gorm:"size:256" json:"lastError"`
-	FileCount      int       `json:"fileCount"`
-	SentFiles      int       `json:"sentFiles"`
-	TotalSize      int64     `json:"totalSize"`
-	Received       int64     `json:"received"`
-	ResourceID     uint      `json:"resourceId"`
-	ShareID        uint      `json:"-"`
-	PendingReceipt bool      `json:"-"`
-	Lease          string    `gorm:"size:48" json:"-"`
-	NextAt         time.Time `gorm:"index" json:"-"`
+	PublishCategoryIDs []uint    `gorm:"serializer:json;type:text" json:"-"`
+	AutoPublish        bool      `json:"autoPublish"`
+	ID                 uint      `gorm:"primaryKey" json:"ID"`
+	CreatedAt          time.Time `json:"createdAt"`
+	UpdatedAt          time.Time `json:"updatedAt"`
+	OwnerID            uint      `gorm:"not null;uniqueIndex:idx_upload_request" json:"-"`
+	BotRecordID        uint      `gorm:"not null;index" json:"botRecordId"`
+	WarehouseID        uint      `gorm:"not null;index" json:"warehouseId"`
+	KeyID              uint      `gorm:"not null;uniqueIndex:idx_upload_request" json:"keyId"`
+	RequestID          string    `gorm:"size:80;not null;uniqueIndex:idx_upload_request" json:"requestId"`
+	Manifest           string    `gorm:"size:64" json:"-"`
+	Title              string    `gorm:"size:128" json:"title"`
+	Source             string    `gorm:"size:12" json:"source"`
+	AutoShare          bool      `json:"autoShare"`
+	Status             string    `gorm:"size:16;index" json:"status"`
+	LastError          string    `gorm:"size:256" json:"lastError"`
+	FileCount          int       `json:"fileCount"`
+	SentFiles          int       `json:"sentFiles"`
+	TotalSize          int64     `json:"totalSize"`
+	Received           int64     `json:"received"`
+	ResourceID         uint      `json:"resourceId"`
+	ShareID            uint      `json:"-"`
+	PendingReceipt     bool      `json:"-"`
+	Lease              string    `gorm:"size:48" json:"-"`
+	NextAt             time.Time `gorm:"index" json:"-"`
 }
 
 func (TgUploadTask) TableName() string { return "telegram_upload_tasks" }

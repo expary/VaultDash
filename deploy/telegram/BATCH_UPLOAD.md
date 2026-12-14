@@ -96,6 +96,26 @@ export VAULTDASH_UPLOAD_KEY_45
 - `requestId` 由 1 至 80 个英文字母、数字、下划线或短横线组成。同一密钥下新合集换新编号。断线用相同密钥和原清单重跑，程序从服务端确认的偏移继续。修改文件内容、标题或顺序后复用原编号会被拒绝。
 - 脚本最多同时提交 4 个仓库，同一仓库按清单顺序提交。服务端按 Bot 排队，每个进程最多并行处理 4 个 Bot。一个 Bot 被限流不会把它的文件改投给其他 Bot。
 
+### 按分类分发到多个目标
+
+在同一个 Bot 下创建分类、目标、模板和规则。上传清单和 `POST createTgUploadTask` 都可以附带 `categories` 和 `autoPublish`。下例把预览图和视频组成一个合集，入库后先在「TG 发布管理 → 待发布」查看各目标预览。
+
+```json
+[
+  {
+    "warehouseId": 23,
+    "requestId": "island-001",
+    "title": "海岛日记",
+    "autoShare": false,
+    "categories": ["旅行", "摄影"],
+    "autoPublish": false,
+    "paths": ["island/cover.jpg", "island/sunset.png", "island/01.mp4"]
+  }
+]
+```
+
+分类名须已在此 Bot 下创建，最多 100 项，不带 # 且不可重复。默认只保存分类。若明确设置 `autoPublish: true`，仅命中的自动订阅会入队，人工订阅仍需确认。频道和带分享链接的任务需要启用文件接收器。接收器重启期间会保留这些自动任务，恢复后继续发送。旧清单不会自动对外发布。修改清单需使用新请求编号。上传任务的 `success` 只表示文件已入库，目标发送进度请在「发布队列」和「发布记录」中查看。详见[发布管理](../../aiDoc/frontend-backend/telegram-publishing.md)。
+
 ### 提交和查询
 
 ```bash

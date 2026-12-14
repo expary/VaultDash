@@ -1,0 +1,88 @@
+<template>
+  <FileList ref="list" :columns="columns" :title="title" :request="getTgPublishTaskList" :states="states" :filters="filters"
+    :description="queue ? '每个目标独立发送。点击详情可查看主帖、回复位置和发送进度。' : '保留每个目标提交时的文案、媒体数量和发送结果。'"
+    :icon="Clock" :empty="queue ? '暂无待处理的任务' : '还没有发布记录'" placeholder="合集、目标、模板或任务编号">
+    <template #action v-if="queue"><el-switch v-model="refresh" active-text="自动刷新" aria-label="自动刷新" /></template>
+    <template #name="{ row, bot }"><ShortName :name="row.title" @click="show(row, bot)" /></template>
+    <template #kind="{ row }"><span class="mg-clip" :title="row.targetTitle">{{ row.targetTitle }}</span></template>
+    <template #status="{ row }"><span class="mg-status" :data-type="color[row.status]" :title="row.lastError || fileDate(row.scheduledAt)">{{ status(row) }}</span></template>
+    <template #count="{ row }">{{ row.mode === 'link' ? '分享链接' : row.sentVideos + ' / ' + row.videoIds.length + ' 个视频' }}</template>
+    <template #actions="{ row, bot }">
+      <RecordActions v-if="queue && actions[row.status]" :name="'任务 ' + row.ID" :disabled="busy" @detail="show(row, bot)" @command="operate(row, $event)">
+        <el-dropdown-item v-for="key in actions[row.status]" :key="key" :command="key" :class="{ 'tg-file-danger': key === 'cancel' }">{{ labels[key] }}</el-dropdown-item>
+      </RecordActions>
+      <el-button v-else link type="primary" @click="show(row, bot)">详情</el-button>
+    </template>
+  </FileList>
+  <RecordDetail ref="detail" />
+</template>
+
+<script setup>
+  import { onBeforeUnmount, ref } from 'vue'
+  import { ElMessage, ElMessageBox } from 'element-plus'
+  import { Clock } from '@element-plus/icons-vue'
+  import ShortName from '@/components/management/short-name.vue'
+  import RecordActions from '@/components/management/record-actions.vue'
+  import RecordDetail from '@/components/management/record-detail.vue'
+  import FileList from './file-list.vue'
+  import { getTgPublishTaskList, updateTgPublishTask } from '../api/tg-publish'
+  import { confirmFileAction, fileDate } from '../utils/file-library'
+
+  defineOptions({ name: 'TgPublishTasks' })
+  const props = defineProps({ section: String, title: String })
+  const queue = props.section === 'queue'
+  const filters = queue ? { kind: 'queue' } : {}
+  const columns = { name: '合集名称', kind: '发布目标', status: '状态', count: '回复进度', actions: '操作' }
+  const states = { queued: '待发送', sending: '发送中', waiting: '等待转发', failed: '发送失败', uncertain: '待核对' }
+  if (!queue) Object.assign(states, { success: '已完成', cancelled: '已取消' })
+  const color = { queued: 'info', sending: 'primary', waiting: 'warning', failed: 'danger', uncertain: 'warning', success: 'success', cancelled: 'info' }
+  const actions = { queued: ['cancel'], waiting: ['cancel'], failed: ['retry', 'cancel'], uncertain: ['confirm', 'resend', 'cancel'] }
+  const labels = { confirm: '确认已发送', resend: '确认未发，重新发送', retry: '重试', cancel: '取消任务' }
+  const list = ref(), detail = ref(), busy = ref(false), refresh = ref(queue)
+  const timer = queue && setInterval(() => {
+    if (refresh.value && !document.hidden && !busy.value && !list.value?.loading) list.value?.load(true)
+  }, 5000)
+  onBeforeUnmount(() => clearInterval(timer))
+  function status(row) {
+    if (row.status === 'queued' && Date.parse(row.scheduledAt) > Date.now()) return '定时发布'
+    return states[row.status]
+  }
+  function show(row, bot) {
+    const sent = row.sentVideos + ' / ' + row.videoIds.length
+    detail.value.open('发布任务 #' + row.ID, row.title, [
+      ['状态', status(row)], row.lastError && ['处理提示', row.lastError], ['所属 Bot', bot], ['合集编号', row.resourceId],
+      ['发布目标', row.targetTitle + ' · ' + row.chatId], row.discussionId && ['讨论组 ID', row.discussionId],
+      ['命中分类', row.categories.join('、')], ['发布模板', row.templateName], ['来源', row.automatic ? '自动发布' : '人工确认'],
+      ['预览图', row.photoIds.length + ' 张'], ['主帖 ID', row.postId || '—'], row.mode === 'video' && ['回复消息 ID', row.replyId || '—'],
+      ['回复进度', row.mode === 'link' ? '仅分享链接' : sent], ['发布文案', row.caption], ['计划时间', fileDate(row.scheduledAt)],
+      row.postedAt && ['发帖时间', fileDate(row.postedAt)], ['更新时间', fileDate(row.updatedAt)]
+    ])
+  }
+  async function operate(row, action) {
+    if (busy.value) return
+    busy.value = true
+    try {
+      const data = { id: row.ID, version: row.version, action }
+      const task = '任务 #' + row.ID + '「' + row.title + '」→「' + row.targetTitle + '」。'
+      const item = row.postId ? '第 ' + (row.sentVideos + 1) + ' 个视频' : '预览主帖'
+      if (action === 'confirm' && !row.postId) {
+        const answer = await ElMessageBox.prompt(task + '核对预览主帖后，输入第一张图片的消息 ID。', labels.confirm, {
+          inputPattern: /^[1-9]\d{0,9}$/, inputErrorMessage: '请输入正整数消息 ID', confirmButtonText: '确认并继续', cancelButtonText: '取消'
+        }).catch(() => null)
+        if (!answer) return
+        data.messageId = Number(answer.value)
+      } else {
+        const hints = {
+          retry: '从上次确认的位置继续，不会重复发送已确认的主帖或视频。',
+          confirm: '请确认' + item + '已发送。确认后会跳过该视频并继续。',
+          resend: '请先确认' + item + '未送达。重新发送可能产生重复消息。',
+          cancel: '将停止后续发送，已发布的 Telegram 消息会保留。'
+        }
+        if (!await confirmFileAction(labels[action], task + hints[action])) return
+      }
+      const result = await updateTgPublishTask(data)
+      if (result.code === 0) ElMessage.success('任务已更新')
+      await list.value?.load(true)
+    } finally { busy.value = false }
+  }
+</script>

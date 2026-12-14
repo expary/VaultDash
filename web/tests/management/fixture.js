@@ -1,5 +1,6 @@
 // 浏览器检查只使用合成数据，禁止请求真实 Bot、密钥和用户资料。
-export const useBtnAuth = () => ({ warehouses: true, resources: true, shares: true, deliveries: true, interfaces: true })
+export const useBtnAuth = () => ({ warehouses: true, resources: true, shares: true, deliveries: true, interfaces: true,
+  pending: true, targets: true, categories: true, rules: true, templates: true, queue: true, history: true })
 export const formatDate = value => value.slice(0, 19).replace('T', ' ')
 const now = new Date().toISOString()
 const titles = ['冬季旅行摄影入门与实拍课程合集', '海报', '多语言🧑🏽‍💻课程'.repeat(15), '课程讲义.pdf', '设计素材', '配乐', '活动方案', '演示动画', '课程录屏', '说明']
@@ -25,13 +26,37 @@ const keys = ['课程归档接口', '摄影归档'].map((name, i) => ({
   ID: i + 1, name, warehouseId: 1, botRecordId: 1, warehouseName: warehouses[i].name, allowedIps: ['127.0.0.1/32'],
   lastUsedAt: i ? now : null, createdAt: now, success: !i, keyId: i + 1, action: i ? 'completeTgUploadTask' : 'createTgUploadTask', address: '127.0.0.1'
 }))
+const publishTarget = { ID: 10, botRecordId: 1, title: '旅行摄影频道', chatId: '-100123', type: 'channel', discussionId: '-100456', discussionTitle: '旅行摄影讨论组', enabled: true, updatedAt: now }
+const publishTemplate = { ID: 6, botRecordId: 1, name: '摄影专题', body: '{标题}\n{描述}', mode: 'video', photoCount: 3, videoLimit: 2, intervalSeconds: 3, protect: true, updatedAt: now }
+const publishCategory = { ID: 1, botRecordId: 1, name: '摄影', createdAt: now, updatedAt: now }
+const publishRule = { ID: 11, botRecordId: 1, targetId: 10, targetTitle: publishTarget.title, templateId: 6, templateName: publishTemplate.name, categories: ['摄影'], categoryIds: [1], enabled: true, automatic: false, updatedAt: now }
+const publishTask = { ...publishRule, title: titles[0], chatId: publishTarget.chatId, discussionId: publishTarget.discussionId, mode: 'video', photoIds: [1, 2], videoIds: [3], sentVideos: 0, caption: titles[0], scheduledAt: now, status: 'failed', lastError: '目标已停用' }
 const lists = {
+  getTgPublishResourceList: items.map((item, i) => ({ ...item, categories: i % 2 ? [] : ['摄影', '旅行'], taskCount: i % 3 })),
+  getTgPublishCategoryList: [publishCategory], getTgPublishTargetList: [publishTarget], getTgPublishTemplateList: [publishTemplate],
+  getTgPublishRuleList: [publishRule], getTgPublishTaskList: [
+    { ...publishTask, version: 2 },
+    { ...publishTask, ID: 12, version: 4, status: 'uncertain', lastError: '请核对主帖' },
+    { ...publishTask, ID: 13, version: 7, status: 'uncertain', postId: 521, replyId: 707, videoIds: [3, 4], sentVideos: 1, lastError: '请核对视频' }
+  ],
   getTgBotList: bots, getTgWarehouseList: warehouses, getTgResourceList: items, getTgShareList: items,
   getTgDeliveryList: items.map((r, i) => ({ ...r, status: i === 2 ? 'failed' : i === 3 ? 'partial' : 'success' })),
   getTgUploadKeyList: keys, getTgUploadCallList: keys, getTgUploadApplicationList: [{ ID: 99, name: "用户示例", username: "demo", userId: "1234567890", createdAt: now }]
 }
-export default async function request({ url, params }) {
+export default async function request({ url, params, data }) {
   const method = url.split('/').pop()
+  if (method === 'previewTgPublish') {
+    const content = data.content || { title: titles[0], description: '冬季旅行实拍', categoryIds: [1], photoIds: [1, 2], videoIds: [3] }
+    const media = ['photo', 'photo', 'video'].map((kind, i) => ({ ID: i + 1, position: i + 1, kind, name: ['海岸', '松林', '摄影技巧.mp4'][i], fileSize: 1048576 }))
+    const route = { ...publishTask, discussionTitle: publishTarget.discussionTitle, ...content, caption: content.title + '\n' + content.description }
+    const routes = content.categoryIds.length ? [route, { ...route, targetId: 12, targetTitle: '另一个群组', blocked: '目标或订阅已停用' }] : []
+    return { code: 0, data: { content, categories: [publishCategory], routes, media, version: 'a'.repeat(64) } }
+  }
+  if (method === 'getTgPublishThumbnail') return { code: 0, data: '' }
+  if (/^(save|submit|update)TgPublish/.test(method)) {
+    window.publishRequest = JSON.parse(JSON.stringify({ method, data }))
+    return { code: 0 }
+  }
   const groups = warehouses.map(w => ({ title: w.name, chatId: '-' + w.ID, memberCount: 23, type: 'supergroup', role: 'administrator', visibility: 'private', verifiedAt: now }))
   if (method === 'getTgBotGroupList') return { code: 0, data: groups }
   if (method === 'syncTgBotGroups') return { code: 0, data: { groups, verified: 3, discovery: 'ready' } }

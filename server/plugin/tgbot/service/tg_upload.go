@@ -134,6 +134,20 @@ func (s *TgBotService) CreateTgUploadTask(ctx context.Context, a UploadActor, in
 		return s.GetTgUploadTask(ctx, a, old.ID)
 	}
 	task := model.TgUploadTask{OwnerID: a.OwnerID, BotRecordID: b.ID, WarehouseID: w.ID, KeyID: a.KeyID, RequestID: in.RequestID, Manifest: digest, Title: strings.TrimSpace(in.Title), Source: "chunk", Status: "receiving", FileCount: len(in.Files) + len(in.Items), AutoShare: autoShare, NextAt: time.Now().UTC()}
+	if in.AutoPublish && len(in.Categories) == 0 {
+		return empty, errors.New("自动发布需要明确指定分类")
+	}
+	if len(in.Categories) > 0 {
+		cats, err := publishCategories(db, a.OwnerID, []uint{b.ID})
+		if err != nil {
+			return empty, err
+		}
+		task.PublishCategoryIDs = publishTags(cats[b.ID], "", "", in.Categories)
+		if len(task.PublishCategoryIDs) != len(in.Categories) {
+			return empty, errors.New("请检查分类是否重复或未在该 Bot 中创建")
+		}
+		task.AutoPublish = in.AutoPublish
+	}
 	if len(in.Files) > 0 {
 		task.Source = "local"
 		task.Status = "queued"
