@@ -26,10 +26,10 @@
   const statusLabel = row => row.waiting ? '等待续领' : DELIVERY_STATUS[row.status] || row.status
   function showDetails(row, bot) {
     details.value.open('领取详情 #' + row.ID, resourceName(row), [
-      ['领取用户', row.userId], ['发送状态', statusLabel(row)], row.lastError && ['异常说明', row.lastError],
+      ['领取用户', row.userId], ['发送状态', statusLabel(row)], row.lastError && ['异常说明', row.lastError, 'wide'],
       ['文件进度', row.sentFiles + ' / ' + row.totalFiles], ['消息进度', row.sentCount + ' / ' + row.totalCount],
-      ['所属 Bot', bot], ['资源编号', row.resourceId], ['分享标识', row.shareCode || '原链接已移除'],
-      ['发放方式', SEND_MODES[row.mode]], ['领取时间', fileDate(row.createdAt)], ['更新于', fileDate(row.updatedAt)]
+      ['所属 Bot', bot], ['资源编号', row.resourceId], ['分享标识', row.shareCode || '原链接已移除', 'wide'],
+      ['发放方式', SEND_MODES[row.mode], 'wide'], ['领取时间', fileDate(row.createdAt)], ['更新于', fileDate(row.updatedAt)]
     ])
   }
   const tags = { sending: 'primary', success: 'success', partial: 'warning', failed: 'danger' }

@@ -64,11 +64,10 @@
     <UploadGuide v-model="guideOpen" :keys="keys" />
 
     <el-dialog
-      class="mg-dialog"
+      class="mg-dialog" align-center
       append-to-body
       v-model="createDialog"
       title="创建上传接口密钥"
-      width="min(520px, 94vw)"
       destroy-on-close
     >
       <el-form label-position="top" @submit.prevent>
@@ -121,11 +120,10 @@
     </el-dialog>
 
     <el-dialog
-      class="mg-dialog"
+      class="mg-dialog" align-center
       append-to-body
       v-model="secretDialog"
       title="请立即保存接口密钥"
-      width="min(600px, 94vw)"
       :close-on-click-modal="false"
       :show-close="false"
     >
@@ -187,13 +185,13 @@
   function showKey(row, bot) {
     details.value.open('接口详情 #' + row.ID, row.name, [
       ['所属 Bot', bot], ['授权仓库', '#' + row.warehouseId + ' ' + (row.warehouseName || '未命名')],
-      ['允许 IP', row.allowedIps?.join('\n') || '—'], ['最近调用', row.lastUsedAt ? fileDate(row.lastUsedAt) : '尚未调用'], ['创建时间', fileDate(row.createdAt)]
+      ['允许 IP', row.allowedIps?.join('\n') || '—', 'wide'], ['最近调用', row.lastUsedAt ? fileDate(row.lastUsedAt) : '尚未调用'], ['创建时间', fileDate(row.createdAt)]
     ])
   }
   function showCall(row, bot) {
     details.value.open('调用详情 #' + row.ID, row.action, [
       ['所属 Bot', bot], ['接口编号', row.keyId], ['来源 IP', row.address],
-      ['调用结果', row.success ? '成功' : '拒绝或失败'], ['调用时间', fileDate(row.createdAt)]
+      ['调用结果', row.success ? '成功' : '拒绝或失败'], ['调用时间', fileDate(row.createdAt), 'wide']
     ])
   }
   const guideOpen = ref(false)

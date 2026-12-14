@@ -43,11 +43,11 @@
   const details = ref()
   function showDetails(row, bot) {
     details.value.open('分享详情 #' + row.ID, resourceName(row), [
-      ['文件类型', kindNames(row.kinds)], ['所属 Bot', bot], ['资源编号', row.resourceId],
-      ['分享链接', row.url || row.code], ['状态', shareState(row).label], ['发放方式', SEND_MODES[row.mode]],
+      ['所属 Bot', bot], ['资源编号', row.resourceId], ['文件类型', kindNames(row.kinds)], ['状态', shareState(row).label],
+      ['分享链接', row.url || row.code, 'wide'], ['发放方式', SEND_MODES[row.mode]], ['内容保护', row.protect ? '开启' : '关闭'],
       ['当前链接领取', (row.recipientCount ?? '—') + ' 人'], ['累计领取次数', row.claims + ' / ' + (row.maxClaims || '不限')],
-      ['成员验证', row.requiredChatId || '不限制'], ['内容保护', row.protect ? '开启' : '关闭'],
-      ['有效期', row.expiresAt ? fileDate(row.expiresAt) : '永久有效'], ['创建时间', fileDate(row.createdAt)]
+      ['有效期', row.expiresAt ? fileDate(row.expiresAt) : '永久有效'], ['创建时间', fileDate(row.createdAt)],
+      ['成员验证', row.requiredChatId || '不限制', 'wide']
     ])
   }
   const states = { enabled: '已启用', disabled: '已暂停', expired: '已过期', exhausted: '已领完' }

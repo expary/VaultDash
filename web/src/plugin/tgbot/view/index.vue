@@ -42,54 +42,48 @@
       class="mg-drawer"
       v-model="detailsVisible"
       title="Bot 详情"
-      size="min(540px, 100vw)"
+      size="var(--mg-drawer-width)"
       append-to-body
       destroy-on-close
     >
       <div v-if="selected" class="profile">
-        <div class="profile-summary">
+        <div class="mg-summary">
           <div class="avatar profile-avatar">
             <img
               v-if="selected.avatar"
               :src="'data:image/jpeg;base64,' + selected.avatar"
               :alt="displayName(selected) + ' 的头像'"
             />
-            <el-icon v-else :size="36"><Promotion /></el-icon>
+            <el-icon v-else :size="24"><Promotion /></el-icon>
           </div>
-          <div class="profile-identity">
-            <h2>{{ displayName(selected) }}</h2>
-            <a
-              v-if="selected.username"
-              :href="'https://t.me/' + selected.username"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="profile-link"
-            >
-              @{{ selected.username }} <el-icon><TopRight /></el-icon>
-            </a>
-            <span v-else class="profile-muted">{{
-              selected.checking ? '正在获取用户名…' : '暂无用户名'
-            }}</span>
-            <div class="profile-muted">
-              Bot ID <span>{{ selected.botId }}</span>
+          <div class="mg-summary-main">
+            <h2 class="mg-summary-title">{{ displayName(selected) }}</h2>
+            <div class="profile-meta mg-caption">
+              <a
+                v-if="selected.username"
+                :href="'https://t.me/' + selected.username"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="profile-link"
+              >
+                @{{ selected.username }} <el-icon><TopRight /></el-icon>
+              </a>
+              <span v-else class="profile-muted">{{
+                selected.checking ? '正在获取用户名…' : '暂无用户名'
+              }}</span>
+              <span>Bot ID {{ selected.botId }}</span>
             </div>
           </div>
         </div>
-        <el-tabs v-model="detailTab" stretch>
+        <el-tabs v-model="detailTab" class="mg-tabs">
           <el-tab-pane label="Bot 资料" name="info">
             <p v-if="profileMessage" class="profile-message" role="status">
               {{ profileMessage }}
             </p>
-            <dl class="profile-text">
-              <div>
-                <dt>Bot 简介</dt>
-                <dd>{{ descriptionText(selected.shortDescription) }}</dd>
-              </div>
-              <div>
-                <dt>详细描述</dt>
-                <dd>{{ descriptionText(selected.description) }}</dd>
-              </div>
-            </dl>
+            <RecordFields :fields="[
+              ['Bot 简介', descriptionText(selected.shortDescription), 'wide'],
+              ['详细描述', descriptionText(selected.description), 'wide']
+            ]" />
             <p
               v-if="
                 !selected.checking &&
@@ -103,56 +97,18 @@
             <h3 class="profile-heading">功能与权限</h3>
             <BotCapabilities :bot="selected" />
             <h3 class="profile-heading">本地信息</h3>
-            <dl class="profile-fields">
-              <div>
-                <dt>连接状态</dt>
-                <dd>{{ (selected.checking ? BOT_STATUSES.checking : BOT_STATUSES[selected.status] || BOT_STATUSES.unchecked).label }}</dd>
-              </div>
-              <div>
-                <dt>文件仓库</dt>
-                <dd>{{ selected.occupied ? '已占用' : '未绑定' }}</dd>
-              </div>
-              <div>
-                <dt>本地别名</dt>
-                <dd>{{ alias(selected) || '未设置' }}</dd>
-              </div>
-              <div>
-                <dt>备注</dt>
-                <dd>{{ selected.note || '暂无备注' }}</dd>
-              </div>
-              <div>
-                <dt>添加时间</dt>
-                <dd>{{ formatDate(selected.CreatedAt) }}</dd>
-              </div>
-              <div>
-                <dt>更新时间</dt>
-                <dd>{{ formatDate(selected.UpdatedAt) }}</dd>
-              </div>
-              <div>
-                <dt>资料同步时间</dt>
-                <dd>
-                  {{
-                    selected.profileSyncedAt
-                      ? formatDate(selected.profileSyncedAt)
-                      : '尚未同步'
-                  }}
-                </dd>
-              </div>
-              <div>
-                <dt>最近检测</dt>
-                <dd>
-                  {{
-                    selected.checkedAt
-                      ? formatDate(selected.checkedAt)
-                      : '尚未检测'
-                  }}
-                </dd>
-              </div>
-            </dl>
+            <RecordFields :fields="[
+              ['连接状态', (selected.checking ? BOT_STATUSES.checking : BOT_STATUSES[selected.status] || BOT_STATUSES.unchecked).label],
+              ['文件仓库', selected.occupied ? '已占用' : '未绑定'],
+              ['本地别名', alias(selected) || '未设置'], ['备注', selected.note || '暂无备注'],
+              ['添加时间', formatDate(selected.CreatedAt)], ['更新时间', formatDate(selected.UpdatedAt)],
+              ['资料同步时间', selected.profileSyncedAt ? formatDate(selected.profileSyncedAt) : '尚未同步'],
+              ['最近检测', selected.checkedAt ? formatDate(selected.checkedAt) : '尚未检测']
+            ]" />
           </el-tab-pane>
           <el-tab-pane name="groups">
             <template #label>
-              群聊与频道<span v-if="groupCount > 0" class="count ml-2">{{
+              群聊与频道<span v-if="groupCount > 0" class="mg-count">{{
                 groupCount
               }}</span>
             </template>
@@ -191,6 +147,7 @@
   import ShortName from '@/components/management/short-name.vue'
   import RecordActions from '@/components/management/record-actions.vue'
   import { fileDate, shortDate } from '../utils/file-library'
+  import RecordFields from '@/components/management/record-fields.vue'
   import BotCapabilities from '../components/bot-capabilities.vue'
   import BotGroups from '../components/bot-groups.vue'
   import BotEditor from '../form/bot-editor.vue'
@@ -378,7 +335,7 @@
         '」及其 Token、配置和领取记录。若有关联仓库，请先解绑。Telegram 上的 Bot 和原件会保留。',
       '移除 Bot',
       {
-        type: 'warning',
+        type: 'warning', customClass: 'mg-message',
         confirmButtonText: '确认移除',
         cancelButtonText: '取消',
         confirmButtonClass: 'el-button--danger'
@@ -407,14 +364,6 @@
 
 <style scoped>
   .bot-list { --mg-category: clamp(118px, 23cqi, 280px) }
-  .count {
-    background: var(--el-fill-color);
-    color: var(--el-text-color-regular);
-    padding: 2px 8px;
-    font-size: 12px;
-    line-height: 16px;
-    border-radius: 7px;
-  }
   .avatar {
     display: grid;
     place-items: center;
@@ -433,113 +382,11 @@
     height: 100%;
     object-fit: cover;
   }
-  .profile {
-    --subtle: var(--el-text-color-secondary);
-    color: var(--el-text-color-primary);
-  }
-  .profile :deep(.el-tabs__content) {
-    padding-top: 12px;
-  }
-  .profile-summary {
-    display: flex;
-    align-items: center;
-    padding: 0 0 12px;
-    gap: 12px;
-  }
-  .profile-avatar {
-    width: 56px;
-    height: 56px;
-  }
-  .profile-identity {
-    min-width: 0;
-    display: grid;
-    justify-items: start;
-    gap: 4px;
-  }
-  .profile-text {
-    margin: 3px 0 0;
-    padding: 12px;
-    background: var(--el-fill-color-light);
-    border-radius: var(--mg-radius);
-  }
-  .profile-text > div {
-    display: grid;
-    grid-template-columns: 64px minmax(0, 1fr);
-    gap: 12px;
-    font-size: 14px;
-    line-height: 1.65;
-  }
-  .profile-text > div + div {
-    margin-top: 10px;
-  }
-  .profile-text dt {
-    color: var(--el-text-color-regular);
-  }
-  .profile-text dd {
-    margin: 0;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-  .profile-summary h2 {
-    max-width: 100%;
-    overflow-wrap: anywhere;
-    font-weight: 600;
-    font-size: 18px;
-  }
-  .profile-link {
-    color: var(--el-color-primary);
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    font-size: 14px;
-    overflow-wrap: anywhere;
-  }
-  .profile-link:hover {
-    text-decoration: underline;
-  }
-  .profile-muted {
-    font-size: 13px;
-    color: var(--subtle);
-  }
-  .profile-message {
-    color: var(--el-text-color-regular);
-    background: var(--el-fill-color-light);
-    border-radius: 8px;
-    padding: 8px 12px;
-    font-size: 13px;
-    margin: 0 0 16px;
-    line-height: 1.6;
-  }
-  .profile-heading {
-    font-size: 15px;
-    font-weight: 600;
-    margin: var(--mg-section) 0 8px;
-  }
-  .profile-fields {
-    padding: 0 12px;
-    margin: 0;
-    border: 1px solid var(--el-border-color-lighter);
-    border-radius: var(--mg-radius);
-  }
-  .profile-fields > div {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 8px 0;
-    font-size: 13px;
-    line-height: 1.5;
-  }
-  .profile-fields > div + div {
-    border-top: 1px solid var(--el-border-color-lighter);
-  }
-  .profile-fields dt {
-    color: var(--el-text-color-regular);
-    flex: none;
-  }
-  .profile-fields dd {
-    margin: 0;
-    text-align: right;
-    overflow-wrap: anywhere;
-    white-space: pre-line;
-  }
+  .profile-avatar { width: 42px; height: 42px }
+  .profile-meta { display: flex; flex-wrap: wrap; gap: 2px 12px }
+  .profile-link { display: inline-flex; align-items: center; gap: 4px; color: var(--mg-accent); min-width: 0 }
+  .profile-link:hover { text-decoration: underline }
+  .profile-muted { color: var(--mg-muted); font-size: 12px }
+  .profile-message { color: var(--mg-text); background: var(--mg-subtle); border-radius: var(--mg-radius); padding: 8px 12px; margin: 0 0 12px }
+  .profile-heading { font-size: 14px; font-weight: 600; color: var(--mg-title); margin: 14px 0 6px }
 </style>

@@ -1,15 +1,13 @@
 <template>
   <el-dialog
-    class="mg-dialog"
+    class="mg-dialog mg-wide" align-center
     v-model="open"
     title="批量上传开发文档"
-    width="min(720px, 94vw)"
-    top="6vh"
     append-to-body
     destroy-on-close
     @open="tab = 'account'"
   >
-    <el-tabs v-model="tab" class="upload-guide">
+    <el-tabs v-model="tab" class="mg-tabs">
       <el-tab-pane label="Telegram 账号" name="account">
         <div class="guide-body">
           <p class="intro">个人账号直接私聊目标 Bot。文件通过 Telegram 送到服务器，不需要连接本地端口或填写接口密钥。</p>
@@ -127,8 +125,6 @@ Content-Type: application/json
 </script>
 
 <style scoped>
-  .upload-guide :deep(.el-tabs__header) { margin-bottom: 10px; }
-  .upload-guide :deep(.el-tabs__item) { padding-inline: 12px; }
   .guide-body { max-height: 60vh; overflow: auto; overscroll-behavior: contain; padding-right: 8px; line-height: 1.7; overflow-wrap: anywhere; }
   .guide-body h3 { font-size: 14px; font-weight: 600; margin: 16px 0 5px; color: var(--el-text-color-primary); }
   .guide-body p + p, .guide-body li + li { margin-top: 6px; }
@@ -139,8 +135,5 @@ Content-Type: application/json
   .guide-body pre { padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 7px 0; }
   .snippet { background: var(--el-fill-color-light); border-radius: 6px; margin: 8px 0; padding: 4px 10px; text-align: right; }
   .snippet pre { text-align: left; padding: 0; margin: 0 0 6px; }
-  @media (max-width: 400px) {
-    .upload-guide :deep(.el-tabs__item) { font-size: 13px; padding-inline: 6px; }
-  }
-  .guide-footer { display: flex; align-items: center; justify-content: space-between; }
+  .guide-footer { width: 100%; display: flex; align-items: center; justify-content: space-between; }
 </style>

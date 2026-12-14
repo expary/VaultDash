@@ -1,10 +1,7 @@
 <template>
   <section class="applications" aria-label="上传申请">
     <header class="flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2">
-        <strong>上传申请</strong>
-        <el-tag v-if="total && !failed" type="warning" size="small" disable-transitions>{{ total }} 待审</el-tag>
-      </div>
+      <strong>上传申请</strong>
       <el-button link :icon="Refresh" :loading="loading" :disabled="!!pending" aria-label="刷新上传申请" @click="load()">刷新</el-button>
     </header>
     <p class="intro">审批立即生效。仅允许时，Bot 会私聊回复「通过」。</p>
@@ -42,7 +39,7 @@
 
   defineOptions({ name: 'TgUploadApplications' })
   const props = defineProps({ botRecordId: { type: Number, required: true } })
-  const emit = defineEmits(['reviewed', 'busy', 'refreshed'])
+  const emit = defineEmits(['reviewed', 'busy', 'refreshed', 'count'])
   const size = 5
   const page = ref(1), total = ref(0), rows = ref([])
   const loading = ref(false), failed = ref(false), pending = ref(), action = ref('')
@@ -59,6 +56,7 @@
     failed.value = res?.code !== 0
     if (failed.value) return
     total.value = res.data.total
+    emit('count', total.value)
     const last = Math.max(1, Math.ceil(total.value / size))
     if (next > last) return load(last)
     page.value = next

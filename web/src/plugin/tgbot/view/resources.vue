@@ -39,7 +39,7 @@
   </FileList>
   <ResourceDetail ref="detail" @saved="list.load()" />
   <ShareEditor ref="editor" @saved="list.load()" />
-  <el-dialog class="mg-dialog" v-model="guide" width="min(480px,94vw)" title="收录资源" append-to-body>
+  <el-dialog class="mg-dialog" align-center v-model="guide" title="收录资源" append-to-body>
     <ol class="tg-guide">
       <li>在「文件仓库」绑定 Bot 所管理的私密群组。</li>
       <li>在「文件仓库 → 操作 → 接收设置」中选择默认仓库并启用接收，再审批上传申请或复制免审加入命令。</li>

@@ -28,13 +28,45 @@ try {
     if (process.env.LAYOUT_PREVIEWS) await target.screenshot({ path: path.join(process.env.LAYOUT_PREVIEWS, name + '.png'), animations: 'disabled' })
   }
   const dialog = page.locator('.el-dialog:visible, .el-drawer:visible').first()
-  async function checkDialog(name) {
+  async function checkDialog(name, verifySizes = false) {
     await dialog.waitFor()
     await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished)))
-    const bad = await dialog.evaluate(el => [el, ...el.querySelectorAll('.el-drawer__body, .el-dialog__body, .el-form, .profile, .mg-detail, .group-list')]
-      .filter(item => item.scrollWidth > item.clientWidth + 1).map(item => [item.className, item.scrollWidth, item.clientWidth]))
-    await preview(name, dialog)
-    assert.deepEqual(bad, [], name)
+    const initial = page.viewportSize()
+    const widths = verifySizes ? sizes : [initial.width]
+    for (const width of widths) {
+      const height = verifySizes && width === 320 ? 568 : initial.height
+      await page.setViewportSize({ width, height })
+      await page.evaluate(width => {
+        const dark = ![375, 1164].includes(width)
+        document.documentElement.classList.toggle('dark', dark)
+        document.documentElement.style.setProperty('--el-color-primary', dark ? '#cbcca8' : '#2976da')
+        return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      }, width)
+      await dialog.evaluate(el => Promise.allSettled(el.getAnimations().map(a => a.finished)))
+      const bad = await dialog.evaluate(el => {
+        const failures = []
+        const box = el.getBoundingClientRect()
+        if (box.left < -1 || box.right > innerWidth + 1 || box.top < -1 || box.bottom > innerHeight + 1) failures.push(['弹层越界', box.toJSON()])
+        const head = el.querySelector('.el-drawer__header, .el-dialog__header')
+        if (head.offsetHeight !== 52) failures.push(['标题栏', head.offsetHeight])
+        const foot = el.querySelector('.el-drawer__footer, .el-dialog__footer')
+        if (foot && foot.getBoundingClientRect().bottom > innerHeight + 1) failures.push(['操作栏越界'])
+        for (const item of [el, ...el.querySelectorAll('.el-drawer__body, .el-dialog__body, .el-form, .profile, .mg-detail, .mg-fields, .group-list, .mg-summary, .file-grid, .share-row, .mg-tabs > .el-tabs__content')]) {
+          if (item.scrollWidth > item.clientWidth + 1) failures.push([item.className, item.scrollWidth, item.clientWidth])
+        }
+        const header = el.querySelector('.file-header')
+        if (header && header.offsetWidth) {
+          const columns = Array.from(header.children).filter(c => c.offsetWidth)
+          for (const row of el.querySelectorAll('li .file-grid')) {
+            const cells = Array.from(row.children).filter(c => c.offsetWidth)
+            if (cells.length !== columns.length || cells.some((c, i) => Math.abs(c.getBoundingClientRect().left - columns[i].getBoundingClientRect().left) > 1)) failures.push(['目录列偏移'])
+          }
+        }
+        return failures
+      })
+      assert.deepEqual(bad, [], name + ' ' + width)
+      if (width === initial.width || [320, 1164].includes(width)) await preview(name + (width === initial.width ? '' : '-' + width), dialog)
+    }
   }
   async function closeDialog() {
     await page.keyboard.press('Escape')
@@ -105,13 +137,72 @@ try {
       await menu.waitFor({ state: 'hidden' })
     }
     await row.locator('.mg-actions').getByText('详情', { exact: true }).click()
-    await checkDialog(tab + '-detail')
+    await checkDialog(tab + '-detail', true)
     if (tab === 'shares') {
       assert.equal(await row.locator('.mg-clip').first().innerText(), '冬季旅行摄影入门与实…')
       assert.match(await dialog.innerText(), /冬季旅行摄影入门与实拍课程合集/)
       assert.match(await list.locator('.mg-row').nth(1).innerText(), /1 人领取/)
       assert.equal(await row.locator('.tg-kind').innerText(), '混合')
       assert.ok(!(await row.innerText()).includes('example-'))
+    }
+    if (tab === 'resources') {
+      const files = dialog.locator('.item-list li')
+      const visibleCount = await files.evaluateAll(els => {
+        const body = els[0].closest('.el-drawer__body').getBoundingClientRect()
+        return els.filter(el => {
+          const item = el.getBoundingClientRect()
+          return item.top >= body.top && item.bottom <= body.bottom && item.height <= 43
+        }).length
+      })
+      assert.equal(visibleCount, 11, '755 × 805 首屏目录行数')
+      console.log('755 × 805 首屏完整显示 ' + visibleCount + ' 项')
+      assert.equal(await dialog.locator('.tg-kind:visible').count(), 11)
+      const longName = files.nth(6).locator('.item-label')
+      await longName.click()
+      assert.match(await dialog.locator('.item-info').innerText(), /拍摄说明/)
+      await checkDialog('resources-expanded')
+      await longName.click()
+      await dialog.getByRole('tab', { name: /分享链接/ }).click()
+      assert.equal(await dialog.locator('.share-row:visible').count(), 3)
+      await checkDialog('resources-links', true)
+      await dialog.getByRole('tab', { name: '合集资料' }).click()
+      await checkDialog('resources-info', true)
+      const title = dialog.locator('.el-form input').first()
+      const oldTitle = await title.inputValue()
+      await title.fill('未保存的标题')
+      await dialog.getByRole('tab', { name: /内容目录/ }).click()
+      assert.match(await dialog.innerText(), /未保存的标题/)
+      await files.first().getByLabel('下移').click()
+      assert.match(await files.first().innerText(), /曝光/)
+      await files.nth(1).getByLabel('上移').click()
+      assert.match(await files.first().innerText(), /课程导读/)
+      await dialog.getByRole('tab', { name: /分享链接/ }).click()
+      assert.equal(await dialog.getByRole('button', { name: '新建分享' }).isDisabled(), true)
+      await dialog.getByRole('button', { name: '关闭', exact: true }).last().click()
+      const confirm = page.locator('.mg-message:visible')
+      await confirm.waitFor()
+      assert.match(await confirm.innerText(), /放弃修改/)
+      await preview('unsaved', confirm)
+      assert.ok(await confirm.evaluate(el => el.offsetWidth <= 420))
+      await confirm.getByText('取消', { exact: true }).click()
+      await confirm.waitFor({ state: 'hidden' })
+      await dialog.getByRole('tab', { name: '合集资料' }).click()
+      assert.equal(await title.inputValue(), '未保存的标题')
+      await title.fill(oldTitle)
+      const save = dialog.getByRole('button', { name: '保存修改' })
+      assert.equal(await save.isDisabled(), true)
+      await title.fill('新的合集名称')
+      await dialog.getByRole('tab', { name: /内容目录/ }).click()
+      await files.first().getByLabel('下移').click()
+      await files.last().getByLabel('移除内容').click()
+      await save.click()
+      await confirm.getByRole('button', { name: '移除内容' }).click()
+      await confirm.waitFor({ state: 'hidden' })
+      await dialog.getByText('新的合集名称', { exact: true }).waitFor()
+      const saved = await page.evaluate(() => window.savedResource)
+      assert.deepEqual(saved.itemIds, [2, 1, 3, 4, 5, 6, 7, 8, 9, 10])
+      assert.equal(await files.count(), 10)
+      assert.equal(await save.isDisabled(), true)
     }
     if (tab === 'bots') {
       await dialog.getByRole('tab', { name: /群聊与频道/ }).click()
@@ -121,26 +212,49 @@ try {
       await group.locator('summary').click()
       await group.locator('.rights-toggle').click()
       await group.locator('.rights-body').waitFor()
-      await checkDialog('bot-groups')
+      await checkDialog('bot-groups', true)
     }
     await closeDialog()
     const commands = { bots: '编辑 Bot', warehouses: '编辑仓库', resources: '创建分享', shares: '编辑分享' }
     if (commands[tab]) {
       await row.locator('.mg-actions .el-dropdown').click()
       await menu.getByText(commands[tab], { exact: true }).click()
-      await checkDialog(tab + '-edit')
+      await checkDialog(tab + '-edit', true)
       await closeDialog()
     }
     if (tab === 'warehouses') {
       await list.getByText('2 待审').click()
       await dialog.getByText('上传申请', { exact: true }).waitFor()
-      await checkDialog('settings')
+      await checkDialog('settings', true)
+      for (const [tabName, shot] of [['接收设置', 'receiver'], ['分享规则', 'policy'], ['上传权限', 'permissions']]) {
+        await dialog.getByRole('tab', { name: new RegExp(tabName) }).click()
+        await checkDialog('settings-' + shot)
+      }
       await page.setViewportSize({ width: 320, height: 700 })
       await checkDialog('settings-mobile')
       await closeDialog()
       await page.setViewportSize({ width: 755, height: 805 })
     }
     if (tab === 'resources') {
+      await page.evaluate(() => { window.resourceDraft = 'empty' })
+      await row.locator('.mg-name').click()
+      await dialog.getByText('等待管理员发送文件。').waitFor()
+      assert.equal(await dialog.getByRole('tab', { name: /分享链接/ }).count(), 0)
+      assert.equal(await dialog.getByRole('button', { name: '保存修改' }).count(), 0)
+      await checkDialog('empty-draft')
+      await closeDialog()
+      await page.evaluate(() => { window.resourceDraft = 'in-progress' })
+      await row.locator('.mg-name').click()
+      const draftFiles = dialog.locator('.item-list li')
+      await draftFiles.first().waitFor()
+      assert.equal(await draftFiles.locator('.item-actions').count(), 0)
+      await checkDialog('draft', true)
+      await draftFiles.first().locator('.item-label').click()
+      assert.match(await dialog.locator('.item-info').innerText(), /行程说明/)
+      await closeDialog()
+      await list.getByText('如何收录').click()
+      await checkDialog('collect-guide', true)
+      await closeDialog()
       await list.getByRole('button', { name: '筛选', exact: true }).click()
       await list.locator('.tg-date-range').waitFor()
       await preview('advanced', list)
@@ -150,11 +264,18 @@ try {
       await row.waitFor()
     }
     if (tab === 'interfaces') {
+      await page.locator('.tg-calls .mg-row').first().locator('.mg-name').click()
+      await checkDialog('call-detail', true)
+      await closeDialog()
       await list.getByText('创建接口密钥').click()
-      await checkDialog('create-key')
+      await checkDialog('create-key', true)
       await closeDialog()
       await list.getByText('开发文档').click()
-      await checkDialog('guide')
+      await checkDialog('guide', true)
+      await dialog.getByRole('tab', { name: '批量脚本' }).click()
+      await checkDialog('guide-script')
+      await dialog.getByRole('tab', { name: 'HTTP 接口' }).click()
+      await checkDialog('guide-http')
       await closeDialog()
       await page.evaluate(() => { window.emptyInterfaces = true })
       for (const button of await page.locator('.mg-refresh').all()) await button.click()

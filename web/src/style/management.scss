@@ -1,0 +1,187 @@
+// 直接挂到 body 的抽屉和弹窗也使用列表主题。只影响显式接入的管理组件。
+:is(.mg-page, .mg-dialog, .mg-drawer, .mg-message) {
+  --mg-line: #dce4ee;
+  --mg-control: #fff;
+  --mg-control-line: #cdd7e5;
+  --mg-accent: color-mix(in srgb, var(--el-color-primary) 70%, #14233c);
+  --mg-panel: #fff;
+  --mg-subtle: #f6f8fb;
+  --mg-hover: #f1f5f9;
+  --mg-title: #172337;
+  --mg-text: #374760;
+  --mg-muted: #5d6c83;
+  --mg-success: #09835b;
+  --mg-warning: #a96206;
+  --mg-danger: #c52b45;
+}
+.dark :is(.mg-page, .mg-dialog, .mg-drawer, .mg-message) {
+  --mg-line: #2e3e56;
+  --mg-control: #142035;
+  --mg-control-line: #3a4b65;
+  --mg-accent: color-mix(in srgb, var(--el-color-primary) 78%, #fff);
+  --mg-panel: #101a2e;
+  --mg-subtle: #172338;
+  --mg-hover: #1b2a41;
+  --mg-title: #e6edf8;
+  --mg-text: #cbd6e6;
+  --mg-muted: #9daec5;
+  --mg-success: #51d9aa;
+  --mg-warning: #f3bb66;
+  --mg-danger: #ff8895;
+}
+
+:is(.mg-page, .mg-dialog, .mg-drawer) .mg-status { display: inline-flex; gap: 6px; align-items: center; vertical-align: middle; color: var(--mg-muted); white-space: nowrap }
+:is(.mg-page, .mg-dialog, .mg-drawer) .mg-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none }
+:is(.mg-page, .mg-dialog, .mg-drawer) .mg-status[data-type='success'] { color: var(--mg-success) }
+:is(.mg-page, .mg-dialog, .mg-drawer) .mg-status[data-type='warning'] { color: var(--mg-warning) }
+:is(.mg-page, .mg-dialog, .mg-drawer) .mg-status[data-type='danger'] { color: var(--mg-danger) }
+:is(.mg-page, .mg-dialog, .mg-drawer) .mg-status[data-type='primary'] { color: var(--el-color-primary) }
+
+:is(.mg-dialog.el-dialog, .mg-drawer.el-drawer, .mg-message.el-message-box) {
+  --mg-section: 16px;
+  --mg-radius: 8px;
+  --mg-drawer-width: min(560px, 100vw);
+  --el-bg-color: var(--mg-panel);
+  --el-bg-color-overlay: var(--mg-panel);
+  --el-fill-color-blank: var(--mg-control);
+  --el-fill-color-light: var(--mg-subtle);
+  --el-border-color: var(--mg-control-line);
+  --el-border-color-light: var(--mg-line);
+  --el-border-color-lighter: var(--mg-line);
+  --el-text-color-primary: var(--mg-title);
+  --el-text-color-regular: var(--mg-text);
+  --el-text-color-secondary: var(--mg-muted);
+  --el-text-color-placeholder: var(--mg-muted);
+  --el-border-radius-base: 6px;
+  color: var(--mg-text);
+  background: var(--mg-panel);
+  box-sizing: border-box;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+
+  &.mg-wide { --mg-drawer-width: min(660px, 100vw) }
+  .el-button:not(.is-link, .is-circle) { border-radius: 6px }
+  .el-button--primary.is-link { --el-button-text-color: var(--mg-accent) }
+  .el-button--primary:not(.is-link,.is-disabled,.is-plain,.el-button--danger) {
+    --el-button-bg-color: var(--mg-accent);
+    --el-button-border-color: var(--mg-accent);
+    --el-button-text-color: white;
+  }
+  .dark & .el-button--primary:not(.is-link,.is-disabled,.is-plain,.el-button--danger) { --el-button-text-color: #101a2e }
+  .el-button--primary.is-disabled:not(.is-link) {
+    --el-button-disabled-text-color: var(--mg-muted);
+    --el-button-disabled-bg-color: var(--mg-subtle);
+    --el-button-disabled-border-color: var(--mg-line);
+  }
+  .el-form-item { margin-bottom: 16px }
+  .el-form-item__label { color: var(--mg-title); font-size: 13px; font-weight: 500 }
+  .el-form-item--label-top > .el-form-item__label { margin-bottom: 6px; line-height: 20px }
+  .el-form-item__content { min-width: 0; line-height: 1.55 }
+  .el-form-item__content > :is(.el-select, .el-input, .el-date-editor) { max-width: 100% }
+  .el-divider--horizontal { margin: var(--mg-section) 0 }
+  .mg-tabs > .el-tabs__header {
+    .el-tabs__nav-wrap::after { height: 1px; background: var(--mg-line) }
+    .el-tabs__item { height: 38px; font-size: 13px; padding-inline: 12px; color: var(--mg-muted) }
+    .el-tabs__item:nth-child(2) { padding-left: 0 }
+    .el-tabs__item:last-child { padding-right: 0 }
+    .el-tabs__item:is(.is-active,:hover) { color: var(--mg-accent) }
+    .el-tabs__active-bar { background-color: var(--mg-accent) }
+  }
+  .mg-tabs > .el-tabs__content { padding-top: 12px }
+  .mg-count { margin-left: 5px; font-size: 12px; color: var(--mg-muted); font-weight: 400 }
+  .mg-summary { display: flex; align-items: center; gap: 12px; margin-bottom: 8px }
+  .mg-summary-main { min-width: 0; flex: 1 }
+  .mg-summary-title { font-weight: 600; font-size: 15px; margin: 0; color: var(--mg-title); line-height: 1.5 }
+  .mg-caption { font-size: 12px; margin: 3px 0 0; line-height: 1.6; color: var(--mg-muted) }
+  @media (max-width: 480px) {
+    --mg-section: 12px;
+    .mg-tabs > .el-tabs__header .el-tabs__item { padding-inline: 7px }
+  }
+}
+
+.el-drawer.mg-drawer {
+  --el-drawer-padding-primary: var(--mg-section);
+  border-inline-start: 1px solid var(--mg-line);
+  max-width: 100vw;
+  transition-property: transform, opacity;
+}
+.el-dialog.mg-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(520px, 100vw - 24px);
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  border: 1px solid var(--mg-line);
+  border-radius: 12px;
+  overflow: hidden;
+  &.mg-wide { width: min(720px, 100vw - 24px) }
+}
+.el-message-box.mg-message { border-radius: 10px; border-color: var(--mg-line); padding: 16px; max-width: min(420px, 100vw - 24px) }
+.mg-message .el-message-box__message { overflow-wrap: anywhere; font-size: 13px; line-height: 1.65 }
+.mg-message .el-message-box__title { font-size: 16px; font-weight: 600 }
+.mg-message .el-message-box__btns { gap: 8px }
+.mg-message .el-button + .el-button { margin-left: 0 }
+.mg-dialog .el-dialog__header, .mg-drawer .el-drawer__header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 10px var(--mg-section) !important; // 覆盖脚手架全局抽屉内边距
+  margin: 0;
+  border-bottom: 1px solid var(--mg-line);
+}
+.mg-dialog .el-dialog__title, .mg-drawer .el-drawer__title { flex: 1; color: var(--mg-title); font-size: 16px; line-height: 24px; font-weight: 600 }
+.mg-dialog .el-dialog__headerbtn, .mg-drawer .el-drawer__close-btn {
+  position: static;
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 30px;
+  width: 30px;
+  padding: 0;
+  margin-right: -5px;
+  border-radius: 6px;
+  &:hover { background: var(--mg-hover) }
+}
+.mg-dialog .el-dialog__body, .mg-drawer .el-drawer__body {
+  padding: var(--mg-section);
+  color: var(--mg-text);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.mg-dialog .el-dialog__footer, .mg-drawer .el-drawer__footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px var(--mg-section);
+  border-top: 1px solid var(--mg-line);
+  .el-button + .el-button { margin-left: 0 }
+  .el-button:not(.is-link) { min-width: 72px }
+}
+
+// 生成器保留 Element Plus 的图片、文件、树选择等富字段插槽。
+.mg-drawer .mg-descriptions {
+  container-type: inline-size;
+  .el-descriptions__table, .el-descriptions__body { display: block; background: transparent }
+  tbody { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px }
+  tr { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 2px; padding: 9px 0; border-top: 1px solid var(--mg-line) }
+  tr:has(.el-descriptions__content > *) { grid-column: 1 / -1 }
+  .el-descriptions__table td.el-descriptions__cell { background: transparent; padding: 0; border: 0; font-weight: 400; overflow-wrap: anywhere }
+  .el-descriptions__table td.el-descriptions__label { font-size: 12px; color: var(--mg-muted); line-height: 18px }
+  .el-descriptions__table td.el-descriptions__content { font-size: 13px; color: var(--mg-title); line-height: 20px; user-select: text }
+  .fileBtn .el-button { max-width: 100%; white-space: normal; height: auto }
+  @container (max-width: 385px) {
+    tbody { grid-template-columns: minmax(0, 1fr) }
+    tr { grid-template-columns: 6.5em minmax(0, 1fr); gap: 8px }
+  }
+}
