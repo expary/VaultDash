@@ -14,10 +14,12 @@ import (
 
 // 只读取文件收录和领取所需的字段，不保存 Telegram 更新原文。
 type fileUpdate struct {
-	UpdateID   int64        `json:"update_id"`
-	Message    *fileMessage `json:"message"`
-	Membership *chatEvent   `json:"my_chat_member"`
-	Callback   *struct {
+	UpdateID    int64        `json:"update_id"`
+	Message     *fileMessage `json:"message"`
+	Membership  *chatEvent   `json:"my_chat_member"`
+	ChannelPost *chatEvent   `json:"channel_post"`
+	EditedPost  *chatEvent   `json:"edited_channel_post"`
+	Callback    *struct {
 		ID      string       `json:"id"`
 		Data    string       `json:"data"`
 		From    fileUser     `json:"from"`

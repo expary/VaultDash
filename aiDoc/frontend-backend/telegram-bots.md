@@ -58,7 +58,9 @@ Bot 资料、群聊与频道和文件管理设置使用[公共抽屉](../example
 - 群聊和频道记录包括 `chatId`、`title`、`type`、`username`、`role`、`verifiedAt`、`permissions` 和 `anonymous`。ID 以字符串传给前端。管理员按聊天类型展示对应管理权限，频道包括发布帖子、编辑帖子和管理私信。普通群成员显示 `getChat.permissions` 的群默认权限，受限成员显示自身权限。仅统计 Telegram 明确返回的布尔权限，匿名管理单独展示。
 - `visibility` 根据 Telegram 的公开用户名、活跃用户名或超级群位置判断，值为 `public`、`private` 或 `unknown`。`memberCount` 为成员数或订阅人数，首次获取失败时为 null。`countCurrent` 为假时只显示上次已知值。`avatar` 使用群聊或频道的真实 JPEG 缩略图，`avatarStatus` 为 `ready`、`none` 或 `unknown`。获取失败保留缓存，无可用图片时由 Vue 显示对应类型图标。
 - 两种核验接口返回 `groups`、`verified`、`left`、`unconfirmed`，分别表示当前缓存、本次确认加入、确认离开和无法确认的数量。批量核验额外返回 `discovery`。`ready` 表示检查正常，`webhook`、`filtered`、`conflict`、`unavailable`、`backlog` 分别表示已配置 Webhook、未订阅身份变更、与其他服务冲突、暂不可用和待处理更新超过 100 条。
-- Telegram Bot API 不提供完整历史列表。已开启文件接收的 Bot 通过接收器处理成员身份更新，手动同步只复核已知群组。其余 Bot 先查询 `getWebhookInfo`，仅在没有 Webhook 且存在待处理更新时调用一次 `getUpdates`，`timeout=0`、`limit=100`，不传 `offset` 或 `allowed_updates`。从成员身份变更、频道帖子、群消息等事件中提取聊天 ID 并去重核验，不保存消息内容或发送者信息，不确认更新，不修改 Webhook。其他服务的长轮询仍可能受到影响。单次同步整体最多等待 16 秒。
+- 进入「群聊与频道」或点击「同步列表」时，优先复核已知聊天和新邀请，再根据 Telegram 返回的 `linked_chat_id` 补查直接关联的频道或讨论组。每个 ID 最多核验一次，双方各自通过 Bot 成员身份核验后才显示。频道由其他用户创建也适用。单项核验仍只检查指定的聊天。此操作不会自动添加发布目标。
+- Telegram Bot API 不提供完整历史列表。已开启文件接收的 Bot 通过接收器处理成员身份更新，收到频道新帖或编辑事件时也会补查未记录的频道。每批帖子按频道去重，补查共用 3 秒时限，不收录帖子内容。手动同步不另起轮询。
+- 其余 Bot 先查询 `getWebhookInfo`，仅在没有 Webhook 且存在待处理更新时调用一次 `getUpdates`，`timeout=0`、`limit=100`，不传 `offset` 或 `allowed_updates`。从成员身份变更、频道帖子、群消息等事件中提取聊天 ID 并去重核验，不保存消息内容或发送者信息，不确认更新，不修改 Webhook。其他服务的长轮询仍可能受到影响。单次同步整体最多等待 16 秒。
 
 ## 可用性检测
 

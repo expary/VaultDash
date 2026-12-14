@@ -6,6 +6,7 @@
 
 ## Done
 
+- [Telegram 补查关联频道和讨论组](done/telegram-linked-channel-discovery.md)（2026-12-14）同步时核验关联双方，接收频道新帖或编辑事件时补查遗漏的频道。
 - [Telegram 按群组和频道定时定量发布](done/telegram-publish-schedule.md)（2026-12-14）每个目标独立安排每天的时点和主帖数量，随帖回复不计数，满额顺延。
 - [Telegram 频道与群组视频发布](done/telegram-channel-group-publishing.md)（2026-12-14）一个 Bot 收件、一个群存原件，按指定或全部分类向频道评论或群内回复分发视频，支持 Bot 多选、仅入库、定时、去重和中断恢复。
 - [Bot 与 TG 文件管理弹窗和右侧抽屉](done/telegram-detail-layout.md)（2026-12-14）统一弹层标准和生成模板，资源详情优先展示目录，设置按用途分组。

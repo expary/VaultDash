@@ -84,6 +84,13 @@ func (s *TgBotService) syncGroups(ctx context.Context, owner, id uint, reference
 	for _, group := range groups {
 		previous[group.ChatID] = group
 	}
+	seen := make(map[int64]bool)
+	add := func(n int64) {
+		if n < 0 && !seen[n] {
+			seen[n] = true
+			targets = append(targets, n)
+		}
+	}
 	if reference == nil {
 		var pending []int64
 		// 已由文件管理接收更新时，复用该接收器发现的群组，避免打断长轮询。
@@ -97,13 +104,6 @@ func (s *TgBotService) syncGroups(ctx context.Context, owner, id uint, reference
 			result.Discovery = "ready"
 		}
 		targets = nil
-		seen := make(map[int64]bool)
-		add := func(n int64) {
-			if n < 0 && !seen[n] {
-				seen[n] = true
-				targets = append(targets, n)
-			}
-		}
 		for _, n := range pending {
 			add(n)
 		}
@@ -119,11 +119,16 @@ func (s *TgBotService) syncGroups(ctx context.Context, owner, id uint, reference
 	}
 	var joined []model.TgBotGroup
 	var left []string
-	for i, target := range targets {
-		group, err := s.membership(remote, token, userID, target, previous)
+	// 优先复核已知聊天。关联的频道或讨论组只补查一层，必须单独确认 Bot 身份。
+	initial := len(targets)
+	for i := 0; i < len(targets); i++ {
+		group, linked, err := s.membership(remote, token, userID, targets[i], previous)
 		if err != nil {
 			if reference != nil {
 				return result, err
+			}
+			if i >= initial && errors.Is(err, errChat) {
+				continue // Bot 可能只加入了关联双方中的一个。
 			}
 			if !errors.Is(err, errChat) {
 				result.Unconfirmed += len(targets) - i
@@ -133,8 +138,13 @@ func (s *TgBotService) syncGroups(ctx context.Context, owner, id uint, reference
 			continue
 		}
 		if group.Role == "" {
-			left = append(left, group.ChatID)
+			if i < initial {
+				left = append(left, group.ChatID)
+			}
 			continue
+		}
+		if reference == nil && i < initial && (group.Type == "supergroup" || group.Type == "channel") {
+			add(linked)
 		}
 		group.BotRecordID = id
 		joined = append(joined, group)
@@ -203,40 +213,40 @@ type groupMember struct {
 }
 
 // Only a confirmed non-member may remove a cached group. Timeouts and permission errors leave it intact.
-func (s *TgBotService) membership(ctx context.Context, token string, botID int64, target any, previous map[string]model.TgBotGroup) (model.TgBotGroup, error) {
+func (s *TgBotService) membership(ctx context.Context, token string, botID int64, target any, previous map[string]model.TgBotGroup) (model.TgBotGroup, int64, error) {
 	var group model.TgBotGroup
 	chat, code := telegramCall[groupChat](ctx, s.client, token, "getChat", map[string]any{"chat_id": target})
 	if code != http.StatusOK {
-		return group, groupError(code)
+		return group, 0, groupError(code)
 	}
 	if n, ok := target.(int64); ok && n != chat.ID {
-		return group, errChat
+		return group, 0, errChat
 	}
 	if !chat.isSupportedChat() || chat.Title == "" || len([]rune(chat.Title)) > 256 || tokenInText.MatchString(chat.Title) {
-		return group, errChat
+		return group, 0, errChat
 	}
 	raw, code := telegramCall[json.RawMessage](ctx, s.client, token, "getChatMember", map[string]int64{"chat_id": chat.ID, "user_id": botID})
 	if code != http.StatusOK {
-		return group, groupError(code)
+		return group, 0, groupError(code)
 	}
 	var member groupMember
 	if json.Unmarshal(raw, &member) != nil || member.User.ID != botID {
-		return group, errChat
+		return group, 0, errChat
 	}
 	group.ChatID = strconv.FormatInt(chat.ID, 10)
 	switch member.Status {
 	case "creator", "administrator", "member":
 	case "restricted":
 		if member.IsMember == nil {
-			return group, errChat
+			return group, 0, errChat
 		}
 		if !*member.IsMember {
-			return group, nil
+			return group, 0, nil
 		}
 	case "left", "kicked":
-		return group, nil
+		return group, 0, nil
 	default:
-		return group, errChat
+		return group, 0, errChat
 	}
 	group.Type, group.Title, group.Role = chat.Type, chat.Title, member.Status
 	group.Permissions = groupPermissions(chat, member.Status, raw)
@@ -245,7 +255,7 @@ func (s *TgBotService) membership(ctx context.Context, token string, botID int64
 	}
 	s.syncChatProfile(ctx, token, chat, previous[group.ChatID], &group)
 	group.VerifiedAt = time.Now().UTC()
-	return group, nil
+	return group, chat.LinkedChatID, nil
 }
 
 func groupError(code int) error {

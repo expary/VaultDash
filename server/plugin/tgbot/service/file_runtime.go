@@ -376,6 +376,7 @@ func earlierQueueHead(offset int64, batch []json.RawMessage) int64 {
 }
 
 func (s *TgBotService) processFileBatch(ctx context.Context, bot model.TgBot, cfg *model.TgFileConfig, token string, batch []json.RawMessage) error {
+	postChannels := make(map[int64]bool)
 	for _, raw := range batch {
 		var u fileUpdate
 		if json.Unmarshal(raw, &u) != nil {
@@ -391,7 +392,16 @@ func (s *TgBotService) processFileBatch(ctx context.Context, bot model.TgBot, cf
 		}
 		cfg.AdminIDs = current.AdminIDs
 		// 忽略启用前已积压的历史消息，不让旧私聊或群消息意外入库。
-		if u.Message != nil && u.Message.AutomaticForward {
+		if u.ChannelPost != nil || u.EditedPost != nil {
+			// 频道帖子只用于补查遗漏的邀请，不进入文件收录或领取流程。
+			post := u.ChannelPost
+			if post == nil {
+				post = u.EditedPost
+			}
+			if chat := post.Chat; chat.Type == "channel" && chat.ID < 0 {
+				postChannels[chat.ID] = true
+			}
+		} else if u.Message != nil && u.Message.AutomaticForward {
 			if err := s.recordPublishForward(ctx, bot, u.Message); err != nil {
 				return err
 			}
@@ -415,5 +425,28 @@ func (s *TgBotService) processFileBatch(ctx context.Context, bot model.TgBot, cf
 		}
 		cfg.Offset = u.UpdateID + 1
 	}
-	return s.flushFileIntake(ctx, bot, *cfg, token)
+	if err := s.flushFileIntake(ctx, bot, *cfg, token); err != nil {
+		return err
+	}
+	if len(postChannels) > 0 {
+		s.discoverPostChannels(ctx, bot, postChannels)
+	}
+	return nil
+}
+
+// 一批帖子共用补查时限。已核验的频道由身份更新或列表同步刷新权限。
+func (s *TgBotService) discoverPostChannels(ctx context.Context, bot model.TgBot, ids map[int64]bool) {
+	remote, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	for id := range ids {
+		chat := strconv.FormatInt(id, 10)
+		var count int64
+		if err := s.db.WithContext(remote).Model(&model.TgBotGroup{}).Where("bot_record_id = ? AND chat_id = ?", bot.ID, chat).Count(&count).Error; err != nil {
+			return
+		}
+		if count == 0 {
+			// 本次未核验成功的频道可由下一批帖子再次触发。
+			_, _ = s.VerifyTgBotGroup(remote, bot.OwnerID, bot.ID, chat)
+		}
+	}
 }
