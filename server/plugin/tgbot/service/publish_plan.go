@@ -347,6 +347,11 @@ func (p *publishPlan) enqueue(tx *gorm.DB, ids []uint, at time.Time, auto bool) 
 			Mode: d.Mode, IntervalSeconds: d.IntervalSeconds, Automatic: auto,
 			DedupeKey: &key, Status: "queued", NextAt: at, ScheduledAt: at,
 		}
+		if auto {
+			if err := scheduleAutomaticPost(tx, &task); err != nil {
+				return err
+			}
+		}
 		if p.url != "" && strings.Contains(d.Caption, p.url) {
 			task.ShareID = p.share.ID
 			task.ShareURL = p.url

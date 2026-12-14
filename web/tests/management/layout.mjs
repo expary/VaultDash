@@ -4,6 +4,15 @@ import UnoCSS from '@unocss/vite'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
+import { scheduleError, dailyPosts, scheduleDescription } from '../../src/plugin/tgbot/utils/publish-schedule.js'
+
+assert.equal(scheduleError([{ time: '09:00', count: 2 }, { time: '17:30', count: 3 }]), '')
+assert.equal(dailyPosts([{ time: '09:00', count: 2 }, { time: '17:30', count: 3 }]), 5)
+assert.equal(scheduleDescription([{ time: '09:00', count: 2 }]), '09:00 发 2 帖')
+assert.match(scheduleError([{ time: '09:00', count: 1 }, { time: '09:00', count: 2 }]), /重复/)
+assert.match(scheduleError([{ time: '24:00', count: 1 }]), /北京时间/)
+assert.match(scheduleError([{ time: '09:00', count: 0 }]), /1 至 1000/)
+assert.match(scheduleError(Array(25).fill({ time: '00:00', count: 1 })), /24 个发布时间/)
 
 const alias = ['request', 'btnAuth', 'format'].map(name => ({
   find: '@/utils/' + name, replacement: path.resolve('tests/management/fixture.js')
@@ -174,6 +183,11 @@ try {
         await row.getByText('详情', { exact: true }).click()
         await checkDialog(tab + '-detail', true)
         assert.equal(await dialog.locator('.post-links a').count(), 0)
+        if (tab === 'rules') {
+          assert.match(await row.innerText(), /每日 5 帖/)
+          assert.match(await list.locator('.mg-row').nth(1).innerText(), /立即发布/)
+          assert.match(await dialog.innerText(), /北京时间.*09:00 发 2 帖、17:30 发 3 帖/)
+        }
         await closeDialog()
         if (tab === 'history') {
           await list.locator('.mg-row').nth(2).getByText('详情', { exact: true }).click()
@@ -187,20 +201,62 @@ try {
           await menu.getByText(tab === 'targets' ? '核验与设置' : '编辑').click()
           await checkDialog(tab + '-edit', true)
           if (tab === 'rules') {
+            assert.equal(await dialog.getByLabel('发布时间 1').inputValue(), '09:00')
+            assert.equal(await dialog.getByLabel('主帖数 1').inputValue(), '2')
+            assert.equal(await dialog.getByLabel('发布时间 2').inputValue(), '17:30')
+            assert.match(await dialog.locator('.schedule').innerText(), /每天最多 5 个主帖/)
+            assert.match(await dialog.locator('.schedule').innerText(), /视频上限为 0 时回复全部所选视频/)
+            assert.match(await dialog.locator('.schedule').innerText(), /不占主帖数/)
             await dialog.getByText(/订阅全部分类/).click()
             await dialog.getByText(/未分类的合集不会匹配/).waitFor()
           }
           await page.setViewportSize({ width: 320, height: 780 })
           await checkDialog(tab + '-mobile')
           if (tab === 'rules') {
-            await dialog.getByRole('button', { name: '保存', exact: true }).click()
+            const save = dialog.getByRole('button', { name: '保存', exact: true })
+            await dialog.getByText('添加时间').click()
+            assert.ok(await save.isDisabled())
+            const time = dialog.getByLabel('发布时间 3')
+            await time.fill('09:00')
+            await time.press('Enter')
+            await dialog.getByRole('alert').filter({ hasText: /重复/ }).waitFor()
+            assert.ok(await save.isDisabled())
+            await time.fill('12:30')
+            await time.press('Enter')
+            await dialog.getByLabel('主帖数 3').fill('4')
+            await dialog.getByLabel('主帖数 3').blur()
+            await dialog.getByText('每天最多 9 个主帖').waitFor()
+            await dialog.getByLabel('移除时间 2').click()
+            await save.click()
+            const confirmation = page.locator('.el-message-box:visible')
+            await confirmation.getByText(/09:00 发 2 帖、12:30 发 4 帖/).waitFor()
+            await confirmation.getByRole('button', { name: '启用并保存', exact: true }).click()
             await dialog.waitFor({ state: 'hidden' })
             const { method, data } = await page.evaluate(() => window.publishRequest)
             assert.equal(method, 'saveTgPublishRule')
             assert.equal(data.allCategories, true)
             assert.deepEqual(data.categoryIds, [])
+            assert.deepEqual(data.schedule, [{ time: '09:00', count: 2 }, { time: '12:30', count: 4 }])
+            assert.equal(data.automatic, true)
+            await row.getByText('每日 6 帖').waitFor()
+            for (const timing of ['立即发布', '人工确认']) {
+              await row.locator('.mg-actions .el-dropdown').click()
+              await menu.getByText('编辑').click()
+              if (timing === '立即发布') assert.equal(await dialog.getByLabel('发布时间 2').inputValue(), '12:30')
+              await dialog.getByText(timing, { exact: true }).click()
+              assert.equal(await dialog.locator('.schedule').count(), 0)
+              await save.click()
+              if (timing === '立即发布') await confirmation.getByRole('button', { name: '启用并保存' }).click()
+              await dialog.waitFor({ state: 'hidden' })
+              const updated = await page.evaluate(() => window.publishRequest.data)
+              assert.equal(updated.automatic, timing === '立即发布')
+              assert.deepEqual(updated.schedule, [])
+            }
           } else await closeDialog()
         } else if (tab === 'queue') {
+          await list.locator('.mg-row').nth(3).getByText('详情', { exact: true }).click()
+          await dialog.getByText(/09:00:00（北京时间）/).waitFor()
+          await closeDialog()
           const box = page.locator('.el-message-box:visible')
           for (const [index, label, data] of [
             [0, '重试', { id: 11, action: 'retry', version: 2 }],

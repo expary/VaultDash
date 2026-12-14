@@ -48,19 +48,26 @@ type TgPublishTemplate struct {
 
 func (TgPublishTemplate) TableName() string { return "telegram_publish_templates" }
 
+// TgPublishSlot 按北京时间每天重复，预览图和文案合计一条主帖，回复不占名额。
+type TgPublishSlot struct {
+	Time  string `json:"time" example:"09:00"`
+	Count int    `json:"count" minimum:"1" maximum:"1000" example:"2"`
+}
+
 // 一个目标只有一条订阅，匹配多个分类时使用同一模板，避免冲突和重复发送。
 type TgPublishRule struct {
-	ID            uint      `gorm:"primaryKey" json:"ID"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
-	OwnerID       uint      `gorm:"not null;index" json:"-"`
-	BotRecordID   uint      `gorm:"not null;index" json:"botRecordId"`
-	TargetID      uint      `gorm:"not null;uniqueIndex" json:"targetId"`
-	TemplateID    uint      `gorm:"not null;index" json:"templateId"`
-	CategoryIDs   []uint    `gorm:"serializer:json;type:text" json:"categoryIds"`
-	AllCategories bool      `gorm:"not null;default:false" json:"allCategories"`
-	Automatic     bool      `json:"automatic"`
-	Enabled       bool      `json:"enabled"`
+	ID            uint            `gorm:"primaryKey" json:"ID"`
+	CreatedAt     time.Time       `json:"createdAt"`
+	UpdatedAt     time.Time       `json:"updatedAt"`
+	OwnerID       uint            `gorm:"not null;index" json:"-"`
+	BotRecordID   uint            `gorm:"not null;index" json:"botRecordId"`
+	TargetID      uint            `gorm:"not null;uniqueIndex" json:"targetId"`
+	TemplateID    uint            `gorm:"not null;index" json:"templateId"`
+	CategoryIDs   []uint          `gorm:"serializer:json;type:text" json:"categoryIds"`
+	AllCategories bool            `gorm:"not null;default:false" json:"allCategories"`
+	Automatic     bool            `json:"automatic"`
+	Schedule      []TgPublishSlot `gorm:"serializer:json;type:text" json:"schedule"`
+	Enabled       bool            `json:"enabled"`
 }
 
 func (TgPublishRule) TableName() string { return "telegram_publish_rules" }
@@ -90,7 +97,7 @@ type TgPublishTask struct {
 	OwnerID         uint      `gorm:"not null;index" json:"-"`
 	BotRecordID     uint      `gorm:"not null;index" json:"botRecordId"`
 	ResourceID      uint      `gorm:"not null;index" json:"resourceId"`
-	TargetID        uint      `gorm:"not null;index" json:"targetId"`
+	TargetID        uint      `gorm:"not null;index;index:idx_publish_schedule" json:"targetId"`
 	RuleID          uint      `gorm:"not null;index" json:"ruleId"`
 	TemplateID      uint      `gorm:"not null;index" json:"templateId"`
 	Title           string    `gorm:"size:128" json:"title"`
@@ -108,12 +115,14 @@ type TgPublishTask struct {
 	IntervalSeconds int       `json:"intervalSeconds"`
 	ShareID         uint      `json:"-"`
 	ShareURL        string    `gorm:"size:256" json:"-"`
+	// 只有定时定量的自动任务冻结计划。人工任务、即时任务和升级前的记录保持原行为。
+	Schedule []TgPublishSlot `gorm:"serializer:json;type:text" json:"-"`
 	// 取消且从未对外提交的任务释放唯一键，已发主帖或回执不明的任务始终保留。
 	DedupeKey      *string    `gorm:"size:80;uniqueIndex" json:"-"`
 	Status         string     `gorm:"size:16;index:idx_publish_due" json:"status"`
 	Version        uint       `gorm:"not null;default:1" json:"version"`
 	NextAt         time.Time  `gorm:"index:idx_publish_due" json:"nextAt"`
-	ScheduledAt    time.Time  `json:"scheduledAt"`
+	ScheduledAt    time.Time  `gorm:"index:idx_publish_schedule" json:"scheduledAt"`
 	WaitSince      *time.Time `json:"-"`
 	PostedAt       *time.Time `json:"postedAt"`
 	PostID         int64      `json:"postId"`

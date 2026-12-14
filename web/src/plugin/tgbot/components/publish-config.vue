@@ -12,7 +12,7 @@
       <span v-else-if="section === 'templates'">{{ row.mode === 'video' ? '回复视频' : '分享链接' }}</span>
       <span v-else class="mg-clip" :title="'#' + row.name">#{{ row.name }}</span>
     </template>
-    <template #count="{ row }"><span class="mg-clip" :title="metric(row)">{{ metric(row) }}</span></template>
+    <template #count="{ row }"><span class="mg-clip" :title="plan(row) || metric(row)">{{ metric(row) }}</span></template>
     <template #actions="{ row, bot }">
       <RecordActions :name="name(row)" :disabled="busy" @detail="show(row, bot)" @command="operate(row, $event)">
         <el-dropdown-item command="edit">{{ section === 'targets' ? '核验与设置' : '编辑' }}</el-dropdown-item>
@@ -36,6 +36,7 @@
   import PublishEditor from './publish-editor.vue'
   import * as api from '../api/tg-publish'
   import { ENABLED_STATUS, confirmFileAction, fileDate, shortDate } from '../utils/file-library'
+  import { dailyPosts, scheduleDescription } from '../utils/publish-schedule'
 
   defineOptions({ name: 'TgPublishConfig' })
   const props = defineProps({ section: String, title: String })
@@ -58,7 +59,7 @@
     },
     rules: {
       list: api.getTgPublishRuleList, save: api.saveTgPublishRule, remove: api.deleteTgPublishRule, icon: Connection, toggle: true,
-      hint: '每个目标可订阅指定分类或全部分类，默认由你确认后再发。', empty: '为同一个 Bot 添加目标、分类和模板后，即可创建订阅。', search: '目标名称、聊天 ID 或模板',
+      hint: '每个目标可单独设置订阅分类、发布时间和主帖数。视频回复不占主帖数。', empty: '为同一个 Bot 添加目标、分类和模板后，即可创建订阅。', search: '目标名称、聊天 ID 或模板',
       columns: ['订阅目标', '资源分类', '状态', '发布时机']
     }
   }[props.section]
@@ -70,8 +71,14 @@
     if (props.section === 'targets') return row.type === 'channel' ? '频道' : '群组'
     return bot
   }
+  function plan(row) {
+    return row.automatic && row.schedule?.length ? '每天（北京时间）' + scheduleDescription(row.schedule) : ''
+  }
   function metric(row) {
-    if (props.section === 'rules') return row.automatic ? '自动发布' : '人工确认'
+    if (props.section === 'rules') {
+      if (!row.automatic) return '人工确认'
+      return row.schedule?.length ? '每日 ' + dailyPosts(row.schedule) + ' 帖' : '立即发布'
+    }
     if (props.section === 'templates') return row.photoCount + ' 张'
     if (props.section === 'targets') return row.discussionTitle || '群内回复'
     return shortDate(row.createdAt)
@@ -81,6 +88,7 @@
       ['所属 Bot', bot], row.chatId && ['聊天 ID', row.chatId], row.discussionId && ['讨论组', row.discussionTitle + ' · ' + row.discussionId],
       config.toggle && ['状态', row.enabled ? '已启用' : '已停用'], row.templateName && ['发布模板', row.templateName],
       row.categories && ['订阅分类', row.allCategories ? '全部分类（含以后新增的分类）' : kind(row, bot), 'wide'], [metricLabel, metric(row)], row.body && ['文案', row.body, 'wide'],
+      plan(row) && ['定时定量', plan(row) + '。每个合集的图文计 1 帖，随帖回复不计数。', 'wide'],
       row.body && ['回复视频', row.mode === 'link' ? '只发链接' : row.videoLimit ? '前 ' + row.videoLimit + ' 个' : '全部所选视频'],
       row.body && ['发送间隔', row.intervalSeconds + ' 秒'], row.body && ['内容保护', row.protect ? '已开启' : '已关闭'],
       ['更新时间', fileDate(row.updatedAt)]
@@ -90,7 +98,8 @@
     if (command === 'edit') return editor.value.open(list.value.bots, row)
     const remove = command === 'remove'
     const action = remove ? '删除' : row.enabled ? '停用' : '启用'
-    if (!await confirmFileAction(action + props.title, '确认' + action + '「' + name(row) + '」？' + (row.automatic && !row.enabled && !remove ? '符合规则的新合集将自动发布。' : ''))) return
+    const notice = row.automatic && !row.enabled && !remove ? '符合规则的新合集将自动发布。' + plan(row) : ''
+    if (!await confirmFileAction(action + props.title, '确认' + action + '「' + name(row) + '」？' + notice)) return
     busy.value = true
     try {
       const res = remove ? await config.remove({ id: row.ID }) : await config.save({ ...row, id: row.ID, enabled: !row.enabled })

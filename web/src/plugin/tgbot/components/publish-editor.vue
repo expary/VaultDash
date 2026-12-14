@@ -1,7 +1,7 @@
 <template>
   <el-dialog v-model="visible" class="mg-dialog" :title="(form.id ? '编辑' : '新增') + title" append-to-body align-center destroy-on-close
     :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving" @closed="seq++">
-    <el-form label-position="top" class="publish-form" :disabled="saving" @submit.prevent="submit">
+    <el-form label-position="top" class="publish-form" :class="{ 'rule-form': section === 'rules' }" :disabled="saving" @submit.prevent="submit">
       <el-form-item label="所属 Bot" required>
         <el-select v-model="form.botRecordId" filterable placeholder="选择收录文件的 Bot" :disabled="!!form.id" @change="resetBot">
           <el-option v-for="b in bots" :key="b.ID" :label="b.label" :value="b.ID" />
@@ -55,8 +55,31 @@
             <el-option v-for="opt in templates" :key="opt.ID" :label="opt.name" :value="opt.ID" />
           </el-select>
         </el-form-item>
-        <el-checkbox v-model="form.automatic">新合集符合规则时自动发布</el-checkbox>
-        <p>默认在「待发布」确认。开启后，在 Bot 中选好分类并保存的新合集，以及明确开启自动发布的脚本任务，会直接进入队列。「仅入库」和历史合集不会自动发布。</p>
+        <el-form-item label="发布时机">
+          <el-radio-group v-model="timing" class="rule-timing">
+            <el-radio-button value="manual">人工确认</el-radio-button>
+            <el-radio-button value="immediate">立即发布</el-radio-button>
+            <el-radio-button value="daily">定时定量</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <p v-if="timing === 'manual'">在「待发布」中选择合集，确认后再发。</p>
+        <template v-else>
+          <section v-if="timing === 'daily'" class="schedule" aria-label="每日发布计划">
+            <div class="slot headings"><span>每天（北京时间）</span><span>主帖数</span></div>
+            <div v-for="(slot, i) in slots" :key="i" class="slot">
+              <el-time-picker v-model="slot.time" format="HH:mm" value-format="HH:mm" placeholder="选择时间" :clearable="false" :aria-label="'发布时间 ' + (i + 1)" />
+              <el-input-number v-model="slot.count" :min="1" :max="1000" :precision="0" controls-position="right" :aria-label="'主帖数 ' + (i + 1)" />
+              <el-button link :icon="Delete" :disabled="slots.length === 1" :aria-label="'移除时间 ' + (i + 1)" @click="slots.splice(i, 1)" />
+            </div>
+            <div class="schedule-tools">
+              <el-button link type="primary" :icon="Plus" :disabled="slots.length >= 24" @click="slots.push({ time: '', count: 1 })">添加时间</el-button>
+              <span v-if="!invalidSchedule">每天最多 {{ dailyPosts(slots) }} 个主帖</span>
+            </div>
+            <div v-if="invalidSchedule" role="alert" class="tg-file-danger">{{ invalidSchedule }}</div>
+            <small>一组预览图和文案算 1 帖，超出的合集顺延。{{ replyHint }}</small>
+          </section>
+          <p>仅自动发布 Bot 新收录的分类合集和脚本指定的新合集。「仅入库」和历史合集除外。</p>
+        </template>
       </template>
       <el-checkbox v-if="['targets', 'rules'].includes(section)" v-model="form.enabled">启用{{ title }}</el-checkbox>
     </el-form>
@@ -70,9 +93,11 @@
 <script setup>
   import { computed, ref } from 'vue'
   import { ElMessage } from 'element-plus'
+  import { Delete, Plus } from '@element-plus/icons-vue'
   import { getTgBotGroupList } from '../api/tg-bot'
   import { getTgPublishCategoryList, getTgPublishTargetList, getTgPublishTemplateList } from '../api/tg-publish'
   import { confirmFileAction, fileOptions } from '../utils/file-library'
+  import { dailyPosts, scheduleDescription, scheduleError } from '../utils/publish-schedule'
 
   defineOptions({ name: 'TgPublishEditor' })
   const props = defineProps({ section: String, title: String, save: Function })
@@ -80,13 +105,21 @@
   const visible = ref(false), saving = ref(false), loading = ref(false), failed = ref(false)
   const bots = ref([]), groups = ref([]), targets = ref([]), categories = ref([]), templates = ref([])
   const form = ref({})
+  const timing = ref('manual'), slots = ref([])
+  const invalidSchedule = computed(() => timing.value === 'daily' && scheduleError(slots.value))
+  const replyHint = computed(() => {
+    const template = templates.value.find(t => t.ID === form.value.templateId)
+    if (template?.mode === 'link') return '当前模板只附分享链接。'
+    const limit = template?.videoLimit
+    return '视频随主帖逐条回复，不占主帖数。' + (limit ? '当前模板只发前 ' + limit + ' 个，视频上限设为 0 可发全部。' : '视频上限为 0 时回复全部所选视频。')
+  })
   const tags = ['{标题}', '{纯标题}', '{描述}', '{分类}', '{视频数}', '{大小}', '{链接}']
   let seq = 0
   const valid = computed(() => {
     const f = form.value
     if (!f.botRecordId) return false
     if (props.section === 'targets') return !!f.chatId
-    if (props.section === 'rules') return !!(f.targetId && (f.allCategories || f.categoryIds?.length) && f.templateId)
+    if (props.section === 'rules') return !!(f.targetId && (f.allCategories || f.categoryIds?.length) && f.templateId && !invalidSchedule.value)
     if (props.section === 'templates') return !!(f.name && f.body?.trim() && f.photoCount && f.intervalSeconds && (f.mode !== 'link' || f.body.includes('{链接}')))
     return !!f.name
   })
@@ -96,6 +129,10 @@
     form.value = row ? { ...row, id: row.ID, categoryIds: [...(row.categoryIds || [])] } : {
       botRecordId: options.length === 1 ? options[0].ID : undefined, name: '', enabled: true, automatic: false, allCategories: false, categoryIds: [],
       mode: 'video', body: '{标题}\n{描述}', photoCount: 3, videoLimit: 0, intervalSeconds: 3, protect: true
+    }
+    if (props.section === 'rules') {
+      timing.value = !row?.automatic ? 'manual' : row.schedule?.length ? 'daily' : 'immediate'
+      slots.value = row?.schedule?.length ? row.schedule.map(slot => ({ ...slot })) : [{ time: '09:00', count: 1 }]
     }
     visible.value = true
     load()
@@ -134,12 +171,19 @@
     if (!valid.value || loading.value || saving.value || failed.value) return
     saving.value = true
     try {
-      const f = form.value
+      const f = { ...form.value }
+      if (props.section === 'rules') {
+        f.automatic = timing.value !== 'manual'
+        f.schedule = timing.value === 'daily' ? [...slots.value].sort((a, b) => a.time.localeCompare(b.time)) : []
+        if (f.allCategories) f.categoryIds = []
+      }
       if (props.section === 'rules' && f.automatic && f.enabled) {
         const scope = f.allCategories ? '所有已分类的新合集（包括以后新增的分类）' : '匹配所选分类的新合集'
-        if (!await confirmFileAction('启用自动发布', scope + '会直接发往所选目标，无需逐次确认。', '启用并保存')) return
+        const when = f.schedule.length ? '按北京时间每天 ' + scheduleDescription(f.schedule) : '入库后立即发布，脚本指定时间时按指定时间发布'
+        const target = targets.value.find(t => t.ID === f.targetId)?.title || f.targetTitle
+        if (!await confirmFileAction('启用自动发布', scope + '将自动发往「' + target + '」，无需逐次确认。' + when + '。', '启用并保存')) return
       }
-      const result = await props.save(f.allCategories ? { ...f, categoryIds: [] } : f)
+      const result = await props.save(f)
       if (result.code !== 0) return
       visible.value = false
       ElMessage.success(props.title + '已保存')
@@ -160,4 +204,16 @@
   .publish-form .limits > * { flex: 1 1 134px; min-width: 0 }
   .publish-form .el-input-number { max-width: 100%; width: 100% }
   .publish-form .el-checkbox { display: flex; white-space: normal; height: auto; min-height: 32px }
+  .rule-form .el-form-item { margin-bottom: 10px }
+  .rule-timing :deep(.el-radio-button__inner) { padding-inline: clamp(8px, 3vw, 16px) }
+  .rule-timing :deep(.el-radio-button.is-active .el-radio-button__inner) { color: var(--mg-panel); background-color: var(--mg-accent); border-color: var(--mg-accent) }
+  .schedule { margin-bottom: 10px; padding: 10px; background: var(--mg-subtle); border-radius: var(--mg-radius) }
+  .slot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 26px; align-items: center; gap: 6px; margin-bottom: 6px }
+  .slot.headings { font-size: 12px; color: var(--mg-muted) }
+  .slot :deep(.el-date-editor.el-input) { width: 100%; min-width: 0 }
+  .slot .el-input-number { min-width: 0 }
+  .slot .el-button { height: 32px }
+  .schedule-tools { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px; margin: 8px 0 }
+  .schedule .tg-file-danger { margin-bottom: 6px; font-size: 12px }
+  .schedule small { font-size: 12px }
 </style>

@@ -5,7 +5,7 @@
     <template #action v-if="queue"><el-switch v-model="refresh" active-text="自动刷新" aria-label="自动刷新" /></template>
     <template #name="{ row, bot }"><ShortName :name="row.title" @click="show(row, bot)" /></template>
     <template #kind="{ row }"><span class="mg-clip" :title="row.targetTitle">{{ row.targetTitle }}</span></template>
-    <template #status="{ row }"><span class="mg-status" :data-type="color[row.status]" :title="row.lastError || fileDate(row.scheduledAt)">{{ status(row) }}</span></template>
+    <template #status="{ row }"><span class="mg-status" :data-type="color[row.status]" :title="row.lastError || taskDate(row, row.scheduledAt)">{{ status(row) }}</span></template>
     <template #count="{ row }">{{ row.mode === 'link' ? '分享链接' : row.sentVideos + ' / ' + row.videoIds.length + ' 个视频' }}</template>
     <template #actions="{ row, bot }">
       <RecordActions v-if="queue && actions[row.status]" :name="'任务 ' + row.ID" :disabled="busy" @detail="show(row, bot)" @command="operate(row, $event)">
@@ -50,6 +50,11 @@
     if (refresh.value && !document.hidden && !busy.value && !list.value?.loading) list.value?.load(true)
   }, 5000)
   onBeforeUnmount(() => clearInterval(timer))
+  const beijing = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'medium', hourCycle: 'h23' })
+  function taskDate(row, value) {
+    if (!row.automatic || !value || value.startsWith('0001-')) return fileDate(value)
+    return beijing.format(new Date(value)) + '（北京时间）'
+  }
   function status(row) {
     if (row.status === 'queued' && Date.parse(row.scheduledAt) > Date.now()) return '定时发布'
     return states[row.status]
@@ -63,8 +68,8 @@
       ['发布目标', row.targetTitle + ' · ' + row.chatId], row.discussionId && ['讨论组 ID', row.discussionId],
       ['命中分类', row.categories.join('、'), 'wide'], ['发布模板', row.templateName], ['来源', row.automatic ? '自动发布' : '人工确认'],
       ['预览图', row.photoIds.length + ' 张'], ['主帖 ID', row.postId || '—'], row.mode === 'video' && ['回复消息 ID', row.replyId || '—'],
-      ['回复进度', row.mode === 'link' ? '仅分享链接' : sent], ['发布文案', row.caption, 'wide'], ['计划时间', fileDate(row.scheduledAt)],
-      row.postedAt && ['发帖时间', fileDate(row.postedAt)], ['更新时间', fileDate(row.updatedAt)]
+      ['回复进度', row.mode === 'link' ? '仅分享链接' : sent], ['发布文案', row.caption, 'wide'], ['计划时间', taskDate(row, row.scheduledAt)],
+      row.postedAt && ['发帖时间', taskDate(row, row.postedAt)], ['更新时间', taskDate(row, row.updatedAt)]
     ])
   }
   async function operate(row, action) {
