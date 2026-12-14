@@ -1,5 +1,5 @@
 <template>
-  <el-dialog class="mg-dialog" v-model="visible" :title="form.id ? '编辑文件仓库' : '绑定私密群组'" width="min(485px, 94vw)" align-center destroy-on-close append-to-body :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
+  <el-dialog class="mg-dialog" v-model="visible" :title="form.id ? '编辑文件仓库' : '绑定私密群组'" align-center destroy-on-close append-to-body :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving">
     <el-form :disabled="saving" label-position="top" @submit.prevent="save">
       <el-form-item label="所属 Bot" required>
         <el-select v-model="form.botRecordId" :disabled="!!form.id" placeholder="选择未占用的 Bot" filterable @change="loadGroups">

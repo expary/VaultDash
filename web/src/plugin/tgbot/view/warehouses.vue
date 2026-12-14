@@ -9,7 +9,7 @@
     <template #name="{ row, bot }">
       <div class="warehouse-name">
         <ShortName :name="row.name" @click="showDetails(row, bot)"><GroupAvatar :group="row.group" :size="28" /></ShortName>
-        <el-button v-if="row.pendingApplications" link type="warning" :disabled="!!pending || !findBot(row)" @click="operate(row, 'config')">{{ row.pendingApplications }} 待审</el-button>
+        <el-button v-if="row.pendingApplications" link type="warning" :disabled="!!pending || !findBot(row)" @click="fileConfig.open(findBot(row), 'permissions')">{{ row.pendingApplications }} 待审</el-button>
       </div>
     </template>
     <template #enabled="{ row }"><span class="mg-status" :data-type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '已启用' : '已停用' }}</span></template>

@@ -6,11 +6,11 @@
   </el-form-item>
   <el-form-item label="领取次数上限">
     <el-input-number v-model="policy.maxClaims" :min="0" :max="1000000" :precision="0" :value-on-clear="0" controls-position="right" />
-    <span class="policy-hint ml-3">0 为不限，1 为一次性</span>
+    <span class="policy-hint inline-hint">0 为不限，1 为一次性</span>
   </el-form-item>
   <el-form-item v-if="defaults" label="默认有效期（小时）">
     <el-input-number v-model="policy.expireHours" :min="0" :max="87600" :precision="0" :value-on-clear="0" controls-position="right" />
-    <span class="policy-hint ml-3">0 为永久有效</span>
+    <span class="policy-hint inline-hint">0 为永久有效</span>
   </el-form-item>
   <el-form-item v-else label="到期时间">
     <el-date-picker v-model="policy.expiresAt" type="datetime" placeholder="留空永久有效" clearable />
@@ -21,7 +21,7 @@
   </el-form-item>
   <el-form-item label="内容保护">
     <el-switch v-model="policy.protect" aria-label="限制转发和保存" />
-    <span class="policy-hint ml-3">限制在 Telegram 内转发和保存</span>
+    <span class="policy-hint inline-hint">限制在 Telegram 内转发和保存</span>
   </el-form-item>
 </template>
 <script setup>
@@ -32,4 +32,8 @@
 </script>
 <style scoped>
   .policy-hint { color:var(--el-text-color-regular);font-size:12px;line-height:1.6;margin-top:4px }
+  .inline-hint { margin: 0 0 0 12px }
+  @media (max-width: 360px) {
+    .el-input-number + .inline-hint { margin: 4px 0 0; width: 100% }
+  }
 </style>

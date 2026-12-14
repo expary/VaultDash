@@ -51,7 +51,7 @@ export async function fileOptions(api, params, select) {
 
 export function confirmFileAction(title, text, confirmButtonText = title) {
   return ElMessageBox.confirm(text, title, {
-    type: 'warning', confirmButtonText, cancelButtonText: '取消',
+    type: 'warning', customClass: 'mg-message', confirmButtonText, cancelButtonText: '取消',
     confirmButtonClass: /删除|解绑|移除/.test(title) ? 'el-button--danger' : ''
   }).catch(() => false)
 }
@@ -81,7 +81,7 @@ export async function copyFileText(text, label = '链接') {
     ElMessage.success(label + '已复制')
   } catch {
     await ElMessageBox.prompt('当前浏览器不支持自动复制，请选中并复制下方内容。', '复制' + label, {
-      inputValue: text, confirmButtonText: '关闭', showCancelButton: false
+      customClass: 'mg-message', inputValue: text, confirmButtonText: '关闭', showCancelButton: false
     }).catch(() => {})
   }
 }

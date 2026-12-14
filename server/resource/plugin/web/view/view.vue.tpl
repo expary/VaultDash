@@ -190,17 +190,9 @@ getDataSourceFunc()
             />
         </div>
     </div>
-    <el-drawer destroy-on-close size="800" v-model="dialogFormVisible" :show-close="false" :before-close="closeDialog">
-       <template #header>
-              <div class="flex justify-between items-center">
-                <span class="text-lg">{{"{{"}}type==='create'?'新增':'编辑'{{"}}"}}</span>
-                <div>
-                  <el-button :loading="btnLoading" type="primary" @click="enterDialog">确 定</el-button>
-                  <el-button @click="closeDialog">取 消</el-button>
-                </div>
-              </div>
-            </template>
-
+    <el-drawer class="mg-drawer" append-to-body destroy-on-close size="var(--mg-drawer-width)"
+        v-model="dialogFormVisible" :title="type === 'create' ? '新增' : '编辑'"
+        :before-close="closeDialog" :close-on-click-modal="false">
           <el-form :model="formData" label-position="top" ref="elFormRef" :rules="rule" label-width="80px">
           {{- if .IsTree }}
             <el-form-item label="父节点:" prop="parentID" >
@@ -211,7 +203,7 @@ getDataSourceFunc()
                     :render-after-expand="false"
                     :props="defaultProps"
                     clearable
-                    style="width: 240px"
+                    class="w-full"
                     placeholder="根节点"
                 />
             </el-form-item>
@@ -222,10 +214,15 @@ getDataSourceFunc()
           {{- end }}
        {{- end }}
           </el-form>
+          <template #footer>
+            <el-button @click="closeDialog">取消</el-button>
+            <el-button :loading="btnLoading" type="primary" @click="enterDialog">保存</el-button>
+          </template>
     </el-drawer>
 
-    <el-drawer destroy-on-close size="800" v-model="detailShow" :show-close="true" :before-close="closeDetailShow" title="查看">
-            <el-descriptions :column="1" border>
+    <el-drawer class="mg-drawer" append-to-body destroy-on-close size="var(--mg-drawer-width)"
+        v-model="detailShow" :before-close="closeDetailShow" title="详情">
+            <el-descriptions class="mg-descriptions" :column="1" border>
             {{- if .IsTree }}
             <el-descriptions-item label="父节点">
                 <el-tree-select
@@ -236,7 +233,7 @@ getDataSourceFunc()
                   :render-after-expand="false"
                   :props="defaultProps"
                   clearable
-                  style="width: 240px"
+                  class="w-full"
                   placeholder="根节点"
                 />
             </el-descriptions-item>
@@ -502,6 +499,7 @@ const handleSelectionChange = (val) => {
 // 删除行
 const deleteRow = (row) => {
     ElMessageBox.confirm('确定要删除吗?', '提示', {
+        customClass: 'mg-message',
         confirmButtonText: '确定',
         cancelButtonText: '取消',
         type: 'warning'
@@ -513,6 +511,7 @@ const deleteRow = (row) => {
 // 多选删除
 const onDelete = async() => {
   ElMessageBox.confirm('确定要删除吗?', '提示', {
+    customClass: 'mg-message',
     confirmButtonText: '确定',
     cancelButtonText: '取消',
     type: 'warning'
