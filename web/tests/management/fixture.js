@@ -31,17 +31,18 @@ const keys = ['课程归档接口', '摄影归档'].map((name, i) => ({
   lastUsedAt: i ? now : null, createdAt: now, success: !i, keyId: i + 1, action: i ? 'completeTgUploadTask' : 'createTgUploadTask', address: '127.0.0.1'
 }))
 const publishTarget = { ID: 10, botRecordId: 1, title: '旅行摄影频道', chatId: '-1001234567890', type: 'channel', discussionId: '-1009876543210', discussionTitle: '旅行摄影讨论组', enabled: true, updatedAt: now }
-const publishTemplate = { ID: 6, botRecordId: 1, name: '摄影专题', body: '{标题}\n{描述}', mode: 'video', photoCount: 3, videoLimit: 2, intervalSeconds: 3, protect: true, updatedAt: now }
+const publishTemplate = { ID: 6, botRecordId: 1, name: '摄影专题', body: '{标题}\n{描述}', mode: 'video', photoCount: 3, videoLimit: 0, intervalSeconds: 3, protect: true, updatedAt: now }
 const publishCategory = { ID: 1, botRecordId: 1, name: '摄影', createdAt: now, updatedAt: now }
-const publishRule = { ID: 11, botRecordId: 1, targetId: 10, targetTitle: publishTarget.title, templateId: 6, templateName: publishTemplate.name, categories: ['摄影'], categoryIds: [1], enabled: true, automatic: false, updatedAt: now }
+const publishRule = { ID: 11, botRecordId: 1, targetId: 10, targetTitle: publishTarget.title, templateId: 6, templateName: publishTemplate.name, categories: ['摄影'], categoryIds: [1], enabled: true, automatic: true, schedule: [{ time: '09:00', count: 2 }, { time: '17:30', count: 3 }], updatedAt: now }
 const publishTask = { ...publishRule, resourceId: 26, title: titles[0], chatId: publishTarget.chatId, discussionId: publishTarget.discussionId, mode: 'video', photoIds: [1, 2], videoIds: [3], sentVideos: 0, caption: titles[0], scheduledAt: now, status: 'failed', lastError: '目标已停用' }
 const lists = {
   getTgPublishResourceList: items.map((item, i) => ({ ...item, categories: i % 2 ? [] : ['摄影', '旅行'], taskCount: i % 3 })),
   getTgPublishCategoryList: [publishCategory], getTgPublishTargetList: [publishTarget], getTgPublishTemplateList: [publishTemplate],
-  getTgPublishRuleList: [publishRule], getTgPublishTaskList: [
+  getTgPublishRuleList: [publishRule, { ...publishRule, ID: 12, targetId: 20, targetTitle: '旅行摄影交流群', automatic: true, schedule: null }], getTgPublishTaskList: [
     { ...publishTask, version: 2 },
     { ...publishTask, ID: 12, version: 4, status: 'uncertain', lastError: '请核对主帖' },
-    { ...publishTask, ID: 13, version: 7, status: 'uncertain', postId: 521, replyId: 707, videoIds: [3, 4], sentVideos: 1, lastError: '请核对视频' }
+    { ...publishTask, ID: 13, version: 7, status: 'uncertain', postId: 521, replyId: 707, videoIds: [3, 4], sentVideos: 1, lastError: '请核对视频' },
+    { ...publishTask, ID: 14, version: 1, status: 'queued', automatic: true, scheduledAt: '2099-01-01T01:00:00Z', lastError: '' }
   ],
   getTgBotList: bots, getTgWarehouseList: warehouses, getTgResourceList: items, getTgShareList: items,
   getTgDeliveryList: items.map((r, i) => ({ ...r, status: i === 2 ? 'failed' : i === 3 ? 'partial' : 'success' })),
@@ -89,6 +90,7 @@ export default async function request({ url, params, data }) {
   if (method === 'getTgPublishThumbnail') return { code: 0, data: previewPhoto(params.id) }
   if (/^(save|submit|update)TgPublish/.test(method)) {
     window.publishRequest = JSON.parse(JSON.stringify({ method, data }))
+    if (method === 'saveTgPublishRule') Object.assign(lists.getTgPublishRuleList.find(rule => rule.ID === data.id), window.publishRequest.data)
     return { code: 0 }
   }
   const groups = warehouses.map(w => ({ title: w.name, chatId: '-' + w.ID, memberCount: 23, type: 'supergroup', role: 'administrator', visibility: 'private', verifiedAt: now }))

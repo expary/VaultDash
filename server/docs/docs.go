@@ -7302,6 +7302,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
+                "description": "schedule 为按北京时间升序排列的每日发布时间与主帖数。空计划的自动规则沿用入库发布或脚本指定时间。",
                 "produces": [
                     "application/json"
                 ],
@@ -9139,6 +9140,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
+                "description": "每个目标可设置最多 24 个不同的北京时间 HH:mm，每个时点发布 1 至 1000 条主帖，回复不计数。关闭自动发布会清空 schedule。自动发布时省略 schedule 或传空数组沿用原有发布方式。",
                 "consumes": [
                     "application/json"
                 ],
@@ -11888,6 +11890,21 @@ const docTemplate = `{
                 }
             }
         },
+        "model.TgPublishSlot": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer",
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "example": 2
+                },
+                "time": {
+                    "type": "string",
+                    "example": "09:00"
+                }
+            }
+        },
         "model.TgPublishTarget": {
             "type": "object",
             "properties": {
@@ -13063,6 +13080,13 @@ const docTemplate = `{
                 "id": {
                     "type": "integer"
                 },
+                "schedule": {
+                    "type": "array",
+                    "maxItems": 24,
+                    "items": {
+                        "$ref": "#/definitions/model.TgPublishSlot"
+                    }
+                },
                 "targetId": {
                     "type": "integer"
                 },
@@ -13965,6 +13989,12 @@ const docTemplate = `{
                 },
                 "enabled": {
                     "type": "boolean"
+                },
+                "schedule": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.TgPublishSlot"
+                    }
                 },
                 "targetId": {
                     "type": "integer"

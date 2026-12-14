@@ -41,6 +41,21 @@ func (s *TgBotService) recordPublishForward(ctx context.Context, bot model.TgBot
 	return fileResult(db.Clauses(clause.OnConflict{DoNothing: true}).Create(&f).Error)
 }
 
+// 已发主帖优先完成转发和回复，即便下一次轮询尚未到期，也不能插入下一条主帖。
+// 回执不明时等待人工核对，明确失败的任务保留重试入口，不会阻塞后续任务。
+func publishHead(db *gorm.DB, now time.Time) *gorm.DB {
+	return db.Model(&model.TgPublishTask{}).
+		Where("status = 'sending' OR (status = 'uncertain' AND pending_receipt = ?) OR (status IN ? AND (post_id > 0 OR next_at <= ?))", true, []string{"queued", "waiting"}, now).
+		Order("CASE WHEN status = 'sending' THEN 0 WHEN status = 'uncertain' THEN 1 WHEN post_id > 0 THEN 2 ELSE 3 END, scheduled_at, id").Limit(1)
+}
+
+func publishHeads(db *gorm.DB, now time.Time) *gorm.DB {
+	// 先筛选到期的目标，再为每个目标取一项。脚本可以先预约更晚的任务，ID 只用来打破同一时点的平局。
+	due := db.Model(&model.TgPublishTask{}).Distinct("target_id").Where("status IN ? AND next_at <= ?", []string{"queued", "waiting", "sending"}, now)
+	first := publishHead(db, now).Select("id").Where("target_id = due.target_id")
+	return db.Table("(?) AS due", due).Select("(?)", first)
+}
+
 func (s *TgBotService) RunPublishTasks(ctx context.Context) {
 	slots := make(chan struct{}, 4)
 	var workers sync.WaitGroup
@@ -56,8 +71,8 @@ func (s *TgBotService) RunPublishTasks(ctx context.Context) {
 			var tasks []model.TgPublishTask
 			// 按目标串行。等待讨论组时释放工作线程，其他目标可以独立继续。
 			db := s.db.WithContext(ctx)
-			heads := db.Model(&model.TgPublishTask{}).Select("COALESCE(MIN(CASE WHEN status = 'sending' THEN id END), MIN(id))").Where("status = 'sending' OR (status IN ? AND next_at <= ?)", []string{"queued", "waiting"}, now).Group("target_id")
-			if db.Where("id IN (?) AND next_at <= ?", heads, now).Order("next_at,id").Limit(16).Find(&tasks).Error == nil {
+			heads := publishHeads(db, now)
+			if db.Where("status IN ? AND id IN (?) AND next_at <= ?", []string{"queued", "waiting", "sending"}, heads, now).Order("next_at,id").Limit(16).Find(&tasks).Error == nil {
 				for _, t := range tasks {
 					if len(slots) == cap(slots) {
 						break
@@ -83,16 +98,17 @@ func (s *TgBotService) claimPublish(ctx context.Context, t *model.TgPublishTask)
 			return errPublishState
 		}
 		now := time.Now().UTC()
-		if target.AvailableAt != nil && target.AvailableAt.After(now) && t.Status != "sending" {
-			return mutationResult(tx.Model(t).Where("status = ? AND next_at <= ?", t.Status, now).UpdateColumn("next_at", target.AvailableAt))
-		}
-		var n int64
-		if tx.Model(&model.TgPublishTask{}).Where("target_id = ? AND id <> ? AND status = 'sending'", t.TargetID, t.ID).Count(&n).Error != nil || n != 0 {
-			return errPublishState
-		}
+		head := publishHead(tx, now).Where("target_id = ?", t.TargetID)
 		var row model.TgPublishTask
-		if publishScope(tx, t.OwnerID, t.BotRecordID).Where("id = ? AND target_id = ? AND status IN ? AND next_at <= ?", t.ID, t.TargetID, []string{"queued", "waiting", "sending"}, now).Take(&row).Error != nil {
+		if publishScope(head, t.OwnerID, t.BotRecordID).Take(&row).Error != nil || row.ID != t.ID || row.NextAt.After(now) ||
+			!slices.Contains([]string{"queued", "waiting", "sending"}, row.Status) {
 			return errPublishState
+		}
+		if missedPublishSlot(row, now) {
+			return rescheduleMissedPost(tx, row, now)
+		}
+		if target.AvailableAt != nil && target.AvailableAt.After(now) && row.Status != "sending" {
+			return mutationResult(tx.Model(&row).Where("status = ? AND next_at <= ?", row.Status, now).UpdateColumn("next_at", target.AvailableAt))
 		}
 		lease := randomFileCode()
 		if tx.Model(&row).Where("status = ? AND next_at <= ? AND lease = ?", row.Status, now, row.Lease).Updates(map[string]any{"status": "sending", "lease": lease, "next_at": now.Add(publishLeaseTime)}).RowsAffected != 1 {
@@ -323,7 +339,13 @@ func (s *TgBotService) processPublish(ctx context.Context, t model.TgPublishTask
 	if !receiverReady(db) {
 		return
 	}
-	if publishLease(db, t).Where("next_at > ? AND pending_receipt = ?", time.Now().UTC(), false).UpdateColumn("pending_receipt", true).RowsAffected != 1 {
+	// 获取媒体和检查目标权限也可能跨过下一时点，在实际发送之前再次核对。
+	now := time.Now().UTC()
+	if missedPublishSlot(t, now) {
+		_ = fileTransaction(db, func(tx *gorm.DB) error { return rescheduleMissedPost(tx, t, now) })
+		return
+	}
+	if publishLease(db, t).Where("next_at > ? AND pending_receipt = ?", now, false).UpdateColumn("pending_receipt", true).RowsAffected != 1 {
 		return
 	}
 	messageID, code, retry := msg.send(work, s.client, token)

@@ -50,7 +50,7 @@ result = await upload_collection(
             <pre>{{ manifest }}</pre>
           </div>
           <p><code>autoShare: true</code> 需要同步 Bot 用户名并开启接收。只入库可填 <code>false</code>。同一 Bot 排队，不同 Bot 可并行。</p>
-          <p>若要分发，同一个合集应包含预览图和 MP4。可填写 <code>"categories": ["摄影"]</code>，分类须在该 Bot 中已创建。默认仅保存，显式设置 <code>"autoPublish": true</code> 才会触发允许自动发布的订阅。可用 <code>scheduledAt</code> 指定带时区的未来时间，例如 <code>2030-01-02T12:30:00+08:00</code>。请在「TG 发布管理」核对每个目标的结果。</p>
+          <p>若要分发，同一个合集应包含预览图和 MP4。可填写 <code>"categories": ["摄影"]</code>，分类须在该 Bot 中已创建。默认仅保存，显式设置 <code>"autoPublish": true</code> 才会触发允许自动发布的订阅。可用 <code>scheduledAt</code> 指定带时区的未来时间，例如 <code>2030-01-02T12:30:00+08:00</code>。开启「定时定量」的目标会从此时间起安排到有余量的时点。请在「TG 发布管理」核对每个目标的结果。</p>
           <h3>3. 提交并等待结果</h3>
           <p>将 <el-link :href="scriptUrl" target="_blank" rel="noopener noreferrer" type="primary">upload_queue.py</el-link> 和清单放在当前工作目录。相对文件路径以该目录为准。</p>
           <div class="snippet">

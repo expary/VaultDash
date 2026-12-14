@@ -186,6 +186,7 @@ func (a *TgBotApi) DeleteTgPublishTemplate(c *gin.Context) {
 // GetTgPublishRuleList 分页查询本人 Bot 的分发规则
 // @Tags TgBot
 // @Summary 分页查询本人 Bot 的分发规则
+// @Description schedule 为按北京时间升序排列的每日发布时间与主帖数。空计划的自动规则沿用入库发布或脚本指定时间。
 // @Security ApiKeyAuth
 // @Produce application/json
 // @Param page query int false "页码" minimum(1) default(1)
@@ -205,6 +206,7 @@ func (a *TgBotApi) GetTgPublishRuleList(c *gin.Context) {
 // SaveTgPublishRule 新增或编辑分发规则
 // @Tags TgBot
 // @Summary 新增或编辑分发规则
+// @Description 每个目标可设置最多 24 个不同的北京时间 HH:mm，每个时点发布 1 至 1000 条主帖，回复不计数。关闭自动发布会清空 schedule。自动发布时省略 schedule 或传空数组沿用原有发布方式。
 // @Security ApiKeyAuth
 // @Produce application/json
 // @Accept application/json

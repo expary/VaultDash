@@ -92,7 +92,36 @@ func (s *TgBotService) SaveTgPublishTemplate(ctx context.Context, owner uint, in
 	})
 }
 
+// 固定宽度的北京时间按字符串排序即可，空计划沿用原有的自动发布方式。
+func normalizePublishSchedule(slots []model.TgPublishSlot) ([]model.TgPublishSlot, error) {
+	if len(slots) > 24 {
+		return nil, errors.New("每天最多设置 24 个发布时间")
+	}
+	sorted := make([]model.TgPublishSlot, len(slots))
+	copy(sorted, slots)
+	slices.SortFunc(sorted, func(a, b model.TgPublishSlot) int { return strings.Compare(a.Time, b.Time) })
+	for i, slot := range sorted {
+		if _, err := time.Parse("15:04", slot.Time); err != nil || len(slot.Time) != 5 {
+			return nil, errors.New("发布时间须为北京时间 HH:mm，范围为 00:00 至 23:59")
+		}
+		if i > 0 && sorted[i-1].Time == slot.Time {
+			return nil, errors.New("同一目标的发布时间不能重复")
+		}
+		if slot.Count < 1 || slot.Count > 1000 {
+			return nil, errors.New("每个发布时间的主帖数须为 1 至 1000")
+		}
+	}
+	return sorted, nil
+}
+
 func (s *TgBotService) SaveTgPublishRule(ctx context.Context, owner uint, in request.TgPublishRuleReq) error {
+	if !in.Automatic {
+		in.Schedule = nil
+	}
+	schedule, err := normalizePublishSchedule(in.Schedule)
+	if err != nil {
+		return err
+	}
 	return s.publishChange(ctx, owner, in.BotRecordID, func(tx *gorm.DB) error {
 		var n int64
 		check := func(row any, ids []uint) bool {
@@ -113,8 +142,11 @@ func (s *TgBotService) SaveTgPublishRule(ctx context.Context, owner uint, in req
 			return errPublishConfig
 		}
 		slices.Sort(in.CategoryIDs)
-		row := model.TgPublishRule{OwnerID: owner, BotRecordID: in.BotRecordID, TargetID: in.TargetID, TemplateID: in.TemplateID, CategoryIDs: in.CategoryIDs, AllCategories: in.AllCategories, Enabled: in.Enabled, Automatic: in.Automatic}
-		return savePublishConfig(tx, owner, in.BotRecordID, in.ID, &row, "target_id", in.TargetID, "TemplateID", "CategoryIDs", "AllCategories", "Enabled", "Automatic")
+		row := model.TgPublishRule{
+			OwnerID: owner, BotRecordID: in.BotRecordID, TargetID: in.TargetID, TemplateID: in.TemplateID,
+			CategoryIDs: in.CategoryIDs, AllCategories: in.AllCategories, Enabled: in.Enabled, Automatic: in.Automatic, Schedule: schedule,
+		}
+		return savePublishConfig(tx, owner, in.BotRecordID, in.ID, &row, "target_id", in.TargetID, "TemplateID", "CategoryIDs", "AllCategories", "Enabled", "Automatic", "Schedule")
 	})
 }
 
