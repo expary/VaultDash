@@ -6,6 +6,8 @@ import service from '@/utils/request'
 export const asyncMenu = () => {
   return service({
     url: '/menu/getMenu',
+    timeout: 15000,
+    donNotShowLoading: true,
     method: 'post'
   })
 }

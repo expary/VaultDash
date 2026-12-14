@@ -117,7 +117,8 @@ function addRouteByChildren(route, segments = [], parentName = null) {
 const setupRouter = async (userStore) => {
   try {
     const routerStore = useRouterStore()
-    await Promise.all([routerStore.SetAsyncRouter(), userStore.GetUserInfo()])
+    const [, profile] = await Promise.all([routerStore.SetAsyncRouter(), userStore.GetUserInfo()])
+    if (profile.code !== 0) return false
 
     // 确保先注册父级 layout
     const baseRouters = routerStore.asyncRouters || []
@@ -145,10 +146,11 @@ const setupRouter = async (userStore) => {
   }
 }
 
-// 移除加载动画
-const removeLoading = () => {
-  const element = document.getElementById('gva-loading-box')
-  element?.remove()
+// 首次导航成功前保留启动页，路由分包或会话信息请求失败时可重试。
+const finishStartup = (failed) => {
+  document.getElementById('gva-loading-box')?.dispatchEvent(
+    new Event(failed ? 'startup-error' : 'startup-ready')
+  )
 }
 
 
@@ -172,9 +174,7 @@ router.beforeEach(async (to, from) => {
   // 白名单路由处理
   if (WHITE_LIST.includes(to.name)) {
     if (token) {
-      if(!routerStore.asyncRouterFlag){
-        await setupRouter(userStore)
-      }
+      if (!routerStore.asyncRouterFlag && !(await setupRouter(userStore))) return false
       if(userStore.userInfo.authority.defaultRouter){
         return { name: userStore.userInfo.authority.defaultRouter }
       }
@@ -192,7 +192,7 @@ router.beforeEach(async (to, from) => {
 
     // 处理异步路由
     if (!routerStore.asyncRouterFlag && !WHITE_LIST.includes(from.name)) {
-      await setupRouter(userStore)
+      if (!(await setupRouter(userStore))) return false
       return to
     }
 
@@ -209,16 +209,15 @@ router.beforeEach(async (to, from) => {
 })
 
 // 路由加载完成
-router.afterEach(() => {
+router.afterEach((_to, _from, failure) => {
+  finishStartup(failure)
   document.querySelector('.main-cont.main-right')?.scrollTo(0, 0)
   Nprogress.done()
 })
 
 // 路由错误处理
 router.onError((error) => {
+  finishStartup(true)
   console.error('Router error:', error)
   Nprogress.remove()
 })
-
-// 移除初始加载动画
-removeLoading()

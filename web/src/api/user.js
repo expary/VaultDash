@@ -168,6 +168,8 @@ export const setUserAuthorities = (data) => {
 export const getUserInfo = () => {
   return service({
     url: '/user/getUserInfo',
+    timeout: 15000,
+    donNotShowLoading: true,
     method: 'get'
   })
 }

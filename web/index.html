@@ -22,7 +22,8 @@
         --64f90c3645474bd5: #409eff;
       }
       #gva-loading-box {
-        position: relative;
+        position: fixed;
+        inset: 0;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -31,12 +32,23 @@
       }
       #loading-text {
         position: absolute;
-        bottom: calc(50% - 100px);
+        top: calc(50% + 80px);
         left: 0;
         width: 100%;
         text-align: center;
         color: #666;
         font-size: 14px;
+      }
+      #loading-retry {
+        border: 0;
+        border-radius: 6px;
+        padding: 10px 22px;
+        color: #fff;
+        background: #2563eb;
+        cursor: pointer;
+      }
+      .dark #loading-text {
+        color: #cbd5e1;
       }
       #loading {
         position: absolute;
@@ -107,8 +119,39 @@
         <div id="shadow"></div>
         <div id="box"></div>
       </div>
-      <div id="loading-text">系统正在加载中，请稍候...</div>
+      <div id="loading-text" role="status">系统正在加载中，请稍候...</div>
+      <button id="loading-retry" type="button" hidden>重新加载</button>
     </div>
+    <script>
+      // 入口脚本本身下载失败时，Vue 和路由守卫都无法运行。
+      (() => {
+        const box = document.getElementById('gva-loading-box')
+        const retry = document.getElementById('loading-retry')
+        retry.addEventListener('click', () => window.location.reload())
+        const showRetry = (message) => {
+          document.getElementById('loading').hidden = true
+          document.getElementById('loading-text').textContent = message
+          retry.hidden = false
+        }
+        const timer = setTimeout(() => {
+          showRetry('加载时间较长，可以继续等待或重新加载。')
+        }, 15000)
+        const failed = () => {
+          clearTimeout(timer)
+          showRetry('页面加载失败，请检查网络后重试。')
+        }
+        const onError = (event) => {
+          if (event.target === window || event.target.tagName === 'SCRIPT') failed()
+        }
+        window.addEventListener('error', onError, true)
+        box.addEventListener('startup-error', failed)
+        box.addEventListener('startup-ready', () => {
+          clearTimeout(timer)
+          window.removeEventListener('error', onError, true)
+          box.remove()
+        })
+      })()
+    </script>
     <div id="app"></div>
     <script type="module" src="./src/main.js"></script>
   </body>
