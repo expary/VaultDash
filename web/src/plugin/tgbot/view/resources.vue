@@ -4,9 +4,7 @@
     :filters="filters" empty="还没有资源合集" @reset="reset" @change-bot="loadWarehouses">
     <template #action><el-button :icon="QuestionFilled" @click="guide = true">如何收录</el-button></template>
     <template #advanced>
-      <el-select v-model="warehouseId" placeholder="全部仓库" aria-label="仓库筛选" clearable filterable>
-        <el-option v-for="w in warehouses" :key="w.ID" :value="w.ID" :label="w.name" />
-      </el-select>
+      <ChatSelect v-model="warehouseId" kind="warehouse" :items="warehouses" placeholder="全部仓库" aria-label="仓库筛选" clearable />
       <el-select v-model="kind" placeholder="全部类型" aria-label="文件类型" clearable>
         <el-option v-for="(label, key) in FILE_KINDS" :key="key" :label="label" :value="key" />
       </el-select>
@@ -37,7 +35,7 @@
     </template>
     <template #note><p v-if="loadFailed" class="mg-note">仓库筛选项加载失败，请刷新重试。</p></template>
   </FileList>
-  <ResourceDetail ref="detail" @saved="list.load()" />
+  <ResourceDetail ref="detail" :warehouses="warehouses" @saved="list.load()" />
   <ShareEditor ref="editor" @saved="list.load()" />
   <el-dialog class="mg-dialog" align-center v-model="guide" title="收录资源" append-to-body>
     <ol class="tg-guide">
@@ -60,6 +58,8 @@
   import ShortName from '@/components/management/short-name.vue'
   import FileKind from '../components/file-kind.vue'
   import FileList from '../components/file-list.vue'
+  import ChatSelect from '../components/chat-select.vue'
+  import { onChatSync } from '../utils/chat-sync'
   import ShareEditor from '../form/share-editor.vue'
   import ResourceDetail from '../components/resource-detail.vue'
   defineOptions({ name: 'TelegramResources' })
@@ -82,7 +82,7 @@
     const current = ++seq
     loadFailed.value = false
     try {
-      const options = await fileOptions(getTgWarehouseList, { botRecordId: botRecordId || undefined }, ({ ID, name }) => ({ ID, name }))
+      const options = await fileOptions(getTgWarehouseList, { botRecordId: botRecordId || undefined }, ({ ID, name, group }) => ({ ID, name, group }))
       if (seq !== current) return
       warehouses.value = options
       if (!options.some(w => w.ID === warehouseId.value)) warehouseId.value = undefined
@@ -112,6 +112,9 @@
       }
     } finally { pending.value = false }
   }
+  onChatSync(id => {
+    if (!list.value?.botRecordId || list.value.botRecordId === id) loadWarehouses(list.value?.botRecordId)
+  })
   loadWarehouses()
 </script>
 <style scoped>

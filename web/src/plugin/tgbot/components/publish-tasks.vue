@@ -1,10 +1,10 @@
 <template>
-  <FileList ref="list" :columns="columns" :title="title" :request="getTgPublishTaskList" :states="states" :filters="filters"
+  <FileList ref="list" follow-chats :columns="columns" :title="title" :request="getTgPublishTaskList" :states="states" :filters="filters"
     :description="queue ? '每个目标独立发送。点击详情可查看主帖、回复位置和发送进度。' : '保留每个目标提交时的文案、媒体数量和发送结果。'"
     :icon="Clock" :empty="queue ? '暂无待处理的任务' : '还没有发布记录'" placeholder="合集、目标、模板或任务编号">
     <template #action v-if="queue"><el-switch v-model="refresh" active-text="自动刷新" aria-label="自动刷新" /></template>
     <template #name="{ row, bot }"><ShortName :name="row.title" @click="show(row, bot)" /></template>
-    <template #kind="{ row }"><span class="mg-clip" :title="row.targetTitle">{{ row.targetTitle }}</span></template>
+    <template #kind="{ row }"><ChatLabel :group="target(row)" /></template>
     <template #status="{ row }"><span class="mg-status" :data-type="color[row.status]" :title="row.lastError || taskDate(row, row.scheduledAt)">{{ status(row) }}</span></template>
     <template #count="{ row }"><span class="mg-clip" :title="progress(row)">{{ progress(row) }}</span></template>
     <template #actions="{ row, bot }">
@@ -15,6 +15,11 @@
     </template>
   </FileList>
   <RecordDetail ref="detail">
+    <template #发布目标>
+      <ChatLabel :group="target(selected)" :label="target(selected).title + ' · ' + selected.chatId" wrap />
+      <div v-if="selected.targetTitle && target(selected).title !== selected.targetTitle" class="mg-caption">提交时名称为「{{ selected.targetTitle }}」</div>
+    </template>
+    <template #讨论组><ChatLabel :group="selected.discussion" :label="[selected.discussion?.title, selected.discussionId].filter(Boolean).join(' · ')" wrap /></template>
     <div v-if="postLink || discussionLink" class="post-links">
       <el-link v-if="postLink" :href="postLink" target="_blank" rel="noopener noreferrer" type="primary">打开主帖</el-link>
       <el-link v-if="discussionLink" :href="discussionLink" target="_blank" rel="noopener noreferrer" type="primary">打开讨论组原帖</el-link>
@@ -29,7 +34,9 @@
   import ShortName from '@/components/management/short-name.vue'
   import RecordActions from '@/components/management/record-actions.vue'
   import RecordDetail from '@/components/management/record-detail.vue'
+  import { chatMessage, publishChat as target, useDetailRow } from '../utils/chat-display'
   import FileList from './file-list.vue'
+  import ChatLabel from './chat-label.vue'
   import { getTgPublishTaskList, updateTgPublishTask } from '../api/tg-publish'
   import { groupPostLink } from '../utils/group-reference'
   import { confirmFileAction, fileDate } from '../utils/file-library'
@@ -46,6 +53,7 @@
   const labels = { confirm: '确认已发送', resend: '确认未发，重新发送', retry: '重试', cancel: '取消任务' }
   const list = ref(), detail = ref(), busy = ref(false), refresh = ref(queue)
   const postLink = ref(''), discussionLink = ref('')
+  const selected = useDetailRow(list)
   const timer = queue && setInterval(() => {
     if (refresh.value && !document.hidden && !busy.value && !list.value?.loading) list.value?.load(true)
   }, 5000)
@@ -65,12 +73,13 @@
     return total ? ((row.sentPhotos || 0) + (row.sentVideos || 0)) + ' / ' + total + ' 条回复' : '仅图文主帖'
   }
   function show(row, bot) {
+    selected.value = row
     postLink.value = groupPostLink(row.chatId, row.postId)
     discussionLink.value = groupPostLink(row.discussionId, row.replyId)
     const pictures = row.replyPhotoIds?.length || 0, videos = row.videoIds?.length || 0
     detail.value.open('发布任务 #' + row.ID, row.title, [
       ['状态', status(row)], row.lastError && ['处理提示', row.lastError, 'wide'], ['所属 Bot', bot], ['合集编号', row.resourceId],
-      ['发布目标', row.targetTitle + ' · ' + row.chatId], row.discussionId && ['讨论组 ID', row.discussionId],
+      ['发布目标', row.chatId], row.discussionId && ['讨论组', row.discussionId],
       !!row.categories?.length && ['命中分类', row.categories.join('、'), 'wide'], ['发布模板', row.templateName], ['来源', row.automatic ? '自动发布' : '人工确认'],
       ['主帖图片', row.photoIds.length + ' 张'], ['主帖 ID', row.postId || '—'], !!(pictures || videos) && ['回复位置 ID', row.replyId || '—'],
       ['回复进度', progress(row)], !!pictures && ['图片回复', (row.sentPhotos || 0) + ' / ' + pictures], !!videos && ['视频回复', (row.sentVideos || 0) + ' / ' + videos],
@@ -83,11 +92,11 @@
     busy.value = true
     try {
       const data = { id: row.ID, version: row.version, action }
-      const task = '任务 #' + row.ID + '「' + row.title + '」→「' + row.targetTitle + '」。'
+      const task = hint => chatMessage('任务 #' + row.ID + '「' + row.title + '」。' + hint, [row])
       const photos = row.sentPhotos || 0
       const item = !row.postId ? '图文主帖' : photos < row.replyPhotoIds?.length ? '第 ' + (photos + 1) + ' 张回复图片' : '第 ' + (row.sentVideos + 1) + ' 个视频'
       if (action === 'confirm' && !row.postId) {
-        const answer = await ElMessageBox.prompt(task + '核对预览主帖后，输入第一张图片的消息 ID。', labels.confirm, {
+        const answer = await ElMessageBox.prompt(task('核对预览主帖后，输入第一张图片的消息 ID。'), labels.confirm, {
           customClass: 'mg-message', inputPattern: /^[1-9]\d{0,9}$/, inputErrorMessage: '请输入正整数消息 ID', confirmButtonText: '确认并继续', cancelButtonText: '取消'
         }).catch(() => null)
         if (!answer) return
@@ -99,7 +108,7 @@
           resend: '请先确认' + item + '未送达。重新发送可能产生重复消息。',
           cancel: '将停止后续发送，已发布的 Telegram 消息会保留。'
         }
-        if (!await confirmFileAction(labels[action], task + hints[action])) return
+        if (!await confirmFileAction(labels[action], task(hints[action]))) return
       }
       const result = await updateTgPublishTask(data)
       if (result.code === 0) ElMessage.success('任务已更新')

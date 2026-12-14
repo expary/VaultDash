@@ -3,6 +3,7 @@
     <BotEndpoint />
     <FileList
       ref="keyList"
+      follow-chats
       class="tg-keys" :columns="keyColumns"
       title="上传接口密钥"
       placeholder="搜索接口名称或编号"
@@ -21,7 +22,7 @@
         <p>脚本上传时，给目标仓库创建密钥并保存一次性显示的明文。</p>
       </template>
       <template #name="{ row, bot }"><ShortName :name="row.name" @click="showKey(row, bot)" /></template>
-      <template #warehouse="{ row }"><span class="mg-clip" :title="row.warehouseName">{{ row.warehouseName || '仓库 #' + row.warehouseId }}</span></template>
+      <template #warehouse="{ row }"><ChatLabel :group="row.group" :label="row.warehouseName || '仓库 #' + row.warehouseId" /></template>
       <template #ips="{ row }"><span :title="row.allowedIps?.join('、')">{{ row.allowedIps?.length || 0 }} 个 IP</span></template>
       <template #time="{ row }"><time :title="fileDate(row.lastUsedAt)">{{ row.lastUsedAt ? shortDate(row.lastUsedAt) : '尚未调用' }}</time></template>
       <template #actions="{ row, bot }">
@@ -44,12 +45,15 @@
     >
       <template #filters>
         <el-select v-model="callFilters.keyId" clearable placeholder="全部接口" aria-label="按接口筛选">
+          <template v-if="selectedKey" #prefix><GroupAvatar :group="selectedKey.group" :size="20" aria-hidden="true" /></template>
           <el-option
             v-for="key in keys"
             :key="key.ID"
             :value="key.ID"
             :label="key.name + ' · ' + (key.warehouseName || '仓库 ' + key.warehouseId)"
-          />
+          >
+            <ChatLabel :group="key.group" :label="key.name + ' · ' + (key.warehouseName || '仓库 ' + key.warehouseId)" />
+          </el-option>
         </el-select>
       </template>
       <template #actionName="{ row, bot }">
@@ -60,7 +64,9 @@
       <template #time="{ row }"><time :title="fileDate(row.createdAt)">{{ shortDate(row.createdAt) }}</time></template>
       <template #actions="{ row, bot }"><RecordActions :name="'调用 ' + row.ID" @detail="showCall(row, bot)" /></template>
     </FileList>
-    <RecordDetail ref="details" />
+    <RecordDetail ref="details">
+      <template #授权仓库="{ value }"><ChatLabel :group="selected?.group" :label="value" wrap /></template>
+    </RecordDetail>
     <UploadGuide v-model="guideOpen" :keys="keys" />
 
     <el-dialog
@@ -80,20 +86,7 @@
           />
         </el-form-item>
         <el-form-item label="授权仓库" required>
-          <el-select
-            v-model="form.warehouseId"
-            class="w-full"
-            filterable
-            placeholder="选择已启用的仓库"
-            :loading="optionsLoading"
-          >
-            <el-option
-              v-for="warehouse in warehouses"
-              :key="warehouse.ID"
-              :value="warehouse.ID"
-              :label="'#' + warehouse.ID + ' · ' + warehouse.name + ' · ' + warehouse.botLabel"
-            />
-          </el-select>
+          <ChatSelect v-model="form.warehouseId" class="w-full" kind="warehouse" :items="warehouses" placeholder="选择已启用的仓库" :loading="optionsLoading" />
         </el-form-item>
         <el-form-item label="允许调用的内网 IP 或 CIDR" required>
           <el-input
@@ -152,14 +145,19 @@
 </template>
 
 <script setup>
-  import { onMounted, reactive, ref } from 'vue'
+  import { computed, onMounted, reactive, ref } from 'vue'
   import { ElMessage } from 'element-plus'
   import { Connection, Document, Key, Plus } from '@element-plus/icons-vue'
   import { sha256 } from '@noble/hashes/sha2.js'
   import RecordActions from '@/components/management/record-actions.vue'
   import RecordDetail from '@/components/management/record-detail.vue'
   import ShortName from '@/components/management/short-name.vue'
+  import { useDetailRow } from '../utils/chat-display'
   import FileList from '../components/file-list.vue'
+  import ChatLabel from '../components/chat-label.vue'
+  import ChatSelect from '../components/chat-select.vue'
+  import GroupAvatar from '../components/group-avatar.vue'
+  import { onChatSync } from '../utils/chat-sync'
   import UploadGuide from '../components/upload-guide.vue'
   import BotEndpoint from '../components/bot-endpoint.vue'
   import { getTgWarehouseList } from '../api/tg-file'
@@ -183,6 +181,7 @@
   const callColumns = { actionName: '接口动作', keyId: '接口编号', result: '调用结果', time: '调用时间', actions: '操作' }
   const details = ref()
   function showKey(row, bot) {
+    selected.value = row
     details.value.open('接口详情 #' + row.ID, row.name, [
       ['所属 Bot', bot], ['授权仓库', '#' + row.warehouseId + ' ' + (row.warehouseName || '未命名')],
       ['允许 IP', row.allowedIps?.join('\n') || '—', 'wide'], ['最近调用', row.lastUsedAt ? fileDate(row.lastUsedAt) : '尚未调用'], ['创建时间', fileDate(row.createdAt)]
@@ -207,6 +206,12 @@
   const submitting = ref(false)
   const createdSecret = ref('')
   const callFilters = reactive({ keyId: undefined })
+  const selectedKey = computed(() => keys.value.find(row => row.ID === callFilters.keyId))
+  const selected = useDetailRow(keyList)
+  onChatSync(() => {
+    loadKeyOptions()
+    if (createDialog.value) loadWarehouses().catch(() => ElMessage.warning('仓库资料刷新失败'))
+  })
   const form = reactive({
     name: '',
     warehouseId: undefined,

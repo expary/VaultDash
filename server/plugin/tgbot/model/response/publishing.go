@@ -7,10 +7,13 @@ import (
 
 type TgPublishRuleInfo struct {
 	model.TgPublishRule
+	Type         string   `json:"type"`
 	TargetTitle  string   `json:"targetTitle"`
 	ChatID       string   `json:"chatId"`
 	TemplateName string   `json:"templateName"`
 	Categories   []string `json:"categories" gorm:"-"`
+
+	Group *model.TgChatProfile `json:"group" gorm:"-"`
 }
 type TgPublishResource struct {
 	model.TgResource
@@ -43,6 +46,9 @@ type TgPublishRoute struct {
 	Protect         bool     `json:"protect"`
 	IntervalSeconds int      `json:"intervalSeconds"`
 	Blocked         string   `json:"blocked"`
+
+	Group      *model.TgChatProfile `json:"group"`
+	Discussion *model.TgChatProfile `json:"discussion"`
 }
 type TgPublishPreview struct {
 	Version    string                    `json:"version"`

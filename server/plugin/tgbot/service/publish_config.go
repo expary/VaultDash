@@ -276,6 +276,7 @@ func (s *TgBotService) SaveTgPublishTarget(ctx context.Context, owner uint, in r
 	}
 	remote, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
+	started := time.Now().UTC()
 	t, err := s.inspectPublishTarget(remote, bot, string(raw), in.ChatID)
 	if err != nil {
 		return err
@@ -291,7 +292,16 @@ func (s *TgBotService) SaveTgPublishTarget(ctx context.Context, owner uint, in r
 		if err := checkPublishWarehouse(tx, t); err != nil {
 			return err
 		}
-		return savePublishConfig(tx, owner, bot.ID, in.ID, &t, "chat_id", t.ChatID, "Title", "Type", "DiscussionID", "DiscussionTitle", "Enabled")
+		if err := savePublishConfig(tx, owner, bot.ID, in.ID, &t, "chat_id", t.ChatID, "Title", "Type", "DiscussionID", "DiscussionTitle", "Enabled"); err != nil {
+			return err
+		}
+		// 刚核验的聊天可能已改名。只更新已有记录，保留同时进行的群聊同步取得的较新资料。
+		for chat, title := range map[string]string{t.ChatID: t.Title, t.DiscussionID: t.DiscussionTitle} {
+			if chat != "" && tx.Model(&model.TgBotGroup{}).Where("bot_record_id = ? AND chat_id = ? AND verified_at <= ? AND title <> ?", bot.ID, chat, started, title).UpdateColumn("title", title).Error != nil {
+				return errStorage
+			}
+		}
+		return nil
 	})
 }
 

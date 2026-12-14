@@ -1,5 +1,5 @@
 <template>
-  <FileList ref="list" :columns="columns" title="文件仓库" description="在「操作 → 接收设置」中启用收件或审批上传。" placeholder="搜索仓库名称或群组 ID" :request="getTgWarehouseList" :states="ENABLED_STATUS" :icon="FolderOpened" empty="还没有文件仓库">
+  <FileList ref="list" follow-chats :columns="columns" title="文件仓库" description="在「操作 → 接收设置」中启用收件或审批上传。" placeholder="仓库名称、群名或群组 ID" :request="getTgWarehouseList" :states="ENABLED_STATUS" :icon="FolderOpened" empty="还没有文件仓库">
     <template #action>
       <el-button type="primary" :icon="Plus" :loading="opening" @click="openBinding">绑定仓库</el-button>
     </template>
@@ -8,7 +8,10 @@
     </template>
     <template #name="{ row, bot }">
       <div class="warehouse-name">
-        <ShortName :name="row.name" @click="showDetails(row, bot)"><GroupAvatar :group="row.group" :size="28" /></ShortName>
+        <div class="warehouse-titles">
+          <ShortName :name="row.name" @click="showDetails(row, bot)"><GroupAvatar :group="row.group" :size="28" aria-hidden="true" /></ShortName>
+          <span v-if="row.group?.title && row.group.title !== row.name" class="mg-clip" :title="row.group.title">{{ row.group.title }}</span>
+        </div>
         <el-button v-if="row.pendingApplications" link type="warning" :disabled="!!pending || !findBot(row)" @click="fileConfig.open(findBot(row), 'permissions')">{{ row.pendingApplications }} 待审</el-button>
       </div>
     </template>
@@ -28,7 +31,9 @@
       <p class="mg-note">文件保存在 Telegram，服务器不另存原件。重要文件请单独备份。</p>
     </template>
   </FileList>
-  <RecordDetail ref="details" />
+  <RecordDetail ref="details">
+    <template #群组><ChatLabel :group="selected?.group" wrap /></template>
+  </RecordDetail>
   <WarehouseEditor ref="editor" @saved="refreshBindings" />
   <FileConfig ref="fileConfig" @saved="list.load()" />
 </template>
@@ -41,8 +46,10 @@
   import RecordActions from '@/components/management/record-actions.vue'
   import ShortName from '@/components/management/short-name.vue'
   import RecordDetail from '@/components/management/record-detail.vue'
+  import { useDetailRow } from '../utils/chat-display'
   import FileList from '../components/file-list.vue'
   import GroupAvatar from '../components/group-avatar.vue'
+  import ChatLabel from '../components/chat-label.vue'
   import WarehouseEditor from '../form/warehouse-editor.vue'
   import FileConfig from '../form/file-config.vue'
 
@@ -50,7 +57,9 @@
   const list = ref(), editor = ref(), fileConfig = ref(), pending = ref(), opening = ref(false)
   const columns = { name: '仓库名称', enabled: '仓库状态', receiver: 'Bot 接收', count: '资源数量', actions: '操作' }
   const details = ref()
+  const selected = useDetailRow(list)
   function showDetails(row, bot) {
+    selected.value = row
     details.value.open('仓库详情 #' + row.ID, row.name, [
       ['所属 Bot', bot], ['群组', row.group?.title || '待核验'], ['群组 ID', row.chatId],
       ['仓库状态', row.enabled ? '已启用' : '已停用'], ['Bot 接收', RECEIVER_STATUS[row.receiverStatus] || '未启动'],
@@ -96,5 +105,7 @@
 </script>
 <style scoped>
   .warehouse-name { display: flex; align-items: center; gap: 8px }
+  .warehouse-titles { min-width: 0; display: flex; gap: 8px; align-items: center }
+  .warehouse-titles > .mg-clip { font-size: 12px; color: var(--mg-muted); flex: 0 1 auto; max-width: 45% }
   .warehouse-name .el-button { flex: none; font-size: 12px; margin: 0 }
 </style>

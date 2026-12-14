@@ -1,18 +1,25 @@
 <template>
   <FileList ref="list" :title="title" :columns="columns" :description="config.hint" :request="config.list" :states="config.toggle ? ENABLED_STATUS : undefined"
-    :placeholder="config.search" :empty="'还没有' + title" :icon="config.icon">
+    :placeholder="config.search" :empty="'还没有' + title" :icon="config.icon" :follow-chats="config.toggle">
     <template #action="{ bots }">
       <el-button type="primary" :icon="Plus" @click="editor.open(bots)">新增{{ title }}</el-button>
     </template>
     <template #empty><p>{{ config.empty }}</p></template>
-    <template #name="{ row, bot }"><ShortName :name="name(row)" @click="show(row, bot)" /></template>
+    <template #name="{ row, bot }">
+      <ShortName :name="name(row)" @click="show(row, bot)">
+        <GroupAvatar v-if="config.toggle" :group="row.group || row" :size="28" aria-hidden="true" />
+      </ShortName>
+    </template>
     <template #kind="{ row, bot }"><span class="mg-clip" :title="kind(row, bot)">{{ kind(row, bot) }}</span></template>
     <template #status="{ row }">
       <span v-if="config.toggle" class="mg-status" :data-type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '已启用' : '已停用' }}</span>
       <span v-else-if="section === 'templates'">{{ modes[row.mode] }}</span>
       <span v-else class="mg-clip" :title="'#' + row.name">#{{ row.name }}</span>
     </template>
-    <template #count="{ row }"><span class="mg-clip" :title="plan(row) || metric(row)">{{ metric(row) }}</span></template>
+    <template #count="{ row }">
+      <ChatLabel v-if="row.discussionId" :group="row.discussion" :label="metric(row)" />
+      <span v-else class="mg-clip" :title="plan(row) || metric(row)">{{ metric(row) }}</span>
+    </template>
     <template #actions="{ row, bot }">
       <RecordActions :name="name(row)" :disabled="busy" @detail="show(row, bot)" @command="operate(row, $event)">
         <el-dropdown-item command="edit">{{ section === 'targets' ? '核验与设置' : '编辑' }}</el-dropdown-item>
@@ -21,7 +28,12 @@
       </RecordActions>
     </template>
   </FileList>
-  <RecordDetail ref="detail" />
+  <RecordDetail ref="detail">
+    <template v-if="config.toggle && selected" #name><ChatLabel :group="selected.group || selected" :label="name(selected)" :size="30" wrap /></template>
+    <template v-if="selected?.discussionId" #讨论组>
+      <ChatLabel :group="selected.discussion" :label="metric(selected) + ' · ' + selected.discussionId" wrap />
+    </template>
+  </RecordDetail>
   <PublishEditor ref="editor" :section="section" :title="title" :save="config.save" @saved="list.load()" />
 </template>
 
@@ -32,7 +44,10 @@
   import ShortName from '@/components/management/short-name.vue'
   import RecordActions from '@/components/management/record-actions.vue'
   import RecordDetail from '@/components/management/record-detail.vue'
+  import { chatMessage, useDetailRow } from '../utils/chat-display'
   import FileList from './file-list.vue'
+  import ChatLabel from './chat-label.vue'
+  import GroupAvatar from './group-avatar.vue'
   import PublishEditor from './publish-editor.vue'
   import * as api from '../api/tg-publish'
   import { ENABLED_STATUS, confirmFileAction, fileDate, shortDate } from '../utils/file-library'
@@ -41,6 +56,7 @@
   defineOptions({ name: 'TgPublishConfig' })
   const props = defineProps({ section: String, title: String })
   const list = ref(), detail = ref(), editor = ref(), busy = ref(false)
+  const selected = useDetailRow(list)
   const modes = { media: '图文混排', video: '回复视频', link: '分享链接' }
   const config = {
     categories: {
@@ -66,7 +82,7 @@
   }[props.section]
   const [nameLabel, kindLabel, stateLabel, metricLabel] = config.columns
   const columns = { name: nameLabel, kind: kindLabel, status: stateLabel, count: metricLabel, actions: '操作' }
-  const name = row => row.name || row.title || row.targetTitle
+  const name = row => row.group?.title || row.name || row.title || row.targetTitle
   function kind(row, bot) {
     if (props.section === 'rules') return row.allCategories ? '全部分类' : row.categories.join('、')
     if (props.section === 'targets') return row.type === 'channel' ? '频道' : '群组'
@@ -81,14 +97,15 @@
       return row.schedule?.length ? '每日 ' + dailyPosts(row.schedule) + ' 帖' : '立即发布'
     }
     if (props.section === 'templates') return row.photoCount + ' 张'
-    if (props.section === 'targets') return row.discussionTitle || '群内回复'
+    if (props.section === 'targets') return row.discussion?.title || row.discussionTitle || row.discussionId || '群内回复'
     return shortDate(row.createdAt)
   }
   function show(row, bot) {
+    selected.value = row
     detail.value.open(props.title + '详情', name(row), [
       ['所属 Bot', bot], props.section === 'targets' && ['目标编号', row.ID], row.chatId && ['聊天 ID', row.chatId], row.discussionId && ['讨论组', row.discussionTitle + ' · ' + row.discussionId],
       config.toggle && ['状态', row.enabled ? '已启用' : '已停用'], row.templateName && ['发布模板', row.templateName],
-      row.categories && ['订阅分类', row.allCategories ? '全部分类（含以后新增的分类）' : kind(row, bot), 'wide'], [metricLabel, metric(row)], row.body && ['文案', row.body, 'wide'],
+      row.categories && ['订阅分类', row.allCategories ? '全部分类（含以后新增的分类）' : kind(row, bot), 'wide'], !row.discussionId && [metricLabel, metric(row)], row.body && ['文案', row.body, 'wide'],
       plan(row) && ['定时定量', plan(row) + '。每个合集的图文计 1 帖，随帖回复不计数。', 'wide'],
       row.body && ['发布方式', modes[row.mode]], row.mode === 'media' && ['回复图片', '主帖超出的图片和指定回复的图片'],
       row.body && ['回复视频', row.mode === 'link' ? '只发链接' : row.videoLimit ? '前 ' + row.videoLimit + ' 个' : '全部所选视频'],
@@ -101,7 +118,8 @@
     const remove = command === 'remove'
     const action = remove ? '删除' : row.enabled ? '停用' : '启用'
     const notice = row.automatic && !row.enabled && !remove ? '符合规则的新合集将自动发布。' + plan(row) : ''
-    if (!await confirmFileAction(action + props.title, '确认' + action + '「' + name(row) + '」？' + notice)) return
+    const message = config.toggle ? chatMessage('确认' + action + '以下' + props.title + '？' + notice, [row]) : '确认' + action + '「' + name(row) + '」？'
+    if (!await confirmFileAction(action + props.title, message)) return
     busy.value = true
     try {
       const res = remove ? await config.remove({ id: row.ID }) : await config.save({ ...row, id: row.ID, enabled: !row.enabled })

@@ -22,3 +22,13 @@ type TgBotGroup struct {
 }
 
 func (TgBotGroup) TableName() string { return "telegram_bot_groups" }
+
+// TgChatProfile 是已有群聊记录的展示字段，不包含成员、权限和 Telegram 文件引用。
+type TgChatProfile struct {
+	BotRecordID  uint   `json:"-"`
+	ChatID       string `json:"chatId"`
+	Title        string `json:"title"`
+	Type         string `json:"type"`
+	Avatar       []byte `json:"avatar" swaggertype:"string" format:"byte"`
+	AvatarStatus string `json:"avatarStatus"`
+}

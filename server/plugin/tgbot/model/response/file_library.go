@@ -40,8 +40,9 @@ type TgShareInfo struct {
 
 type TgShareListItem struct {
 	TgShareInfo
-	Kinds          []string `json:"kinds" gorm:"-"`
-	RecipientCount int64    `json:"recipientCount"`
+	RequiredGroup  *model.TgChatProfile `json:"requiredGroup" gorm:"-"`
+	Kinds          []string             `json:"kinds" gorm:"-"`
+	RecipientCount int64                `json:"recipientCount"`
 }
 
 type TgDeliveryInfo struct {

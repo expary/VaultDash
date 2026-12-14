@@ -80,7 +80,9 @@
         <p v-else-if="!plan.routes.length" class="route-empty">{{ content.categoryIds.length ? '没有匹配的订阅，请检查该 Bot 的分发规则。' : '先选择资源分类，查看会发到哪些群组和频道。' }}</p>
         <template v-else>
           <article v-for="r in plan.routes" :key="r.targetId" class="route-preview" :class="{ selected: chosen.includes(r.targetId) }">
-            <el-checkbox :model-value="chosen.includes(r.targetId)" :disabled="!!r.blocked || !!conflict(r) || saving || (!chosen.includes(r.targetId) && chosen.length >= 100)" @change="toggleTarget(r.targetId, $event)">{{ r.targetTitle }}</el-checkbox>
+            <el-checkbox :model-value="chosen.includes(r.targetId)" :disabled="!!r.blocked || !!conflict(r) || saving || (!chosen.includes(r.targetId) && chosen.length >= 100)" @change="toggleTarget(r.targetId, $event)">
+              <ChatLabel :group="publishChat(r)" :size="26" wrap />
+            </el-checkbox>
             <small>{{ r.discussionId ? '频道' : '群组' }} {{ r.chatId }} · {{ content.direct ? '直接发布' : r.templateName }}{{ !content.direct && r.categories?.length ? ' · ' + r.categories.join('、') : '' }}</small>
             <p v-if="r.blocked" class="blocked">{{ r.blocked }}</p>
             <p v-else-if="conflict(r)" class="blocked">已选「{{ conflict(r).targetTitle }}」，请勿重复投递同一讨论组。</p>
@@ -90,7 +92,7 @@
               </div>
               <div class="caption">{{ r.caption }}</div>
               <details v-if="r.videoIds?.length || r.replyPhotoIds?.length">
-                <summary>{{ r.discussionId ? '讨论组「' + r.discussionTitle + '」评论' : '群内回复主帖' }} · {{ replySummary(r) }}</summary>
+                <summary><GroupAvatar v-if="r.discussionId" :group="r.discussion" :size="20" aria-hidden="true" />{{ r.discussionId ? '讨论组「' + r.discussionTitle + '」评论' : '群内回复主帖' }} · {{ replySummary(r) }}</summary>
                 <div v-for="id in r.replyPhotoIds" :key="id">{{ label(byId[id]) }}</div>
                 <div v-for="id in r.videoIds" :key="id">{{ label(byId[id]) }}</div>
               </details>
@@ -114,6 +116,10 @@
   import { computed, onBeforeUnmount, ref, watch } from 'vue'
   import { ElMessage } from 'element-plus'
   import { confirmFileAction, fileSize } from '../utils/file-library'
+  import { onChatSync } from '../utils/chat-sync'
+  import { chatMessage, publishChat } from '../utils/chat-display'
+  import ChatLabel from './chat-label.vue'
+  import GroupAvatar from './group-avatar.vue'
   import { previewTgPublish, getTgPublishThumbnail, saveTgPublishSelection, submitTgPublish } from '../api/tg-publish'
 
   defineOptions({ name: 'TgPublishComposer' })
@@ -141,7 +147,12 @@
     { key: 'replyPhotoIds', label: '回复', limit: 1000 },
     { key: '', label: '不发', limit: Infinity }
   ]
-  let seq = 0, session = 0, timer
+  let seq = 0, session = 0, timer, botRecordId
+  onChatSync(id => {
+    if (!visible.value || botRecordId !== id || saving.value || !content.value?.title.trim()) return
+    clearTimeout(timer)
+    review(false)
+  })
   function stop() {
     seq++
     session++
@@ -151,6 +162,7 @@
   function open(row, name) {
     stop()
     bot.value = name
+    botRecordId = row.botRecordId
     resourceId.value = row.ID
     checked.value = ''
     plan.value = content.value = scheduledAt.value = undefined
@@ -254,8 +266,8 @@
     try {
       const payload = { resourceId: resourceId.value, content: plan.value.content, version: plan.value.version }
       if (submit) {
-        const names = selectedRoutes.value.map(r => r.targetTitle + '（' + r.chatId + '）').join('、')
-        if (!await confirmFileAction('确认发布到 ' + chosen.value.length + ' 个目标', (date ? date.toLocaleString() : '立即排队') + ' · ' + names, '确认发布')) return
+        const message = chatMessage(date ? date.toLocaleString() : '立即排队', selectedRoutes.value)
+        if (!await confirmFileAction('确认发布到 ' + chosen.value.length + ' 个目标', message, '确认发布')) return
         payload.targetIds = [...chosen.value]
         if (date) payload.scheduledAt = date.toISOString()
       }
@@ -317,6 +329,7 @@
   .route-preview .caption { white-space: pre-wrap; color: var(--el-text-color-primary); margin: 10px 0 }
   .route-preview details { font-size: 12px; border-top: 1px solid var(--el-border-color-lighter); padding-top: 8px }
   .route-preview summary { cursor: pointer; color: var(--el-color-primary) }
+  .route-preview summary .chat-avatar { vertical-align: middle; margin-right: 5px }
   .route-preview .blocked { color: var(--el-color-warning); margin: 8px 0 0 }
   .route-empty { margin-top: 40px; color: var(--el-text-color-secondary) }
   .publish-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; width: 100% }

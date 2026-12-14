@@ -55,7 +55,10 @@ func filePage[T any](db *gorm.DB, fields, order string, q request.TgFileSearch) 
 }
 
 func (s *TgBotService) GetTgWarehouseList(ctx context.Context, owner uint, q request.TgFileSearch) ([]res.TgWarehouseInfo, int64, error) {
-	db := fileQuery(s.db.WithContext(ctx), "telegram_warehouses", owner, q, "name", "chat_id")
+	db := fileQuery(s.db.WithContext(ctx), "telegram_warehouses", owner, q, "name", "telegram_warehouses.chat_id", "g.title")
+	if q.Keyword != "" {
+		db = db.Joins("LEFT JOIN telegram_bot_groups g ON g.bot_record_id = telegram_warehouses.bot_record_id AND g.chat_id = telegram_warehouses.chat_id")
+	}
 	if q.Status != "" {
 		db = db.Where("enabled = ?", q.Status == "enabled")
 	}
@@ -232,7 +235,15 @@ func (s *TgBotService) GetTgShareList(ctx context.Context, owner uint, q request
 	if err != nil {
 		return nil, 0, err
 	}
+	profiles := chatProfiles{}
+	for _, row := range rows {
+		profiles.add(row.BotRecordID, row.RequiredChatID)
+	}
+	if err := profiles.load(s.db.WithContext(ctx), owner); err != nil {
+		return nil, 0, err
+	}
 	for i := range rows {
+		rows[i].RequiredGroup = profiles[chatKey{rows[i].BotRecordID, rows[i].RequiredChatID}]
 		rows[i].URL = shareURL(rows[i].Username, rows[i].Code)
 		rows[i].Kinds = kinds[rows[i].ResourceID]
 	}

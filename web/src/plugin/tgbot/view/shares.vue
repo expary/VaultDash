@@ -1,5 +1,5 @@
 <template>
-  <FileList ref="list" :columns="columns" title="分享管理" description="同一链接，每位成功领取的用户只计一次。" placeholder="搜索合集或链接标识" :request="getTgShareList" :states="states" :icon="Link" empty="还没有分享链接">
+  <FileList ref="list" follow-chats :columns="columns" title="分享管理" description="同一链接，每位成功领取的用户只计一次。" placeholder="搜索合集或链接标识" :request="getTgShareList" :states="states" :icon="Link" empty="还没有分享链接">
     <template #action><el-button type="primary" :icon="Plus" @click="editor.open()">创建分享</el-button></template>
     <template #empty><p>收录合集后，可在此创建新链接或管理 Bot 生成的链接。</p></template>
     <template #name="{ row, bot }">
@@ -22,7 +22,11 @@
       </RecordActions>
     </template>
   </FileList>
-  <RecordDetail ref="details" />
+  <RecordDetail ref="details">
+    <template v-if="selected?.requiredChatId" #成员验证>
+      <ChatLabel :group="selected.requiredGroup" :label="[selected.requiredGroup?.title, selected.requiredChatId].filter(Boolean).join(' · ')" wrap />
+    </template>
+  </RecordDetail>
   <ShareEditor ref="editor" @saved="list.load()" />
 </template>
 <script setup>
@@ -35,13 +39,17 @@
   import ShortName from '@/components/management/short-name.vue'
   import RecordDetail from '@/components/management/record-detail.vue'
   import FileKind from '../components/file-kind.vue'
+  import { useDetailRow } from '../utils/chat-display'
   import FileList from '../components/file-list.vue'
+  import ChatLabel from '../components/chat-label.vue'
   import ShareEditor from '../form/share-editor.vue'
   defineOptions({ name: 'TelegramShares' })
   const list = ref(), editor = ref(), pending = ref()
   const columns = { name: '分享名称', kind: '类型', status: '状态', count: '领取人数', actions: '操作' }
   const details = ref()
+  const selected = useDetailRow(list)
   function showDetails(row, bot) {
+    selected.value = row
     details.value.open('分享详情 #' + row.ID, resourceName(row), [
       ['所属 Bot', bot], ['资源编号', row.resourceId], ['文件类型', kindNames(row.kinds)], ['状态', shareState(row).label],
       ['分享链接', row.url || row.code, 'wide'], ['发放方式', SEND_MODES[row.mode]], ['内容保护', row.protect ? '开启' : '关闭'],

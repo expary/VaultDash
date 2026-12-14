@@ -14,9 +14,7 @@
         <span v-else-if="!form.id && !availableBots.length" class="tg-file-hint mt-1">所有 Bot 均已占用，请先解绑原仓库或添加其他 Bot。</span>
       </el-form-item>
       <el-form-item label="私密群组" required>
-        <el-select v-model="form.chatId" :loading="loading" :disabled="!form.botRecordId || !!form.id" :placeholder="loading ? '正在加载' : '选择私密群组'" filterable no-data-text="暂无可用的私密群组" @change="suggestName">
-          <el-option v-for="group in groups" :key="group.chatId" :label="group.title + ' (' + group.chatId + ')'" :value="group.chatId" />
-        </el-select>
+        <ChatSelect v-model="form.chatId" :items="groups" :loading="loading" :disabled="!form.botRecordId || !!form.id" :placeholder="loading ? '正在加载' : '选择私密群组'" no-data-text="暂无可用的私密群组" @change="suggestName" />
         <p v-if="!form.id" class="tg-file-hint mt-1">仅显示 Bot 拥有管理权限的私密群组。找不到群组时，请先在「Bot 详情」中核验。</p>
         <el-button v-if="failed" link type="primary" @click="loadGroups">重新加载群组</el-button>
       </el-form-item>
@@ -35,6 +33,8 @@
   import { ElMessage } from 'element-plus'
   import { getTgBotGroupList } from '../api/tg-bot'
   import { createTgWarehouse, updateTgWarehouse } from '../api/tg-file'
+  import ChatSelect from '../components/chat-select.vue'
+  import { onChatSync } from '../utils/chat-sync'
 
   defineOptions({ name: 'TgWarehouseEditor' })
   const emit = defineEmits(['saved'])
@@ -48,23 +48,33 @@
     seq++
     failed.value = loading.value = false
     bots.value = options
-    groups.value = row ? [{ chatId: row.chatId, title: row.group?.title || row.name }] : []
+    groups.value = row ? [row.group || { chatId: row.chatId, title: row.name }] : []
     form.value = { id: row?.ID, botRecordId: row?.botRecordId || (availableBots.value.length === 1 ? availableBots.value[0].ID : undefined), chatId: row?.chatId, name: row?.name || '', enabled: row?.enabled ?? true }
     visible.value = true
     if (!row && form.value.botRecordId) loadGroups()
   }
-  async function loadGroups() {
+  onChatSync(id => {
+    if (visible.value && id === form.value.botRecordId) loadGroups(true)
+  })
+  async function loadGroups(refresh = false) {
     const current = ++seq
-    form.value.chatId = undefined
-    form.value.name = ''
-    groups.value = []
+    if (refresh !== true) {
+      form.value.chatId = undefined
+      form.value.name = ''
+      groups.value = []
+    }
     loading.value = true
     failed.value = false
     const res = await getTgBotGroupList({ id: form.value.botRecordId }).catch(() => null)
     if (current !== seq) return
     loading.value = false
     if (res?.code !== 0) { failed.value = true; return }
+    if (form.value.id) {
+      groups.value = [res.data?.find(g => g.chatId === form.value.chatId) || { chatId: form.value.chatId, title: '待核验' }]
+      return
+    }
     groups.value = (res.data || []).filter(g => ['group', 'supergroup'].includes(g.type) && g.visibility === 'private' && ['creator','administrator'].includes(g.role))
+    if (!groups.value.some(g => g.chatId === form.value.chatId)) form.value.chatId = undefined
   }
   function suggestName(id) {
     form.value.name = (groups.value.find(g => g.chatId === id)?.title || '').slice(0,64)

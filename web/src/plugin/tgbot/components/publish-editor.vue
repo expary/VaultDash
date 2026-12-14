@@ -10,9 +10,7 @@
       <p v-if="failed" class="tg-file-danger" role="alert">加载选项失败 <el-button link type="primary" @click="load">重试</el-button></p>
       <template v-if="section === 'targets'">
         <el-form-item label="群组或频道" required>
-          <el-select v-model="form.chatId" :loading="loading" filterable placeholder="选择已核验的群或频道" :disabled="!!form.id">
-            <el-option v-for="g in groups" :key="g.chatId" :label="(g.type === 'channel' ? '频道 · ' : '群组 · ') + g.title + ' (' + g.chatId + ')'" :value="g.chatId" />
-          </el-select>
+          <ChatSelect v-model="form.chatId" :items="groups" :loading="loading" placeholder="选择已核验的群或频道" :disabled="!!form.id" />
         </el-form-item>
         <p>仅显示此 Bot 已核验的聊天。频道请先绑定讨论组，并确保 Bot 在讨论组能收消息、发图片和视频。建议设为讨论组管理员。保存后可在详情查看绑定结果和目标编号。</p>
       </template>
@@ -45,9 +43,7 @@
       </template>
       <template v-if="section === 'rules'">
         <el-form-item label="发布目标" required>
-          <el-select v-model="form.targetId" filterable :loading="loading" :disabled="!!form.id" placeholder="每个目标可设置一条订阅">
-            <el-option v-for="opt in targets" :key="opt.ID" :label="opt.title + ' (' + opt.chatId + ')'" :value="opt.ID" />
-          </el-select>
+          <ChatSelect v-model="form.targetId" kind="target" :items="targets" :loading="loading" :disabled="!!form.id" placeholder="每个目标可设置一条订阅" />
         </el-form-item>
         <el-form-item label="订阅分类" required>
           <el-checkbox v-model="form.allCategories">订阅全部分类（含以后新增的分类）</el-checkbox>
@@ -101,6 +97,9 @@
   import { ElMessage } from 'element-plus'
   import { Delete, Plus } from '@element-plus/icons-vue'
   import { getTgBotGroupList } from '../api/tg-bot'
+  import ChatSelect from './chat-select.vue'
+  import { chatMessage } from '../utils/chat-display'
+  import { onChatSync } from '../utils/chat-sync'
   import { getTgPublishCategoryList, getTgPublishTargetList, getTgPublishTemplateList } from '../api/tg-publish'
   import { confirmFileAction, fileOptions } from '../utils/file-library'
   import { dailyPosts, scheduleDescription, scheduleError } from '../utils/publish-schedule'
@@ -125,8 +124,8 @@
   const valid = computed(() => {
     const f = form.value
     if (!f.botRecordId) return false
-    if (props.section === 'targets') return !!f.chatId
-    if (props.section === 'rules') return !!(f.targetId && (f.allCategories || f.categoryIds?.length) && f.templateId && !invalidSchedule.value)
+    if (props.section === 'targets') return !!f.chatId && groups.value.some(g => g.chatId === f.chatId)
+    if (props.section === 'rules') return !!(targets.value.some(t => t.ID === f.targetId) && (f.allCategories || f.categoryIds?.length) && f.templateId && !invalidSchedule.value)
     if (props.section === 'templates') return !!(f.name && f.body?.trim() && f.photoCount && f.intervalSeconds && (f.mode !== 'link' || f.body.includes('{链接}')))
     return !!f.name
   })
@@ -148,7 +147,10 @@
     Object.assign(form.value, { chatId: undefined, targetId: undefined, templateId: undefined, allCategories: false, categoryIds: [] })
     load()
   }
-  async function load() {
+  onChatSync(id => {
+    if (visible.value && id === form.value.botRecordId && ['targets', 'rules'].includes(props.section)) load(true)
+  })
+  async function load(refresh = false) {
     const current = ++seq
     const botRecordId = form.value.botRecordId
     failed.value = loading.value = false
@@ -157,13 +159,18 @@
     loading.value = true
     try {
       if (props.section === 'targets') {
-        if (form.value.id) {
+        if (form.value.id && refresh !== true) {
           groups.value = [form.value]
           return
         }
         const result = await getTgBotGroupList({ id: botRecordId })
         if (result.code !== 0) throw new Error('未能获取目标')
-        if (current === seq) groups.value = result.data || []
+        if (current !== seq) return
+        groups.value = result.data || []
+        if (form.value.chatId && !groups.value.some(g => g.chatId === form.value.chatId)) {
+          if (form.value.id) groups.value = [{ ...form.value, group: null }]
+          else form.value.chatId = undefined
+        }
       } else if (props.section === 'rules') {
         const choices = await Promise.all([getTgPublishTargetList, getTgPublishCategoryList, getTgPublishTemplateList].map(api => fileOptions(api, { botRecordId }, row => row)))
         if (current === seq) [targets.value, categories.value, templates.value] = choices
@@ -187,8 +194,9 @@
       if (props.section === 'rules' && f.automatic && f.enabled) {
         const scope = f.allCategories ? '所有已分类的新合集（包括以后新增的分类）' : '匹配所选分类的新合集'
         const when = f.schedule.length ? '按北京时间每天 ' + scheduleDescription(f.schedule) : '入库后立即发布，脚本指定时间时按指定时间发布'
-        const target = targets.value.find(t => t.ID === f.targetId)?.title || f.targetTitle
-        if (!await confirmFileAction('启用自动发布', scope + '或上传时指定此目标的新合集将自动发往「' + target + '」，无需逐次确认。' + when + '。', '启用并保存')) return
+        const target = targets.value.find(t => t.ID === f.targetId)
+        const message = chatMessage(scope + '或上传时指定此目标的新合集将自动发往以下目标，无需逐次确认。' + when + '。', [target])
+        if (!await confirmFileAction('启用自动发布', message, '启用并保存')) return
       }
       const result = await props.save(f)
       if (result.code !== 0) return

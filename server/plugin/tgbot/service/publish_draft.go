@@ -10,6 +10,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
+	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model/request"
 	"gorm.io/gorm"
 )
 
@@ -247,8 +248,9 @@ func (t draftTarget) timing() string {
 func draftTargets(db *gorm.DB, d model.TgFileDraft) ([]draftTarget, error) {
 	var targets []model.TgPublishTarget
 	var rules []model.TgPublishRule
-	enabled := func() *gorm.DB { return publishScope(db, d.OwnerID, d.BotRecordID).Where("enabled = ?", true) }
-	if enabled().Order("id").Find(&targets).Error != nil || enabled().Find(&rules).Error != nil {
+	q := request.TgFileSearch{BotRecordID: d.BotRecordID, Status: "enabled"}
+	if targetNames(db, d.OwnerID, q).Select(targetFields).Order("telegram_publish_targets.id").Find(&targets).Error != nil ||
+		publishScope(db, d.OwnerID, d.BotRecordID).Where("enabled = ?", true).Find(&rules).Error != nil {
 		return nil, errStorage
 	}
 	byTarget := make(map[uint]model.TgPublishRule, len(rules))

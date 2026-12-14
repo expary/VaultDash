@@ -16,7 +16,7 @@
       <el-skeleton v-if="loading" animated :rows="5" />
       <div v-else-if="failed" class="tg-file-hint">无法读取 Bot 默认规则 <el-button link type="primary" @click="setDefaults(form.resourceId)">重试</el-button></div>
       <template v-else-if="form.resourceId">
-        <SharePolicy v-model="form" />
+        <SharePolicy v-model="form" :bot-record-id="selectedBot" />
         <el-form-item label="启用分享"><el-switch v-model="form.enabled" aria-label="启用分享" /></el-form-item>
       </template>
     </el-form>
@@ -38,6 +38,7 @@
   const emit = defineEmits(['saved'])
   const visible = ref(false), loading = ref(false), failed = ref(false), saving = ref(false)
   const fixed = ref(''), resources = ref([]), form = ref({}), published = ref()
+  const selectedBot = ref()
   const loadingOptions = ref(false), optionsFailed = ref(false)
   let seq = 0
   function open(resource, share) {
@@ -47,6 +48,7 @@
     loading.value = failed.value = optionsFailed.value = loadingOptions.value = false
     fixed.value = resource?.title || share?.resourceTitle || (share ? '资源编号 ' + share.resourceId : '')
     resources.value = resource ? [resource] : []
+    selectedBot.value = share?.botRecordId || resource?.botRecordId
     form.value = share ? shareInput(share) : { resourceId: resource?.ID, enabled: true }
     if (share) return
     if (resource) setDefaults(resource.ID)
@@ -67,6 +69,7 @@
     loading.value = true
     failed.value = false
     const { botRecordId } = resources.value.find(r => r.ID === resourceId)
+    selectedBot.value = botRecordId
     const res = await getTgFileConfig({ botRecordId }).catch(() => null)
     if (current !== seq) return
     loading.value = false

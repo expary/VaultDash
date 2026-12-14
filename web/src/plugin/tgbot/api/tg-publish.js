@@ -34,7 +34,8 @@ export const getTgPublishTargetList = (params) => fileRequest('get', 'getTgPubli
 // @Summary 新增或编辑发布目标
 // @Security ApiKeyAuth
 // @Router /tgBot/saveTgPublishTarget [put]
-export const saveTgPublishTarget = (data) => fileRequest('put', 'saveTgPublishTarget', data)
+export const saveTgPublishTarget = ({ id, botRecordId, chatId, enabled }) =>
+  fileRequest('put', 'saveTgPublishTarget', { id, botRecordId, chatId, enabled })
 
 // @Tags TgBot
 // @Summary 删除未被使用的发布目标
@@ -70,7 +71,8 @@ export const getTgPublishRuleList = (params) => fileRequest('get', 'getTgPublish
 // @Summary 新增或编辑分发规则
 // @Security ApiKeyAuth
 // @Router /tgBot/saveTgPublishRule [put]
-export const saveTgPublishRule = (data) => fileRequest('put', 'saveTgPublishRule', data)
+export const saveTgPublishRule = ({ id, botRecordId, targetId, templateId, categoryIds, allCategories, enabled, automatic, schedule }) =>
+  fileRequest('put', 'saveTgPublishRule', { id, botRecordId, targetId, templateId, categoryIds, allCategories, enabled, automatic, schedule })
 
 // @Tags TgBot
 // @Summary 删除未被使用的分发规则

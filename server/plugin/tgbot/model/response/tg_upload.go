@@ -14,7 +14,9 @@ type TgUploadInfo struct {
 }
 type TgUploadKeyInfo struct {
 	model.TgUploadKey
-	WarehouseName string `json:"warehouseName"`
+	WarehouseChatID string               `json:"-"`
+	Group           *model.TgChatProfile `json:"group" gorm:"-"`
+	WarehouseName   string               `json:"warehouseName"`
 }
 type TgBotEndpoint struct {
 	LocalAddress string `json:"localAddress"`

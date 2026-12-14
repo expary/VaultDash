@@ -81,7 +81,9 @@
           <RecordFields :fields="[
             ['所属 Bot', botName], ['所属仓库', resource.warehouseName], ['上传者', uploaderInfo(resource)],
             ['创建时间', fileDate(resource.createdAt)], ['文件类型', kindNames(resource.kinds), 'wide']
-          ]" />
+          ]">
+            <template #所属仓库="{ value }"><ChatLabel :group="warehouse?.group" :label="value" wrap /></template>
+          </RecordFields>
         </el-tab-pane>
       </el-tabs>
     </div>
@@ -102,11 +104,14 @@
   import FileKind from './file-kind.vue'
   import RecordFields from '@/components/management/record-fields.vue'
   import ShareEditor from '../form/share-editor.vue'
+  import ChatLabel from './chat-label.vue'
   defineOptions({ name: 'TgResourceDetail' })
   const emit = defineEmits(['saved'])
   const botName = ref(''), tab = ref('catalog'), expanded = ref(null)
   const visible = ref(false), loading = ref(false), saving = ref(false), id = ref(), editor = ref()
   const resource = ref(), items = ref([]), shares = ref([]), form = ref({}), original = ref([])
+  const props = defineProps({ warehouses: Array })
+  const warehouse = computed(() => props.warehouses?.find(w => w.ID === resource.value?.warehouseId))
   const drag = ref(), dragOver = ref()
   const draft = computed(() => resource.value?.status === 'draft')
   const count = computed(() => items.value.filter(item => item.kind !== 'text').length)

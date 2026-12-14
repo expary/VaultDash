@@ -961,6 +961,20 @@ definitions:
       username:
         type: string
     type: object
+  model.TgChatProfile:
+    properties:
+      avatar:
+        format: byte
+        type: string
+      avatarStatus:
+        type: string
+      chatId:
+        type: string
+      title:
+        type: string
+      type:
+        type: string
+    type: object
   model.TgFileConfig:
     properties:
       ID:
@@ -1038,12 +1052,16 @@ definitions:
         type: string
       createdAt:
         type: string
+      discussion:
+        $ref: '#/definitions/model.TgChatProfile'
       discussionId:
         type: string
       discussionTitle:
         type: string
       enabled:
         type: boolean
+      group:
+        $ref: '#/definitions/model.TgChatProfile'
       title:
         type: string
       type:
@@ -1069,8 +1087,12 @@ definitions:
         type: string
       createdAt:
         type: string
+      discussion:
+        $ref: '#/definitions/model.TgChatProfile'
       discussionId:
         type: string
+      group:
+        $ref: '#/definitions/model.TgChatProfile'
       intervalSeconds:
         type: integer
       lastError:
@@ -2446,10 +2468,14 @@ definitions:
         type: array
       chatId:
         type: string
+      discussion:
+        $ref: '#/definitions/model.TgChatProfile'
       discussionId:
         type: string
       discussionTitle:
         type: string
+      group:
+        $ref: '#/definitions/model.TgChatProfile'
       intervalSeconds:
         type: integer
       mode:
@@ -2503,6 +2529,8 @@ definitions:
         type: string
       enabled:
         type: boolean
+      group:
+        $ref: '#/definitions/model.TgChatProfile'
       schedule:
         items:
           $ref: '#/definitions/model.TgPublishSlot'
@@ -2514,6 +2542,8 @@ definitions:
       templateId:
         type: integer
       templateName:
+        type: string
+      type:
         type: string
       updatedAt:
         type: string
@@ -2634,6 +2664,8 @@ definitions:
         type: integer
       requiredChatId:
         type: string
+      requiredGroup:
+        $ref: '#/definitions/model.TgChatProfile'
       resourceId:
         type: integer
       resourceTitle:
@@ -2711,6 +2743,8 @@ definitions:
         type: integer
       createdAt:
         type: string
+      group:
+        $ref: '#/definitions/model.TgChatProfile'
       lastUsedAt:
         type: string
       name:

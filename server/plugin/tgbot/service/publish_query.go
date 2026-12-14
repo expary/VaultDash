@@ -14,32 +14,74 @@ func (s *TgBotService) GetTgPublishCategoryList(ctx context.Context, owner uint,
 	db := fileQuery(s.db.WithContext(ctx), "telegram_publish_categories", owner, q, "name")
 	return filePage[model.TgPublishCategory](db, "*", "id DESC", q)
 }
-func (s *TgBotService) GetTgPublishTargetList(ctx context.Context, owner uint, q request.TgFileSearch) ([]model.TgPublishTarget, int64, error) {
-	db := fileQuery(s.db.WithContext(ctx), "telegram_publish_targets", owner, q, "title", "chat_id", "discussion_title", "discussion_id")
+
+// 搜索、私聊选项和预览用同一个名称。群聊已移除时仍保留绑定时的名称和原聊天 ID。
+const targetName = "COALESCE(c.title, telegram_publish_targets.title)"
+const discussionName = "COALESCE(d.title, telegram_publish_targets.discussion_title)"
+const targetFields = `telegram_publish_targets.id, telegram_publish_targets.owner_id, telegram_publish_targets.bot_record_id,
+ telegram_publish_targets.created_at, telegram_publish_targets.updated_at, telegram_publish_targets.chat_id,
+ telegram_publish_targets.type, telegram_publish_targets.enabled, telegram_publish_targets.discussion_id, ` +
+	targetName + " AS title, " + discussionName + " AS discussion_title"
+
+func targetNames(db *gorm.DB, owner uint, q request.TgFileSearch) *gorm.DB {
+	db = fileQuery(db, "telegram_publish_targets", owner, q, targetName, "telegram_publish_targets.chat_id", discussionName, "telegram_publish_targets.discussion_id").
+		Joins("LEFT JOIN telegram_bot_groups c ON c.bot_record_id = telegram_publish_targets.bot_record_id AND c.chat_id = telegram_publish_targets.chat_id").
+		Joins("LEFT JOIN telegram_bot_groups d ON d.bot_record_id = telegram_publish_targets.bot_record_id AND d.chat_id = telegram_publish_targets.discussion_id")
 	if q.Status != "" {
 		db = db.Where("enabled = ?", q.Status == "enabled")
 	}
-	return filePage[model.TgPublishTarget](db, "*", "id DESC", q)
+	return db
+}
+
+func (s *TgBotService) GetTgPublishTargetList(ctx context.Context, owner uint, q request.TgFileSearch) ([]model.TgPublishTarget, int64, error) {
+	db := s.db.WithContext(ctx)
+	rows, total, err := filePage[model.TgPublishTarget](targetNames(db, owner, q), targetFields, "telegram_publish_targets.id DESC", q)
+	if err != nil {
+		return nil, 0, err
+	}
+	profiles := chatProfiles{}
+	for _, r := range rows {
+		profiles.add(r.BotRecordID, r.ChatID, r.DiscussionID)
+	}
+	if err := profiles.load(db, owner); err != nil {
+		return nil, 0, err
+	}
+	for i := range rows {
+		r := &rows[i]
+		r.Group = profiles[chatKey{r.BotRecordID, r.ChatID}]
+		r.Discussion = profiles[chatKey{r.BotRecordID, r.DiscussionID}]
+	}
+	return rows, total, nil
 }
 func (s *TgBotService) GetTgPublishTemplateList(ctx context.Context, owner uint, q request.TgFileSearch) ([]model.TgPublishTemplate, int64, error) {
 	db := fileQuery(s.db.WithContext(ctx), "telegram_publish_templates", owner, q, "name", "body")
 	return filePage[model.TgPublishTemplate](db, "*", "id DESC", q)
 }
 func (s *TgBotService) GetTgPublishRuleList(ctx context.Context, owner uint, q request.TgFileSearch) ([]res.TgPublishRuleInfo, int64, error) {
-	db := fileQuery(s.db.WithContext(ctx), "telegram_publish_rules", owner, q, "g.title", "g.chat_id", "t.name").Joins("JOIN telegram_publish_targets g ON g.id = telegram_publish_rules.target_id AND g.owner_id = telegram_publish_rules.owner_id AND g.bot_record_id = telegram_publish_rules.bot_record_id").Joins("JOIN telegram_publish_templates t ON t.id = telegram_publish_rules.template_id AND t.owner_id = telegram_publish_rules.owner_id AND t.bot_record_id = telegram_publish_rules.bot_record_id")
+	const name = "COALESCE(c.title, g.title)"
+	db := fileQuery(s.db.WithContext(ctx), "telegram_publish_rules", owner, q, name, "g.chat_id", "t.name").
+		Joins("JOIN telegram_publish_targets g ON g.id = telegram_publish_rules.target_id AND g.owner_id = telegram_publish_rules.owner_id AND g.bot_record_id = telegram_publish_rules.bot_record_id").
+		Joins("JOIN telegram_publish_templates t ON t.id = telegram_publish_rules.template_id AND t.owner_id = telegram_publish_rules.owner_id AND t.bot_record_id = telegram_publish_rules.bot_record_id").
+		Joins("LEFT JOIN telegram_bot_groups c ON c.bot_record_id = g.bot_record_id AND c.chat_id = g.chat_id")
 	if q.Status != "" {
 		db = db.Where("telegram_publish_rules.enabled = ?", q.Status == "enabled")
 	}
-	rows, total, err := filePage[res.TgPublishRuleInfo](db, "telegram_publish_rules.*, g.title AS target_title, g.chat_id, t.name AS template_name", "telegram_publish_rules.id DESC", q)
+	rows, total, err := filePage[res.TgPublishRuleInfo](db, "telegram_publish_rules.*, "+name+" AS target_title, g.chat_id, g.type, t.name AS template_name", "telegram_publish_rules.id DESC", q)
 	if err != nil || len(rows) == 0 {
 		return rows, total, err
 	}
 	var bots []uint
+	profiles := chatProfiles{}
 	for _, r := range rows {
 		bots = append(bots, r.BotRecordID)
+		profiles.add(r.BotRecordID, r.ChatID)
+	}
+	if err := profiles.load(s.db.WithContext(ctx), owner); err != nil {
+		return nil, 0, err
 	}
 	categories, err := publishCategories(s.db.WithContext(ctx), owner, bots)
 	for i, r := range rows {
+		rows[i].Group = profiles[chatKey{r.BotRecordID, r.ChatID}]
 		rows[i].Categories = publishNames(categories[r.BotRecordID], r.CategoryIDs)
 	}
 	return rows, total, err
@@ -130,7 +172,11 @@ func (s *TgBotService) GetTgPublishResourceList(ctx context.Context, owner uint,
 	return rows, total, nil
 }
 func (s *TgBotService) GetTgPublishTaskList(ctx context.Context, owner uint, q request.TgFileSearch) ([]model.TgPublishTask, int64, error) {
-	db := fileQuery(s.db.WithContext(ctx), "telegram_publish_tasks", owner, q, "title", "target_title", "chat_id", "template_name")
+	db := fileQuery(s.db.WithContext(ctx), "telegram_publish_tasks", owner, q, "telegram_publish_tasks.title", "target_title", "telegram_publish_tasks.chat_id", "template_name", "c.title", "d.title")
+	if q.Keyword != "" {
+		db = db.Joins("LEFT JOIN telegram_bot_groups c ON c.bot_record_id = telegram_publish_tasks.bot_record_id AND c.chat_id = telegram_publish_tasks.chat_id").
+			Joins("LEFT JOIN telegram_bot_groups d ON d.bot_record_id = telegram_publish_tasks.bot_record_id AND d.chat_id = telegram_publish_tasks.discussion_id")
+	}
 	if q.ResourceID != 0 {
 		db = db.Where("resource_id = ?", q.ResourceID)
 	}
@@ -140,5 +186,21 @@ func (s *TgBotService) GetTgPublishTaskList(ctx context.Context, owner uint, q r
 	if q.Kind == "queue" {
 		db = db.Where("status NOT IN ?", []string{"cancelled", "success"})
 	}
-	return filePage[model.TgPublishTask](db, "*", "id DESC", q)
+	rows, total, err := filePage[model.TgPublishTask](db, "telegram_publish_tasks.*", "telegram_publish_tasks.id DESC", q)
+	if err != nil {
+		return nil, 0, err
+	}
+	profiles := chatProfiles{}
+	for _, r := range rows {
+		profiles.add(r.BotRecordID, r.ChatID, r.DiscussionID)
+	}
+	if err := profiles.load(s.db.WithContext(ctx), owner); err != nil {
+		return nil, 0, err
+	}
+	for i := range rows {
+		r := &rows[i]
+		r.Group = profiles[chatKey{r.BotRecordID, r.ChatID}]
+		r.Discussion = profiles[chatKey{r.BotRecordID, r.DiscussionID}]
+	}
+	return rows, total, nil
 }

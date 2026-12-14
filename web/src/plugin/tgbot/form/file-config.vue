@@ -34,9 +34,7 @@
             </p>
           </el-form-item>
           <el-form-item label="默认仓库" :required="form.enabled">
-            <el-select v-model="form.defaultWarehouseId" placeholder="选择一个已启用的私密仓库" filterable clearable>
-              <el-option v-for="warehouse in warehouses" :key="warehouse.ID" :label="warehouse.name" :value="warehouse.ID" />
-            </el-select>
+            <ChatSelect v-model="form.defaultWarehouseId" kind="warehouse" :items="warehouses" placeholder="选择一个已启用的私密仓库" clearable />
             <span v-if="!warehouses.length" class="hint">请先在「TG 文件管理 → 文件仓库」为此 Bot 绑定并启用私密群组。</span>
           </el-form-item>
           <el-form-item v-if="adminIds.length" label="自动收录">
@@ -54,7 +52,7 @@
         </el-tab-pane>
         <el-tab-pane label="分享规则" name="policy">
           <p class="mg-caption policy-note">仅用于新建分享，已发出的链接保持原有规则。</p>
-          <SharePolicy v-model="form" defaults />
+          <SharePolicy v-model="form" :bot-record-id="form.botRecordId" defaults />
         </el-tab-pane>
       </el-tabs>
     </el-form>
@@ -71,6 +69,8 @@
   import { getTgFileConfig, updateTgFileConfig, getTgWarehouseList } from '../api/tg-file'
   import { botLabel, confirmFileAction, fileDate, fileOptions, RECEIVER_STATUS, receiverTag } from '../utils/file-library'
   import SharePolicy from '../components/share-policy.vue'
+  import ChatSelect from '../components/chat-select.vue'
+  import { onChatSync } from '../utils/chat-sync'
   import UploadApplications from '../components/upload-applications.vue'
   import UploadAdmins from '../components/upload-admins.vue'
   defineOptions({ name: 'TgFileConfig' })
@@ -132,6 +132,13 @@
       refreshWhileStarting(current, remaining - 1)
     }, 2000)
   }
+  const warehouseOptions = botRecordId => fileOptions(getTgWarehouseList, { botRecordId, status: 'enabled' }, ({ ID, name, group }) => ({ ID, name, group }))
+  onChatSync(async id => {
+    if (!visible.value || id !== bot.value?.ID) return
+    const current = seq
+    const rows = await warehouseOptions(id).catch(() => null)
+    if (current === seq && rows) warehouses.value = rows
+  })
   async function open(row, section = 'receiver') {
     tab.value = section
     pending.value = 0
@@ -146,7 +153,7 @@
       const botRecordId = row.ID
       const [res, options] = await Promise.all([
         getTgFileConfig({ botRecordId }),
-        fileOptions(getTgWarehouseList, { botRecordId, status: 'enabled' }, ({ ID, name }) => ({ ID, name }))
+        warehouseOptions(botRecordId)
       ])
       if (current !== seq) return
       if (res.code !== 0) { failed.value = true; return }

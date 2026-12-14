@@ -27,6 +27,9 @@ type TgPublishTarget struct {
 	DiscussionTitle string     `gorm:"size:256" json:"discussionTitle"`
 	Enabled         bool       `json:"enabled"`
 	AvailableAt     *time.Time `json:"-"`
+
+	Group      *TgChatProfile `json:"group" gorm:"-"`
+	Discussion *TgChatProfile `json:"discussion" gorm:"-"`
 }
 
 func (TgPublishTarget) TableName() string { return "telegram_publish_targets" }
@@ -137,6 +140,9 @@ type TgPublishTask struct {
 	LastError      string     `gorm:"size:256" json:"lastError"`
 	Lease          string     `gorm:"size:48" json:"-"`
 	PendingReceipt bool       `json:"-"`
+
+	Group      *TgChatProfile `json:"group" gorm:"-"`
+	Discussion *TgChatProfile `json:"discussion" gorm:"-"`
 }
 
 func (TgPublishTask) TableName() string { return "telegram_publish_tasks" }

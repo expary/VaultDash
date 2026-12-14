@@ -283,7 +283,9 @@ func (p *publishPlan) buildRoutes(db *gorm.DB) error {
 	var targets []model.TgPublishTarget
 	var templates []model.TgPublishTemplate
 	var tasks []model.TgPublishTask
-	if scope().Order("id").Find(&rules).Error != nil || scope().Order("id").Find(&targets).Error != nil || scope().Find(&templates).Error != nil || scope().Select("chat_id", "discussion_id").Where("resource_id = ? AND dedupe_key IS NOT NULL", r.ID).Find(&tasks).Error != nil {
+	if scope().Order("id").Find(&rules).Error != nil ||
+		targetNames(db, r.OwnerID, request.TgFileSearch{BotRecordID: r.BotRecordID}).Select(targetFields).Order("telegram_publish_targets.id").Find(&targets).Error != nil ||
+		scope().Find(&templates).Error != nil || scope().Select("chat_id", "discussion_id").Where("resource_id = ? AND dedupe_key IS NOT NULL", r.ID).Find(&tasks).Error != nil {
 		return errStorage
 	}
 	used := make(map[string]bool)
@@ -389,8 +391,24 @@ func (s *TgBotService) PreviewTgPublish(ctx context.Context, owner uint, in requ
 	if err := db.Where("id = ? AND owner_id = ? AND status = ?", in.ResourceID, owner, "ready").Take(&p.resource).Error; err != nil {
 		return p.preview, fileResult(err)
 	}
-	err := p.prepare(db, in.Content)
-	return p.preview, err
+	if err := p.prepare(db, in.Content); err != nil {
+		return p.preview, err
+	}
+	// 缩略图只用于管理端展示，不参与版本校验、自动分发或任务快照。
+	profiles := chatProfiles{}
+	bot := p.resource.BotRecordID
+	for _, route := range p.preview.Routes {
+		profiles.add(bot, route.ChatID, route.DiscussionID)
+	}
+	if err := profiles.load(db, owner); err != nil {
+		return res.TgPublishPreview{}, err
+	}
+	for i := range p.preview.Routes {
+		route := &p.preview.Routes[i]
+		route.Group = profiles[chatKey{bot, route.ChatID}]
+		route.Discussion = profiles[chatKey{bot, route.DiscussionID}]
+	}
+	return p.preview, nil
 }
 func (p *publishPlan) save(tx *gorm.DB) error {
 	r, c := p.resource, p.preview.Content

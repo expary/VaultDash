@@ -37,11 +37,12 @@
   import ManagementList from '@/components/management/management-list.vue'
   import { getTgBotList } from '../api/tg-bot'
   import { botLabel, fileOptions } from '../utils/file-library'
+  import { onChatSync } from '../utils/chat-sync'
 
   defineOptions({ name: 'TgFileList' })
   const props = defineProps({
     title: String, columns: Object, description: String, placeholder: String, empty: String,
-    icon: Object, states: Object, filters: Object, request: { type: Function, required: true }
+    icon: Object, states: Object, filters: Object, followChats: Boolean, request: { type: Function, required: true }
   })
   const emit = defineEmits(['reset', 'change-bot'])
   const expanded = ref(false)
@@ -112,8 +113,11 @@
     changeBot()
   }
   watch(() => props.filters, search, { deep: true })
+  onChatSync(id => {
+    if (props.followChats && (!botRecordId.value || botRecordId.value === id)) load(true)
+  })
   onBeforeUnmount(() => { clearTimeout(timer); seq++; botsSeq++ })
-  defineExpose({ load, loadBots, bots, rows, loading, search })
+  defineExpose({ load, loadBots, bots, rows, loading, search, botRecordId })
   loadBots()
   load()
 </script>

@@ -131,6 +131,7 @@
   import GroupAvatar from './group-avatar.vue'
   import GroupPermissions from './group-permissions.vue'
   import { groupReference } from '../utils/group-reference'
+  import { notifyChatSync } from '../utils/chat-sync'
   import { formatDate } from '@/utils/format'
   import {
     syncTgBotGroups,
@@ -228,6 +229,7 @@
     try {
       const res = await verifyTgBotGroup({ id: props.id, chat })
       if (res.code !== 0) return
+      notifyChatSync(props.id)
       updateGroups(res.data.groups)
       if (!chatId) query.value = ''
       feedback.value = res.data.verified
@@ -250,6 +252,7 @@
         return
       }
       const { groups, verified, left, unconfirmed } = res.data
+      notifyChatSync(props.id)
       updateGroups(groups)
       discovery.value = res.data.discovery
       const results = []

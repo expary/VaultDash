@@ -28,7 +28,8 @@ try {
   await server.listen()
   const root = server.resolvedUrls.local[0] + 'tests/management/index.html#/'
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined })
-  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  const context = await browser.newContext({ reducedMotion: 'reduce' })
+  const page = await context.newPage()
   page.setDefaultTimeout(12000)
   const errors = []
   page.on('pageerror', error => { console.error(error.message); errors.push(error.message) })
@@ -81,6 +82,60 @@ try {
   async function closeDialog() {
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
+  }
+  async function checkAvatars(container, expected = 1) {
+    const photos = container.locator('.chat-avatar img')
+    await photos.first().waitFor()
+    assert.equal(await photos.count(), expected)
+    assert.ok(await photos.evaluateAll(images => images.every(img => img.naturalWidth > 0 && img.src.startsWith('data:image/jpeg;base64,'))))
+  }
+  async function checkChatOptions(list, row) {
+    await page.setViewportSize({ width: 1164, height: 960 })
+    await list.getByText('新增发布目标').click()
+    await dialog.locator('.el-select').first().click()
+    await page.locator('.el-select-dropdown__item:visible').first().click()
+    const select = dialog.locator('.chat-select')
+    await select.click()
+    const option = page.locator('.chat-option:visible')
+    await option.first().locator('.chat-avatar svg').waitFor()
+    await checkAvatars(option.filter({ hasText: '旅行摄影频道' }))
+    await preview('chat-options', page)
+    await page.setViewportSize({ width: 320, height: 700 })
+    await select.locator('input').fill('-1001234567890')
+    await option.filter({ hasText: '旅行摄影交流群' }).waitFor({ state: 'hidden' })
+    await preview('chat-options-mobile', page)
+    assert.equal(await option.count(), 1)
+    assert.ok(await option.locator('.chat-choice-info').evaluate(el => el.scrollWidth <= el.clientWidth))
+    await option.click()
+    await checkAvatars(select)
+    const oldPhoto = await select.locator('img').getAttribute('src')
+    await page.evaluate(() => window.changeChannel('海岸摄影频道'))
+    // 另一标签页打开同一个 Bot 的群聊列表，模拟同步后保留当前选择并刷新名称与头像。
+    const bots = await context.newPage()
+    await bots.goto(root + 'bots')
+    await bots.locator('.mg-row .mg-name').first().click()
+    await bots.getByRole('tab', { name: /群聊与频道/ }).click()
+    await row.getByText('海岸摄影频道').waitFor()
+    await select.getByText(/海岸摄影频道/).waitFor()
+    assert.notEqual(await select.locator('img').getAttribute('src'), oldPhoto)
+    assert.equal(await row.locator('.mg-name img').getAttribute('src'), await select.locator('img').getAttribute('src'))
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    await row.locator('.mg-name').click()
+    await checkAvatars(dialog, 2)
+    await page.evaluate(() => window.changeChannel('新名称频道', true))
+    const group = bots.locator('.group-list li').filter({ hasText: '旅行摄影频道' })
+    await group.locator('summary').click()
+    await group.getByText('重新核验').click()
+    await dialog.getByText('新名称频道', { exact: true }).waitFor()
+    await dialog.locator('h3 .chat-avatar svg').waitFor()
+    await row.locator('.mg-name .chat-avatar svg').waitFor()
+    await page.evaluate(() => window.changeChannel('海岸摄影频道'))
+    await bots.getByRole('button', { name: '同步列表', exact: true }).click()
+    await dialog.getByText('海岸摄影频道', { exact: true }).waitFor()
+    await checkAvatars(dialog, 2)
+    await bots.close()
+    await closeDialog()
   }
   const tabs = { bots: 'Bot 管理', warehouses: '文件仓库', resources: '资源管理', shares: '分享管理', deliveries: '领取记录', interfaces: '上传接口密钥' }
   const publishing = { pending: '待发布', targets: '发布目标', categories: '资源分类', templates: '发布模板', rules: '分发规则', queue: '发布队列', history: '发布记录' }
@@ -138,6 +193,9 @@ try {
       assert.deepEqual(issues, [], tab + ' ' + width)
     }
     const menu = page.locator('.el-dropdown-menu:visible')
+    if (['targets', 'rules', 'queue', 'history', 'interfaces', 'warehouses'].includes(tab)) {
+      await checkAvatars(row, tab === 'targets' ? 2 : 1)
+    }
     if (publish) {
       if (tab === 'pending') {
         await page.getByRole('button', { name: '如何分发' }).click()
@@ -147,6 +205,7 @@ try {
         await dialog.getByText('旅行摄影频道', { exact: true }).waitFor()
         await dialog.locator('.route-preview .album img').nth(1).waitFor()
         await checkDialog('publish-plan', true)
+        await checkAvatars(dialog.locator('.route-preview').first(), 2)
         assert.ok(await dialog.locator('.route-preview .album img').evaluateAll(images => images.every(img => img.naturalWidth > 0)))
         assert.equal(await dialog.locator('.route-preview input:checked').count(), 1)
         assert.equal(await dialog.locator('.route-preview input:disabled').count(), 1)
@@ -156,6 +215,8 @@ try {
         await page.setViewportSize({ width: 320, height: 780 })
         await checkDialog('publish-mobile')
         await dialog.getByText('确认发布（1）').click()
+        await checkAvatars(page.locator('.el-message-box:visible'))
+        await preview('publish-confirm-mobile', page.locator('.el-message-box:visible'))
         await page.locator('.el-message-box:visible').getByRole('button', { name: '确认发布', exact: true }).click()
         await page.locator('.mg-list[aria-label="发布队列"]').waitFor()
         const request = await page.evaluate(() => window.publishRequest)
@@ -246,6 +307,7 @@ try {
       } else {
         await row.getByText('详情', { exact: true }).click()
         await checkDialog(tab + '-detail', true)
+        if (['targets', 'rules', 'queue', 'history'].includes(tab)) await checkAvatars(dialog, tab === 'rules' ? 1 : 2)
         assert.equal(await dialog.locator('.post-links a').count(), 0)
         if (tab === 'targets') assert.match(await dialog.innerText(), /目标编号\s*10/)
         if (tab === 'rules') {
@@ -265,6 +327,7 @@ try {
           await row.locator('.mg-actions .el-dropdown').click()
           await menu.getByText(tab === 'targets' ? '核验与设置' : '编辑').click()
           await checkDialog(tab + '-edit', true)
+          if (['targets', 'rules'].includes(tab)) await checkAvatars(dialog.locator('.chat-select'))
           if (tab === 'rules') {
             assert.equal(await dialog.getByLabel('发布时间 1').inputValue(), '09:00')
             assert.equal(await dialog.getByLabel('主帖数 1').inputValue(), '2')
@@ -295,10 +358,12 @@ try {
             await save.click()
             const confirmation = page.locator('.el-message-box:visible')
             await confirmation.getByText(/09:00 发 2 帖、12:30 发 4 帖/).waitFor()
+            await checkAvatars(confirmation)
             await confirmation.getByRole('button', { name: '启用并保存', exact: true }).click()
             await dialog.waitFor({ state: 'hidden' })
             const { method, data } = await page.evaluate(() => window.publishRequest)
             assert.equal(method, 'saveTgPublishRule')
+            assert.ok(!Object.hasOwn(data, 'group'))
             assert.equal(data.allCategories, true)
             assert.deepEqual(data.categoryIds, [])
             assert.deepEqual(data.schedule, [{ time: '09:00', count: 2 }, { time: '12:30', count: 4 }])
@@ -326,6 +391,7 @@ try {
             assert.equal(template.mode, 'media')
             assert.match(template.body, /\{主图数\}\{回复图片数\}$/)
           } else await closeDialog()
+          if (tab === 'targets') await checkChatOptions(list, row)
         } else if (tab === 'queue') {
           await list.locator('.mg-row').nth(3).getByText('详情', { exact: true }).click()
           await dialog.getByText(/09:00:00（北京时间）/).waitFor()
@@ -340,6 +406,7 @@ try {
           ]) {
             await list.locator('.mg-row').nth(index).locator('.mg-actions .el-dropdown').click()
             await menu.getByText(label, { exact: true }).click()
+            await checkAvatars(box)
             if (data.messageId) await box.locator('input').fill(String(data.messageId))
             if (index === 2) await box.getByText(/第 2 个视频/).waitFor()
             if (index === 4) await box.getByText(/第 2 张回复图片/).waitFor()
@@ -364,6 +431,7 @@ try {
     }
     await row.locator('.mg-actions').getByText('详情', { exact: true }).click()
     await checkDialog(tab + '-detail', true)
+    if (['shares', 'warehouses', 'interfaces'].includes(tab)) await checkAvatars(dialog)
     if (tab === 'shares') {
       assert.equal(await row.locator('.mg-clip').first().innerText(), '冬季旅行摄影入门与实…')
       assert.match(await dialog.innerText(), /冬季旅行摄影入门与实拍课程合集/)

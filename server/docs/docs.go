@@ -11805,6 +11805,27 @@ const docTemplate = `{
                 }
             }
         },
+        "model.TgChatProfile": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string",
+                    "format": "byte"
+                },
+                "avatarStatus": {
+                    "type": "string"
+                },
+                "chatId": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
         "model.TgFileConfig": {
             "type": "object",
             "properties": {
@@ -11920,6 +11941,9 @@ const docTemplate = `{
                 "createdAt": {
                     "type": "string"
                 },
+                "discussion": {
+                    "$ref": "#/definitions/model.TgChatProfile"
+                },
                 "discussionId": {
                     "type": "string"
                 },
@@ -11928,6 +11952,9 @@ const docTemplate = `{
                 },
                 "enabled": {
                     "type": "boolean"
+                },
+                "group": {
+                    "$ref": "#/definitions/model.TgChatProfile"
                 },
                 "title": {
                     "type": "string"
@@ -11967,8 +11994,14 @@ const docTemplate = `{
                 "createdAt": {
                     "type": "string"
                 },
+                "discussion": {
+                    "$ref": "#/definitions/model.TgChatProfile"
+                },
                 "discussionId": {
                     "type": "string"
+                },
+                "group": {
+                    "$ref": "#/definitions/model.TgChatProfile"
                 },
                 "intervalSeconds": {
                     "type": "integer"
@@ -13958,11 +13991,17 @@ const docTemplate = `{
                 "chatId": {
                     "type": "string"
                 },
+                "discussion": {
+                    "$ref": "#/definitions/model.TgChatProfile"
+                },
                 "discussionId": {
                     "type": "string"
                 },
                 "discussionTitle": {
                     "type": "string"
+                },
+                "group": {
+                    "$ref": "#/definitions/model.TgChatProfile"
                 },
                 "intervalSeconds": {
                     "type": "integer"
@@ -14044,6 +14083,9 @@ const docTemplate = `{
                 "enabled": {
                     "type": "boolean"
                 },
+                "group": {
+                    "$ref": "#/definitions/model.TgChatProfile"
+                },
                 "schedule": {
                     "type": "array",
                     "items": {
@@ -14060,6 +14102,9 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "templateName": {
+                    "type": "string"
+                },
+                "type": {
                     "type": "string"
                 },
                 "updatedAt": {
@@ -14242,6 +14287,9 @@ const docTemplate = `{
                 "requiredChatId": {
                     "type": "string"
                 },
+                "requiredGroup": {
+                    "$ref": "#/definitions/model.TgChatProfile"
+                },
                 "resourceId": {
                     "type": "integer"
                 },
@@ -14358,6 +14406,9 @@ const docTemplate = `{
                 },
                 "createdAt": {
                     "type": "string"
+                },
+                "group": {
+                    "$ref": "#/definitions/model.TgChatProfile"
                 },
                 "lastUsedAt": {
                     "type": "string"

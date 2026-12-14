@@ -93,13 +93,27 @@ func (s *TgBotService) RevokeTgUploadKey(ctx context.Context, owner, id uint) er
 	return mutationResult(s.db.WithContext(ctx).Model(&model.TgUploadKey{}).Where("owner_id = ? AND id = ? AND revoked_at IS NULL", owner, id).Update("revoked_at", time.Now().UTC()))
 }
 func (s *TgBotService) GetTgUploadKeyList(ctx context.Context, owner uint, q request.TgFileSearch) ([]res.TgUploadKeyInfo, int64, error) {
-	db := fileQuery(s.db.WithContext(ctx), "telegram_upload_keys", owner, q, "telegram_upload_keys.name", "w.name").Joins("LEFT JOIN telegram_warehouses w ON w.id = telegram_upload_keys.warehouse_id AND w.owner_id = telegram_upload_keys.owner_id")
+	db := fileQuery(s.db.WithContext(ctx), "telegram_upload_keys", owner, q, "telegram_upload_keys.name", "w.name").Joins("LEFT JOIN telegram_warehouses w ON w.id = telegram_upload_keys.warehouse_id AND w.owner_id = telegram_upload_keys.owner_id AND w.bot_record_id = telegram_upload_keys.bot_record_id")
 	if q.Status == "revoked" {
 		db = db.Where("revoked_at IS NOT NULL")
 	} else {
 		db = db.Where("revoked_at IS NULL")
 	}
-	return filePage[res.TgUploadKeyInfo](db, "telegram_upload_keys.*,w.name AS warehouse_name", "telegram_upload_keys.id DESC", q)
+	rows, total, err := filePage[res.TgUploadKeyInfo](db, "telegram_upload_keys.*, w.name AS warehouse_name, w.chat_id AS warehouse_chat_id", "telegram_upload_keys.id DESC", q)
+	if err != nil {
+		return nil, 0, err
+	}
+	profiles := chatProfiles{}
+	for _, row := range rows {
+		profiles.add(row.BotRecordID, row.WarehouseChatID)
+	}
+	if err := profiles.load(s.db.WithContext(ctx), owner); err != nil {
+		return nil, 0, err
+	}
+	for i := range rows {
+		rows[i].Group = profiles[chatKey{rows[i].BotRecordID, rows[i].WarehouseChatID}]
+	}
+	return rows, total, nil
 }
 func (s *TgBotService) GetTgUploadCallList(ctx context.Context, owner uint, q request.TgFileSearch) ([]model.TgUploadCall, int64, error) {
 	db := fileQuery(s.db.WithContext(ctx), "telegram_upload_calls", owner, q, "action", "address")

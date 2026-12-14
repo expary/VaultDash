@@ -57,6 +57,7 @@ func TestTgBotApiContract(t *testing.T) {
 	require.ElementsMatch(t, paths, documented)
 	// 包括 GVA_MODEL 的时间字段，防止生成文档时改变字段大小写。
 	for name, value := range map[string]any{
+		"model.TgChatProfile":     model.TgChatProfile{},
 		"model.TgPublishCategory": model.TgPublishCategory{}, "model.TgPublishTemplate": model.TgPublishTemplate{}, "model.TgPublishTarget": model.TgPublishTarget{}, "model.TgPublishTask": model.TgPublishTask{},
 		"response.TgPublishResource": tgRes.TgPublishResource{}, "response.TgPublishRuleInfo": tgRes.TgPublishRuleInfo{}, "response.TgPublishPreview": tgRes.TgPublishPreview{}, "response.TgPublishRoute": tgRes.TgPublishRoute{},
 		"model.TgBot": model.TgBot{}, "model.TgBotGroup": model.TgBotGroup{}, "model.TgBotHealth": model.TgBotHealth{},

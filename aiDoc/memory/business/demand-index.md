@@ -6,6 +6,7 @@
 
 ## Done
 
+- [Telegram 群组和频道头像与名称同步](done/telegram-chat-identity.md)（2026-12-14）发布管理和文件管理中的群组、频道及关联讨论组显示头像，名称和头像跟随 Bot 管理同步。
 - [Telegram 上传时指定主帖图文、评论和目标频道](done/telegram-publish-media.md)（2026-12-14）支持纯图片合集，私聊或脚本指定前几张做主图，后台逐图编排并确认目标。
 - [Telegram 补查关联频道和讨论组](done/telegram-linked-channel-discovery.md)（2026-12-14）同步时核验关联双方，接收频道新帖或编辑事件时补查遗漏的频道。
 - [Telegram 按群组和频道定时定量发布](done/telegram-publish-schedule.md)（2026-12-14）每个目标独立安排每天的时点和主帖数量，随帖回复不计数，满额顺延。

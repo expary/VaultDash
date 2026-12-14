@@ -3,7 +3,7 @@
     <dl>
       <div v-for="[label, value, span] in fields" :key="label" :class="{ wide: span === 'wide' }">
         <dt>{{ label }}</dt>
-        <dd>{{ value ?? '—' }}</dd>
+        <dd><slot :name="label" :value="value">{{ value ?? '—' }}</slot></dd>
       </div>
     </dl>
   </div>

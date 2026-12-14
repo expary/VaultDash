@@ -16,6 +16,12 @@
 
 新页面路由为 `TelegramFiles`，路径为 `/layout/telegram/files`。在角色管理中勾选「TG 文件管理」，通过「分配按钮」选择标签权限 `warehouses`、`resources`、`shares`、`deliveries`、`interfaces`，再授予对应的 API 权限。升级时按旧菜单逐项迁移角色授权，原来指向旧页面的默认首页改为「TG 文件管理」。后续启动保留管理员的授权调整。旧的 `uploads` 标签及对应按钮授权在升级时清理，旧书签优先打开「接口管理」，无此权限则进入已授权的首个标签。后台上传接口与队列保留。
 
+## 群组与频道资料
+
+仓库绑定、默认仓库、资源筛选与详情、接口授权使用同一 Bot 下的群组头像。仓库保留自定义名称，群组改名后可按新群名搜索仓库。`getTgUploadKeyList` 用 `group` 返回授权仓库的群组资料。`getTgShareList` 用 `requiredGroup` 返回领取前需加入的群组或频道。两者都只包含聊天 ID、名称、类型、头像和头像状态，查不到时返回 null。
+
+分享规则仍可手填聊天 ID。填写后通过 `getTgBotGroupList` 匹配该 Bot 已核验的群组或频道，匹配到时显示头像和名称。未匹配到的 ID 仍按原有规则校验。同步不会改写仓库名、分享条件或目标 ID。
+
 ## 从私密群生成一个分享链接
 
 1. 在 Telegram 创建私密群组，将专用 Bot 设为群管理员。在 VaultDash 的「Telegram → Bot 管理」添加该 Bot 并检测，确认已同步用户名。在「详情 → 群聊与频道」核验该群。
