@@ -73,8 +73,10 @@ try {
     await dialog.waitFor({ state: 'hidden' })
   }
   const tabs = { bots: 'Bot 管理', warehouses: '文件仓库', resources: '资源管理', shares: '分享管理', deliveries: '领取记录', interfaces: '上传接口密钥' }
-  for (const [tab, label] of Object.entries(tabs)) {
-    await page.goto(root + (tab === 'bots' ? 'bots' : 'files#' + tab))
+  const publishing = { pending: '待发布', targets: '发布目标', categories: '资源分类', templates: '发布模板', rules: '分发规则', queue: '发布队列', history: '发布记录' }
+  for (const [tab, label] of Object.entries({ ...tabs, ...publishing })) {
+    const publish = Object.hasOwn(publishing, tab)
+    await page.goto(root + (tab === 'bots' ? 'bots' : (publish ? 'publishing#' : 'files#') + tab))
     const list = page.locator('.mg-list[aria-label="' + label + '"]')
     const row = list.locator('.mg-row').first()
     await row.waitFor()
@@ -126,6 +128,99 @@ try {
       assert.deepEqual(issues, [], tab + ' ' + width)
     }
     const menu = page.locator('.el-dropdown-menu:visible')
+    if (publish) {
+      if (tab === 'pending') {
+        await page.getByRole('button', { name: '如何分发' }).click()
+        await checkDialog('publish-guide', true)
+        await closeDialog()
+        await row.getByText('编排与发布').click()
+        await dialog.getByText('旅行摄影频道', { exact: true }).waitFor()
+        await dialog.locator('.route-preview .album img').nth(1).waitFor()
+        await checkDialog('publish-plan', true)
+        assert.ok(await dialog.locator('.route-preview .album img').evaluateAll(images => images.every(img => img.naturalWidth > 0)))
+        assert.equal(await dialog.locator('.route-preview input:checked').count(), 1)
+        assert.equal(await dialog.locator('.route-preview input:disabled').count(), 1)
+        await dialog.getByRole('button', { name: '预览图 1', exact: true }).click()
+        await dialog.getByLabel('发布标题').fill('修改后的合集')
+        await dialog.locator('.caption').filter({ hasText: '修改后的合集' }).waitFor()
+        await page.setViewportSize({ width: 320, height: 780 })
+        await checkDialog('publish-mobile')
+        await dialog.getByText('确认发布（1）').click()
+        await page.locator('.el-message-box:visible').getByRole('button', { name: '确认发布', exact: true }).click()
+        await page.locator('.mg-list[aria-label="发布队列"]').waitFor()
+        const request = await page.evaluate(() => window.publishRequest)
+        assert.equal(request.method, 'submitTgPublish')
+        assert.deepEqual(request.data.targetIds, [10])
+        assert.deepEqual(request.data.content.photoIds, [2])
+        assert.equal(request.data.content.title, '修改后的合集')
+        await page.goto(root + 'publishing#pending')
+        await row.getByText('编排与发布').click()
+        await dialog.getByPlaceholder('立即发布或选择时间').click()
+        const calendar = page.locator('.publish-date:visible')
+        await calendar.waitFor()
+        await calendar.evaluate(el => Promise.allSettled(el.getAnimations().map(a => a.finished)))
+        const bounds = await calendar.boundingBox()
+        assert.ok(bounds.x >= 0 && bounds.x + bounds.width <= page.viewportSize().width)
+        await calendar.locator('.el-date-picker__next-btn button').first().click()
+        await calendar.locator('td.available').filter({ hasText: /^12$/ }).first().click()
+        await calendar.locator('.el-picker-panel__footer button').last().click()
+        await dialog.getByText('定时发布（1）').click()
+        await page.locator('.el-message-box:visible').getByRole('button', { name: '确认发布', exact: true }).click()
+        await page.locator('.mg-list[aria-label="发布队列"]').waitFor()
+        const scheduled = await page.evaluate(() => window.publishRequest)
+        assert.equal(scheduled.method, 'submitTgPublish')
+        assert.ok(Date.parse(scheduled.data.scheduledAt) > Date.now())
+      } else {
+        await row.getByText('详情', { exact: true }).click()
+        await checkDialog(tab + '-detail', true)
+        assert.equal(await dialog.locator('.post-links a').count(), 0)
+        await closeDialog()
+        if (tab === 'history') {
+          await list.locator('.mg-row').nth(2).getByText('详情', { exact: true }).click()
+          await checkDialog('publish-receipt', true)
+          assert.equal(await dialog.getByRole('link', { name: '打开主帖' }).getAttribute('href'), 'https://t.me/c/1234567890/521')
+          assert.equal(await dialog.getByRole('link', { name: '打开讨论组原帖' }).getAttribute('href'), 'https://t.me/c/9876543210/707')
+          await closeDialog()
+        }
+        if (!['queue', 'history'].includes(tab)) {
+          await row.locator('.mg-actions .el-dropdown').click()
+          await menu.getByText(tab === 'targets' ? '核验与设置' : '编辑').click()
+          await checkDialog(tab + '-edit', true)
+          if (tab === 'rules') {
+            await dialog.getByText(/订阅全部分类/).click()
+            await dialog.getByText(/未分类的合集不会匹配/).waitFor()
+          }
+          await page.setViewportSize({ width: 320, height: 780 })
+          await checkDialog(tab + '-mobile')
+          if (tab === 'rules') {
+            await dialog.getByRole('button', { name: '保存', exact: true }).click()
+            await dialog.waitFor({ state: 'hidden' })
+            const { method, data } = await page.evaluate(() => window.publishRequest)
+            assert.equal(method, 'saveTgPublishRule')
+            assert.equal(data.allCategories, true)
+            assert.deepEqual(data.categoryIds, [])
+          } else await closeDialog()
+        } else if (tab === 'queue') {
+          const box = page.locator('.el-message-box:visible')
+          for (const [index, label, data] of [
+            [0, '重试', { id: 11, action: 'retry', version: 2 }],
+            [1, '确认已发送', { id: 12, action: 'confirm', version: 4, messageId: 521 }],
+            [2, '确认未发，重新发送', { id: 13, action: 'resend', version: 7 }],
+            [2, '确认已发送', { id: 13, action: 'confirm', version: 7 }]
+          ]) {
+            await list.locator('.mg-row').nth(index).locator('.mg-actions .el-dropdown').click()
+            await menu.getByText(label, { exact: true }).click()
+            if (data.messageId) await box.locator('input').fill(String(data.messageId))
+            if (index === 2) await box.getByText(/第 2 个视频/).waitFor()
+            await box.getByRole('button', { name: data.messageId ? '确认并继续' : label, exact: true }).click()
+            await box.waitFor({ state: 'hidden' })
+            assert.deepEqual(await page.evaluate(() => window.publishRequest), { method: 'updateTgPublishTask', data })
+          }
+        }
+      }
+      console.log(label, sizes.length + ' 个宽度和交互检查通过')
+      continue
+    }
     if (tab !== 'deliveries') {
       await row.locator('.mg-actions .el-dropdown').click()
       await menu.waitFor()

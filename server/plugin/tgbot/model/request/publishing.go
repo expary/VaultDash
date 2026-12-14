@@ -1,0 +1,63 @@
+package request
+
+import "time"
+
+type TgPublishCategoryReq struct {
+	ID          uint   `json:"id"`
+	BotRecordID uint   `json:"botRecordId" binding:"required"`
+	Name        string `json:"name" binding:"required,max=32"`
+}
+type TgPublishTargetReq struct {
+	ID          uint   `json:"id"`
+	BotRecordID uint   `json:"botRecordId" binding:"required"`
+	ChatID      string `json:"chatId" binding:"required,max=20"`
+	Enabled     bool   `json:"enabled"`
+}
+type TgPublishTemplateReq struct {
+	ID              uint   `json:"id"`
+	BotRecordID     uint   `json:"botRecordId" binding:"required"`
+	Name            string `json:"name" binding:"required,max=64"`
+	Body            string `json:"body" binding:"required,max=1024"`
+	Mode            string `json:"mode" binding:"required,oneof=video link"`
+	PhotoCount      int    `json:"photoCount" binding:"min=1,max=10"`
+	VideoLimit      int    `json:"videoLimit" binding:"min=0,max=1000"`
+	Protect         bool   `json:"protect"`
+	IntervalSeconds int    `json:"intervalSeconds" binding:"min=1,max=3600"`
+}
+type TgPublishRuleReq struct {
+	ID            uint   `json:"id"`
+	BotRecordID   uint   `json:"botRecordId" binding:"required"`
+	TargetID      uint   `json:"targetId" binding:"required"`
+	TemplateID    uint   `json:"templateId" binding:"required"`
+	CategoryIDs   []uint `json:"categoryIds" binding:"max=100,dive,gt=0"`
+	AllCategories bool   `json:"allCategories"`
+	Enabled       bool   `json:"enabled"`
+	Automatic     bool   `json:"automatic"`
+}
+type TgPublishContent struct {
+	Title       string `json:"title" binding:"required,max=128"`
+	Description string `json:"description" binding:"max=1000"`
+	CategoryIDs []uint `json:"categoryIds" binding:"max=100,dive,gt=0"`
+	PhotoIDs    []uint `json:"photoIds" binding:"max=10,dive,gt=0"`
+	VideoIDs    []uint `json:"videoIds" binding:"max=1000,dive,gt=0"`
+}
+type TgPublishPreviewReq struct {
+	ResourceID uint              `json:"resourceId" binding:"required"`
+	Content    *TgPublishContent `json:"content"`
+}
+type TgPublishSaveReq struct {
+	ResourceID uint              `json:"resourceId" binding:"required"`
+	Content    *TgPublishContent `json:"content" binding:"required"`
+	Version    string            `json:"version" binding:"required,len=64,hexadecimal"`
+}
+type TgPublishSubmitReq struct {
+	TgPublishSaveReq
+	TargetIDs   []uint     `json:"targetIds" binding:"required,min=1,max=100,dive,gt=0"`
+	ScheduledAt *time.Time `json:"scheduledAt"`
+}
+type TgPublishAction struct {
+	ID        uint   `json:"id" binding:"required"`
+	Version   uint   `json:"version" binding:"required,min=1"`
+	Action    string `json:"action" binding:"required,oneof=retry cancel confirm resend"`
+	MessageID int64  `json:"messageId" binding:"min=0"`
+}

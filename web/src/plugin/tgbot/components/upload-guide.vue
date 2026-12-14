@@ -20,6 +20,7 @@
             <li>按顺序发完这一组文件。普通文字也会被收录，避免夹入无关消息。</li>
             <li>发送 <code>/preview</code> 核对总数，再发送一次 <code>/done</code>。看到「已保存」后记录分享 ID 和链接。</li>
           </ol>
+          <p>新建合集可点「选择分类」或在标题中加 <code>#分类名</code>。若有自动发布订阅，点「仅入库」可跳过本次发布。</p>
           <h3>用账号脚本分流</h3>
           <p>给 A、B 两个 Bot 分别授权。将课程 A 发给 Bot A，课程 B 发给 Bot B。每个私聊同时只处理一个合集。监听新消息和消息编辑，Bot 会更新原来的进度消息。</p>
           <p>如果已用 Telethon 1.x 登录并获授权，可以使用 <el-link :href="accountUrl" target="_blank" rel="noopener noreferrer" type="primary">account_upload.py</el-link>。将示例中的用户名和路径换成自己的。</p>
@@ -49,6 +50,7 @@ result = await upload_collection(
             <pre>{{ manifest }}</pre>
           </div>
           <p><code>autoShare: true</code> 需要同步 Bot 用户名并开启接收。只入库可填 <code>false</code>。同一 Bot 排队，不同 Bot 可并行。</p>
+          <p>若要分发，同一个合集应包含预览图和 MP4。可填写 <code>"categories": ["摄影"]</code>，分类须在该 Bot 中已创建。默认仅保存，显式设置 <code>"autoPublish": true</code> 才会触发允许自动发布的订阅。可用 <code>scheduledAt</code> 指定带时区的未来时间，例如 <code>2030-01-02T12:30:00+08:00</code>。请在「TG 发布管理」核对每个目标的结果。</p>
           <h3>3. 提交并等待结果</h3>
           <p>将 <el-link :href="scriptUrl" target="_blank" rel="noopener noreferrer" type="primary">upload_queue.py</el-link> 和清单放在当前工作目录。相对文件路径以该目录为准。</p>
           <div class="snippet">

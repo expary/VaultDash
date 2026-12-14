@@ -21,3 +21,11 @@ export function groupReference(value) {
     return ''
   return '@' + publicPost[1]
 }
+
+// 普通群和未收到消息回执的任务没有可定位的原帖。
+export function groupPostLink(chatId, messageId) {
+  const channel = -Number(chatId) - 1000000000000
+  if (!Number.isSafeInteger(channel) || channel < 1 || channel > 997852516352) return ''
+  if (!Number.isSafeInteger(messageId) || messageId < 1) return ''
+  return 'https://t.me/c/' + channel + '/' + messageId
+}

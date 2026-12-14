@@ -175,7 +175,8 @@ func (s *TgBotService) syncGroups(ctx context.Context, owner, id uint, reference
 }
 
 type groupChat struct {
-	Photo *struct {
+	LinkedChatID int64 `json:"linked_chat_id"`
+	Photo        *struct {
 		ID  string `json:"small_file_id"`
 		Key string `json:"small_file_unique_id"`
 	} `json:"photo"`

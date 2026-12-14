@@ -17,7 +17,7 @@ const localBotEndpoint = "http://127.0.0.1:8081"
 const maxUploadFileSize int64 = 2000 << 20
 
 // 本地 getFile 返回绝对路径，只接受对应 Bot 的媒体目录。路径可能包含 Token，禁止记录或返回。
-func localAvatar(token, path string) []byte {
+func openTelegramFile(token, path string) *os.File {
 	dir := os.Getenv("VAULTDASH_TG_FILES_DIR")
 	if !filepath.IsAbs(dir) || !filepath.IsAbs(path) || !tokenPattern.MatchString(token) {
 		return nil
@@ -51,6 +51,13 @@ func localAvatar(token, path string) []byte {
 	defer sub.Close()
 	file, err := sub.Open(name)
 	if err != nil {
+		return nil
+	}
+	return file
+}
+func localAvatar(token, path string) []byte {
+	file := openTelegramFile(token, path)
+	if file == nil {
 		return nil
 	}
 	defer file.Close()

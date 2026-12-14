@@ -18,3 +18,4 @@
 - `frontend-utils.md`
 - [Telegram Bot 暂存约定](telegram-bots.md)
 - [Telegram 文件仓库与分享](telegram-files.md)
+- [Telegram 频道与群组发布](telegram-publishing.md)

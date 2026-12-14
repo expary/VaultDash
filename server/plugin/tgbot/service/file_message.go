@@ -41,6 +41,12 @@ type fileMedia struct {
 }
 
 type fileMessage struct {
+	AutomaticForward bool `json:"is_automatic_forward"`
+	ForwardOrigin    *struct {
+		Type      string    `json:"type"`
+		Chat      groupChat `json:"chat"`
+		MessageID int64     `json:"message_id"`
+	} `json:"forward_origin"`
 	ID              int64           `json:"message_id"`
 	Date            int64           `json:"date"`
 	From            fileUser        `json:"from"`

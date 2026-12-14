@@ -23,6 +23,7 @@ func Router(engine *gin.Engine, path string) error {
 	router.RouterGroupApp.InitTgBotRouter(private)
 	go tgBotService.RunFileReceivers(context.Background())
 	go tgBotService.RunUploadTasks(context.Background())
+	go tgBotService.RunPublishTasks(context.Background())
 	if err := startInternalUpload(context.Background()); err != nil {
 		global.GVA_LOG.Error("内网上传入口未启用", zap.Error(err))
 	}

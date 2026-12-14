@@ -13,6 +13,7 @@ func Menu(tx *gorm.DB) error {
 		{Name: "Telegram", Path: "telegram", Component: "view/routerHolder.vue", Sort: 2, Meta: system.Meta{Title: "Telegram", Icon: "promotion"}},
 		{Name: "TelegramBots", Path: "bots", Component: "plugin/tgbot/view/index.vue", Sort: 1, Meta: system.Meta{Title: "Bot 管理", Icon: "chat-dot-round"}},
 		{Name: "TelegramFiles", Path: "files", Component: "plugin/tgbot/view/files.vue", Sort: 2, Meta: system.Meta{Title: "TG 文件管理", Icon: "folder-opened", TransitionType: "none"}},
+		{Name: "TelegramPublishing", Path: "publishing", Component: "plugin/tgbot/view/publishing.vue", Sort: 3, Meta: system.Meta{Title: "TG 发布管理", Icon: "position", TransitionType: "none"}},
 	}
 	for i := range menus {
 		m := &menus[i]
@@ -31,6 +32,17 @@ func Menu(tx *gorm.DB) error {
 				return err
 			}
 			continue
+		}
+		if m.Name == "TelegramPublishing" {
+			for _, tab := range []struct{ key, title string }{{"pending", "待发布"}, {"targets", "发布目标"}, {"categories", "资源分类"}, {"rules", "分发规则"}, {"templates", "发布模板"}, {"queue", "发布队列"}, {"history", "发布记录"}} {
+				btn := system.SysBaseMenuBtn{SysBaseMenuID: m.ID, Name: tab.key, Desc: tab.title}
+				if err := tx.Create(&btn).Error; err != nil {
+					return err
+				}
+				if err := tx.Create(&system.SysAuthorityBtn{AuthorityId: 888, SysMenuID: m.ID, SysBaseMenuBtnID: btn.ID}).Error; err != nil {
+					return err
+				}
+			}
 		}
 		grant := system.SysAuthorityMenu{MenuId: strconv.FormatUint(uint64(m.ID), 10), AuthorityId: "888"}
 		if err := tx.Create(&grant).Error; err != nil {

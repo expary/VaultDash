@@ -276,6 +276,11 @@ func (s *TgBotService) finishUpload(db *gorm.DB, t model.TgUploadTask, w model.T
 				return err
 			}
 		}
+		if len(t.PublishCategoryIDs) > 0 {
+			if err := prepareNewPublish(tx, r, t.PublishCategoryIDs, t.AutoPublish, t.ScheduledAt); err != nil {
+				return err
+			}
+		}
 		return mutationResult(uploadLease(tx, t).Updates(map[string]any{"status": "success", "lease": "", "resource_id": r.ID, "share_id": share.ID, "last_error": ""}))
 	})
 }

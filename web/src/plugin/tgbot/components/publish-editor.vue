@@ -1,0 +1,163 @@
+<template>
+  <el-dialog v-model="visible" class="mg-dialog" :title="(form.id ? '编辑' : '新增') + title" append-to-body align-center destroy-on-close
+    :close-on-click-modal="false" :close-on-press-escape="!saving" :show-close="!saving" @closed="seq++">
+    <el-form label-position="top" class="publish-form" :disabled="saving" @submit.prevent="submit">
+      <el-form-item label="所属 Bot" required>
+        <el-select v-model="form.botRecordId" filterable placeholder="选择收录文件的 Bot" :disabled="!!form.id" @change="resetBot">
+          <el-option v-for="b in bots" :key="b.ID" :label="b.label" :value="b.ID" />
+        </el-select>
+      </el-form-item>
+      <p v-if="failed" class="tg-file-danger" role="alert">加载选项失败 <el-button link type="primary" @click="load">重试</el-button></p>
+      <template v-if="section === 'targets'">
+        <el-form-item label="群组或频道" required>
+          <el-select v-model="form.chatId" :loading="loading" filterable placeholder="选择已核验的群或频道" :disabled="!!form.id">
+            <el-option v-for="g in groups" :key="g.chatId" :label="(g.type === 'channel' ? '频道 · ' : '群组 · ') + g.title + ' (' + g.chatId + ')'" :value="g.chatId" />
+          </el-select>
+        </el-form-item>
+        <p>仅显示此 Bot 已核验的聊天。频道请先绑定讨论组，并确保 Bot 能接收讨论组消息和发送视频。建议设为讨论组管理员。保存后可在详情查看绑定结果。</p>
+      </template>
+      <el-form-item v-if="['categories', 'templates'].includes(section)" :label="section === 'categories' ? '分类名称' : '模板名称'" required>
+        <el-input v-model.trim="form.name" :maxlength="section === 'categories' ? 32 : 64" :placeholder="section === 'categories' ? '例如 摄影，无需输入 #' : '例如 频道精选'" show-word-limit />
+      </el-form-item>
+      <p v-if="section === 'categories'">支持文字、数字、下划线和短横线。重命名后，新上传的合集需使用新标签。</p>
+      <template v-if="section === 'templates'">
+        <el-form-item label="发布方式">
+          <el-radio-group v-model="form.mode"><el-radio-button value="video">主帖下回复视频</el-radio-button><el-radio-button value="link">只附分享链接</el-radio-button></el-radio-group>
+        </el-form-item>
+        <el-form-item label="主帖文案" required>
+          <el-input v-model="form.body" type="textarea" :rows="4" maxlength="1024" show-word-limit />
+          <div class="variables"><el-button v-for="tag in tags" :key="tag" link type="primary" @click="form.body += tag">{{ tag }}</el-button></div>
+        </el-form-item>
+        <p>用 {纯标题} 可隐藏标题中已识别的分类标签，保留其他文字。</p>
+        <p v-if="form.mode === 'link'">文案需要包含 {链接}。使用合集最近创建且可领取的分享链接，不会在下方回复视频。</p>
+        <div class="limits">
+          <el-form-item label="预览图上限"><el-input-number v-model="form.photoCount" :min="1" :max="10" :precision="0" /></el-form-item>
+          <el-form-item v-if="form.mode === 'video'" label="视频上限，0 为全部"><el-input-number v-model="form.videoLimit" :min="0" :max="1000" :precision="0" /></el-form-item>
+          <el-form-item label="发送间隔（秒）"><el-input-number v-model="form.intervalSeconds" :min="1" :max="3600" :precision="0" /></el-form-item>
+        </div>
+        <el-checkbox v-model="form.protect">开启 Telegram 内容保护</el-checkbox>
+      </template>
+      <template v-if="section === 'rules'">
+        <el-form-item label="发布目标" required>
+          <el-select v-model="form.targetId" filterable :loading="loading" :disabled="!!form.id" placeholder="每个目标可设置一条订阅">
+            <el-option v-for="opt in targets" :key="opt.ID" :label="opt.title + ' (' + opt.chatId + ')'" :value="opt.ID" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="订阅分类" required>
+          <el-checkbox v-model="form.allCategories">订阅全部分类（含以后新增的分类）</el-checkbox>
+          <small v-if="form.allCategories">未分类的合集不会匹配此订阅。</small>
+          <el-select v-else v-model="form.categoryIds" multiple filterable :multiple-limit="100" :loading="loading" placeholder="选择一个或多个分类，命中任意一个即可">
+            <el-option v-for="opt in categories" :key="opt.ID" :label="opt.name" :value="opt.ID" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="发布模板" required>
+          <el-select v-model="form.templateId" filterable :loading="loading" placeholder="选择发布模板">
+            <el-option v-for="opt in templates" :key="opt.ID" :label="opt.name" :value="opt.ID" />
+          </el-select>
+        </el-form-item>
+        <el-checkbox v-model="form.automatic">新合集符合规则时自动发布</el-checkbox>
+        <p>默认在「待发布」确认。开启后，在 Bot 中选好分类并保存的新合集，以及明确开启自动发布的脚本任务，会直接进入队列。「仅入库」和历史合集不会自动发布。</p>
+      </template>
+      <el-checkbox v-if="['targets', 'rules'].includes(section)" v-model="form.enabled">启用{{ title }}</el-checkbox>
+    </el-form>
+    <template #footer>
+      <el-button :disabled="saving" @click="visible = false">取消</el-button>
+      <el-button type="primary" :loading="saving" :disabled="loading || failed || !valid" @click="submit">{{ section === 'targets' && (!form.id || form.enabled) ? '核验并保存' : '保存' }}</el-button>
+    </template>
+  </el-dialog>
+</template>
+
+<script setup>
+  import { computed, ref } from 'vue'
+  import { ElMessage } from 'element-plus'
+  import { getTgBotGroupList } from '../api/tg-bot'
+  import { getTgPublishCategoryList, getTgPublishTargetList, getTgPublishTemplateList } from '../api/tg-publish'
+  import { confirmFileAction, fileOptions } from '../utils/file-library'
+
+  defineOptions({ name: 'TgPublishEditor' })
+  const props = defineProps({ section: String, title: String, save: Function })
+  const emit = defineEmits(['saved'])
+  const visible = ref(false), saving = ref(false), loading = ref(false), failed = ref(false)
+  const bots = ref([]), groups = ref([]), targets = ref([]), categories = ref([]), templates = ref([])
+  const form = ref({})
+  const tags = ['{标题}', '{纯标题}', '{描述}', '{分类}', '{视频数}', '{大小}', '{链接}']
+  let seq = 0
+  const valid = computed(() => {
+    const f = form.value
+    if (!f.botRecordId) return false
+    if (props.section === 'targets') return !!f.chatId
+    if (props.section === 'rules') return !!(f.targetId && (f.allCategories || f.categoryIds?.length) && f.templateId)
+    if (props.section === 'templates') return !!(f.name && f.body?.trim() && f.photoCount && f.intervalSeconds && (f.mode !== 'link' || f.body.includes('{链接}')))
+    return !!f.name
+  })
+  function open(options, row) {
+    if (!options?.length) return ElMessage.warning('请先添加 Bot，或稍后重试')
+    bots.value = options
+    form.value = row ? { ...row, id: row.ID, categoryIds: [...(row.categoryIds || [])] } : {
+      botRecordId: options.length === 1 ? options[0].ID : undefined, name: '', enabled: true, automatic: false, allCategories: false, categoryIds: [],
+      mode: 'video', body: '{标题}\n{描述}', photoCount: 3, videoLimit: 0, intervalSeconds: 3, protect: true
+    }
+    visible.value = true
+    load()
+  }
+  function resetBot() {
+    Object.assign(form.value, { chatId: undefined, targetId: undefined, templateId: undefined, allCategories: false, categoryIds: [] })
+    load()
+  }
+  async function load() {
+    const current = ++seq
+    const botRecordId = form.value.botRecordId
+    failed.value = loading.value = false
+    groups.value = targets.value = categories.value = templates.value = []
+    if (!botRecordId) return
+    loading.value = true
+    try {
+      if (props.section === 'targets') {
+        if (form.value.id) {
+          groups.value = [form.value]
+          return
+        }
+        const result = await getTgBotGroupList({ id: botRecordId })
+        if (result.code !== 0) throw new Error('未能获取目标')
+        if (current === seq) groups.value = result.data || []
+      } else if (props.section === 'rules') {
+        const choices = await Promise.all([getTgPublishTargetList, getTgPublishCategoryList, getTgPublishTemplateList].map(api => fileOptions(api, { botRecordId }, row => row)))
+        if (current === seq) [targets.value, categories.value, templates.value] = choices
+      }
+    } catch {
+      if (current === seq) failed.value = true
+    } finally {
+      if (current === seq) loading.value = false
+    }
+  }
+  async function submit() {
+    if (!valid.value || loading.value || saving.value || failed.value) return
+    saving.value = true
+    try {
+      const f = form.value
+      if (props.section === 'rules' && f.automatic && f.enabled) {
+        const scope = f.allCategories ? '所有已分类的新合集（包括以后新增的分类）' : '匹配所选分类的新合集'
+        if (!await confirmFileAction('启用自动发布', scope + '会直接发往所选目标，无需逐次确认。', '启用并保存')) return
+      }
+      const result = await props.save(f.allCategories ? { ...f, categoryIds: [] } : f)
+      if (result.code !== 0) return
+      visible.value = false
+      ElMessage.success(props.title + '已保存')
+      emit('saved')
+    } finally { saving.value = false }
+  }
+  defineExpose({ open })
+</script>
+
+<style scoped>
+  .publish-form { overflow-wrap: anywhere }
+  .publish-form small { display: block; width: 100%; line-height: 1.6; color: var(--mg-muted) }
+  .publish-form p { color: var(--el-text-color-secondary); font-size: 12px; line-height: 1.6; margin: 4px 0 12px }
+  .publish-form .el-form-item { margin-bottom: 14px }
+  .publish-form .variables, .publish-form .limits { display: flex; flex-wrap: wrap; gap: 6px 12px }
+  .publish-form .variables { margin-top: 6px }
+  .publish-form .variables .el-button { margin: 0; font-size: 12px }
+  .publish-form .limits > * { flex: 1 1 134px; min-width: 0 }
+  .publish-form .el-input-number { max-width: 100%; width: 100% }
+  .publish-form .el-checkbox { display: flex; white-space: normal; height: auto; min-height: 32px }
+</style>

@@ -1004,6 +1004,136 @@ definitions:
       updatedAt:
         type: string
     type: object
+  model.TgPublishCategory:
+    properties:
+      ID:
+        type: integer
+      botRecordId:
+        type: integer
+      createdAt:
+        type: string
+      name:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  model.TgPublishTarget:
+    properties:
+      ID:
+        type: integer
+      botRecordId:
+        type: integer
+      chatId:
+        type: string
+      createdAt:
+        type: string
+      discussionId:
+        type: string
+      discussionTitle:
+        type: string
+      enabled:
+        type: boolean
+      title:
+        type: string
+      type:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  model.TgPublishTask:
+    properties:
+      ID:
+        type: integer
+      automatic:
+        type: boolean
+      botRecordId:
+        type: integer
+      caption:
+        type: string
+      categories:
+        items:
+          type: string
+        type: array
+      chatId:
+        type: string
+      createdAt:
+        type: string
+      discussionId:
+        type: string
+      intervalSeconds:
+        type: integer
+      lastError:
+        type: string
+      mode:
+        type: string
+      nextAt:
+        type: string
+      photoIds:
+        items:
+          type: integer
+        type: array
+      postId:
+        type: integer
+      postedAt:
+        type: string
+      protect:
+        type: boolean
+      replyId:
+        type: integer
+      resourceId:
+        type: integer
+      ruleId:
+        type: integer
+      scheduledAt:
+        type: string
+      sentVideos:
+        type: integer
+      status:
+        type: string
+      targetId:
+        type: integer
+      targetTitle:
+        type: string
+      templateId:
+        type: integer
+      templateName:
+        type: string
+      title:
+        type: string
+      updatedAt:
+        type: string
+      version:
+        type: integer
+      videoIds:
+        items:
+          type: integer
+        type: array
+    type: object
+  model.TgPublishTemplate:
+    properties:
+      ID:
+        type: integer
+      body:
+        type: string
+      botRecordId:
+        type: integer
+      createdAt:
+        type: string
+      intervalSeconds:
+        type: integer
+      mode:
+        type: string
+      name:
+        type: string
+      photoCount:
+        type: integer
+      protect:
+        type: boolean
+      updatedAt:
+        type: string
+      videoLimit:
+        type: integer
+    type: object
   model.TgResourceItem:
     properties:
       ID:
@@ -1618,6 +1748,189 @@ definitions:
     - botRecordId
     - mode
     type: object
+  request.TgPublishAction:
+    properties:
+      action:
+        enum:
+        - retry
+        - cancel
+        - confirm
+        - resend
+        type: string
+      id:
+        type: integer
+      messageId:
+        minimum: 0
+        type: integer
+      version:
+        minimum: 1
+        type: integer
+    required:
+    - action
+    - id
+    - version
+    type: object
+  request.TgPublishCategoryReq:
+    properties:
+      botRecordId:
+        type: integer
+      id:
+        type: integer
+      name:
+        maxLength: 32
+        type: string
+    required:
+    - botRecordId
+    - name
+    type: object
+  request.TgPublishContent:
+    properties:
+      categoryIds:
+        items:
+          type: integer
+        maxItems: 100
+        type: array
+      description:
+        maxLength: 1000
+        type: string
+      photoIds:
+        items:
+          type: integer
+        maxItems: 10
+        type: array
+      title:
+        maxLength: 128
+        type: string
+      videoIds:
+        items:
+          type: integer
+        maxItems: 1000
+        type: array
+    required:
+    - title
+    type: object
+  request.TgPublishPreviewReq:
+    properties:
+      content:
+        $ref: '#/definitions/request.TgPublishContent'
+      resourceId:
+        type: integer
+    required:
+    - resourceId
+    type: object
+  request.TgPublishRuleReq:
+    properties:
+      allCategories:
+        type: boolean
+      automatic:
+        type: boolean
+      botRecordId:
+        type: integer
+      categoryIds:
+        items:
+          type: integer
+        maxItems: 100
+        type: array
+      enabled:
+        type: boolean
+      id:
+        type: integer
+      targetId:
+        type: integer
+      templateId:
+        type: integer
+    required:
+    - botRecordId
+    - targetId
+    - templateId
+    type: object
+  request.TgPublishSaveReq:
+    properties:
+      content:
+        $ref: '#/definitions/request.TgPublishContent'
+      resourceId:
+        type: integer
+      version:
+        type: string
+    required:
+    - content
+    - resourceId
+    - version
+    type: object
+  request.TgPublishSubmitReq:
+    properties:
+      content:
+        $ref: '#/definitions/request.TgPublishContent'
+      resourceId:
+        type: integer
+      scheduledAt:
+        type: string
+      targetIds:
+        items:
+          type: integer
+        maxItems: 100
+        minItems: 1
+        type: array
+      version:
+        type: string
+    required:
+    - content
+    - resourceId
+    - targetIds
+    - version
+    type: object
+  request.TgPublishTargetReq:
+    properties:
+      botRecordId:
+        type: integer
+      chatId:
+        maxLength: 20
+        type: string
+      enabled:
+        type: boolean
+      id:
+        type: integer
+    required:
+    - botRecordId
+    - chatId
+    type: object
+  request.TgPublishTemplateReq:
+    properties:
+      body:
+        maxLength: 1024
+        type: string
+      botRecordId:
+        type: integer
+      id:
+        type: integer
+      intervalSeconds:
+        maximum: 3600
+        minimum: 1
+        type: integer
+      mode:
+        enum:
+        - video
+        - link
+        type: string
+      name:
+        maxLength: 64
+        type: string
+      photoCount:
+        maximum: 10
+        minimum: 1
+        type: integer
+      protect:
+        type: boolean
+      videoLimit:
+        maximum: 1000
+        minimum: 0
+        type: integer
+    required:
+    - body
+    - botRecordId
+    - mode
+    - name
+    type: object
   request.TgShareReq:
     properties:
       enabled:
@@ -1699,8 +2012,15 @@ definitions:
     type: object
   request.TgUploadReq:
     properties:
+      autoPublish:
+        type: boolean
       autoShare:
         type: boolean
+      categories:
+        items:
+          type: string
+        maxItems: 100
+        type: array
       files:
         items:
           type: string
@@ -1714,12 +2034,15 @@ definitions:
       requestId:
         maxLength: 80
         type: string
+      scheduledAt:
+        type: string
       title:
         maxLength: 128
         type: string
       warehouseId:
         type: integer
     required:
+    - categories
     - files
     - warehouseId
     type: object
@@ -1995,6 +2318,147 @@ definitions:
       waiting:
         type: boolean
     type: object
+  response.TgPublishMedia:
+    properties:
+      ID:
+        type: integer
+      fileSize:
+        type: integer
+      kind:
+        type: string
+      name:
+        type: string
+      position:
+        type: integer
+    type: object
+  response.TgPublishPreview:
+    properties:
+      categories:
+        items:
+          $ref: '#/definitions/model.TgPublishCategory'
+        type: array
+      content:
+        $ref: '#/definitions/request.TgPublishContent'
+      media:
+        items:
+          $ref: '#/definitions/response.TgPublishMedia'
+        type: array
+      routes:
+        items:
+          $ref: '#/definitions/response.TgPublishRoute'
+        type: array
+      version:
+        type: string
+    type: object
+  response.TgPublishResource:
+    properties:
+      ID:
+        type: integer
+      botRecordId:
+        type: integer
+      categories:
+        items:
+          type: string
+        type: array
+      createdAt:
+        type: string
+      description:
+        type: string
+      fileCount:
+        type: integer
+      status:
+        type: string
+      taskCount:
+        type: integer
+      title:
+        type: string
+      totalSize:
+        type: integer
+      updatedAt:
+        type: string
+      uploaderId:
+        type: string
+      warehouseId:
+        type: integer
+    type: object
+  response.TgPublishRoute:
+    properties:
+      automatic:
+        type: boolean
+      blocked:
+        type: string
+      caption:
+        type: string
+      categories:
+        items:
+          type: string
+        type: array
+      chatId:
+        type: string
+      discussionId:
+        type: string
+      discussionTitle:
+        type: string
+      intervalSeconds:
+        type: integer
+      mode:
+        type: string
+      photoIds:
+        items:
+          type: integer
+        type: array
+      protect:
+        type: boolean
+      ruleId:
+        type: integer
+      targetId:
+        type: integer
+      targetTitle:
+        type: string
+      templateId:
+        type: integer
+      templateName:
+        type: string
+      videoIds:
+        items:
+          type: integer
+        type: array
+    type: object
+  response.TgPublishRuleInfo:
+    properties:
+      ID:
+        type: integer
+      allCategories:
+        type: boolean
+      automatic:
+        type: boolean
+      botRecordId:
+        type: integer
+      categories:
+        items:
+          type: string
+        type: array
+      categoryIds:
+        items:
+          type: integer
+        type: array
+      chatId:
+        type: string
+      createdAt:
+        type: string
+      enabled:
+        type: boolean
+      targetId:
+        type: integer
+      targetTitle:
+        type: string
+      templateId:
+        type: integer
+      templateName:
+        type: string
+      updatedAt:
+        type: string
+    type: object
   response.TgResourceDetail:
     properties:
       items:
@@ -2124,6 +2588,8 @@ definitions:
     properties:
       ID:
         type: integer
+      autoPublish:
+        type: boolean
       autoShare:
         type: boolean
       botRecordId:
@@ -2146,6 +2612,8 @@ definitions:
         type: string
       resourceId:
         type: integer
+      scheduledAt:
+        type: string
       sentFiles:
         type: integer
       shareId:
@@ -6410,6 +6878,106 @@ paths:
       summary: 移除当前用户的 Bot 记录及密文
       tags:
       - TgBot
+  /tgBot/deleteTgPublishCategory:
+    delete:
+      parameters:
+      - description: 本地记录 ID
+        in: query
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 删除未被使用的资源分类
+      tags:
+      - TgBot
+  /tgBot/deleteTgPublishRule:
+    delete:
+      parameters:
+      - description: 本地记录 ID
+        in: query
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 删除未被使用的分发规则
+      tags:
+      - TgBot
+  /tgBot/deleteTgPublishTarget:
+    delete:
+      parameters:
+      - description: 本地记录 ID
+        in: query
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 删除未被使用的发布目标
+      tags:
+      - TgBot
+  /tgBot/deleteTgPublishTemplate:
+    delete:
+      parameters:
+      - description: 本地记录 ID
+        in: query
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 删除未被使用的发布模板
+      tags:
+      - TgBot
   /tgBot/deleteTgResource:
     delete:
       parameters:
@@ -6720,6 +7288,426 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 查询 Bot 文件管理设置与运行状态
+      tags:
+      - TgBot
+  /tgBot/getTgPublishCategoryList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        minimum: 1
+        name: page
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
+      - description: 关键词
+        in: query
+        maxLength: 64
+        name: keyword
+        type: string
+      - description: Bot 本地记录 ID
+        in: query
+        name: botRecordId
+        type: integer
+      - description: 起始时间 RFC3339
+        in: query
+        name: startCreatedAt
+        type: string
+      - description: 结束时间 RFC3339
+        in: query
+        name: endCreatedAt
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/model.TgPublishCategory'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询本人 Bot 的资源分类
+      tags:
+      - TgBot
+  /tgBot/getTgPublishResourceList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        minimum: 1
+        name: page
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
+      - description: 关键词
+        in: query
+        maxLength: 64
+        name: keyword
+        type: string
+      - description: Bot 本地记录 ID
+        in: query
+        name: botRecordId
+        type: integer
+      - description: 起始时间 RFC3339
+        in: query
+        name: startCreatedAt
+        type: string
+      - description: 结束时间 RFC3339
+        in: query
+        name: endCreatedAt
+        type: string
+      - description: 状态
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/response.TgPublishResource'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询本人 Bot 的可发布合集
+      tags:
+      - TgBot
+  /tgBot/getTgPublishRuleList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        minimum: 1
+        name: page
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
+      - description: 关键词
+        in: query
+        maxLength: 64
+        name: keyword
+        type: string
+      - description: Bot 本地记录 ID
+        in: query
+        name: botRecordId
+        type: integer
+      - description: 起始时间 RFC3339
+        in: query
+        name: startCreatedAt
+        type: string
+      - description: 结束时间 RFC3339
+        in: query
+        name: endCreatedAt
+        type: string
+      - description: 状态
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/response.TgPublishRuleInfo'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询本人 Bot 的分发规则
+      tags:
+      - TgBot
+  /tgBot/getTgPublishTargetList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        minimum: 1
+        name: page
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
+      - description: 关键词
+        in: query
+        maxLength: 64
+        name: keyword
+        type: string
+      - description: Bot 本地记录 ID
+        in: query
+        name: botRecordId
+        type: integer
+      - description: 起始时间 RFC3339
+        in: query
+        name: startCreatedAt
+        type: string
+      - description: 结束时间 RFC3339
+        in: query
+        name: endCreatedAt
+        type: string
+      - description: 状态
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/model.TgPublishTarget'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询本人 Bot 的发布目标
+      tags:
+      - TgBot
+  /tgBot/getTgPublishTaskList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        minimum: 1
+        name: page
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
+      - description: 关键词
+        in: query
+        maxLength: 64
+        name: keyword
+        type: string
+      - description: Bot 本地记录 ID
+        in: query
+        name: botRecordId
+        type: integer
+      - description: 起始时间 RFC3339
+        in: query
+        name: startCreatedAt
+        type: string
+      - description: 结束时间 RFC3339
+        in: query
+        name: endCreatedAt
+        type: string
+      - description: 状态
+        in: query
+        name: status
+        type: string
+      - description: queue 只返回未结束任务
+        in: query
+        name: kind
+        type: string
+      - description: 合集 ID
+        in: query
+        name: resourceId
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/model.TgPublishTask'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询本人 Bot 的发布队列和记录
+      tags:
+      - TgBot
+  /tgBot/getTgPublishTemplateList:
+    get:
+      parameters:
+      - default: 1
+        description: 页码
+        in: query
+        minimum: 1
+        name: page
+        type: integer
+      - default: 10
+        description: 每页条数
+        in: query
+        maximum: 100
+        minimum: 1
+        name: pageSize
+        type: integer
+      - description: 关键词
+        in: query
+        maxLength: 64
+        name: keyword
+        type: string
+      - description: Bot 本地记录 ID
+        in: query
+        name: botRecordId
+        type: integer
+      - description: 起始时间 RFC3339
+        in: query
+        name: startCreatedAt
+        type: string
+      - description: 结束时间 RFC3339
+        in: query
+        name: endCreatedAt
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  allOf:
+                  - $ref: '#/definitions/response.PageResult'
+                  - properties:
+                      list:
+                        items:
+                          $ref: '#/definitions/model.TgPublishTemplate'
+                        type: array
+                    type: object
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 分页查询本人 Bot 的发布模板
+      tags:
+      - TgBot
+  /tgBot/getTgPublishThumbnail:
+    get:
+      parameters:
+      - description: 图片条目 ID
+        in: query
+        minimum: 1
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  type: string
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 获取本人合集预览图的 JPEG 缩略图
       tags:
       - TgBot
   /tgBot/getTgResource:
@@ -7305,6 +8293,38 @@ paths:
       summary: 分页查询本人的文件仓库
       tags:
       - TgBot
+  /tgBot/previewTgPublish:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 预览合集分类、媒体和各发布目标
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgPublishPreviewReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgPublishPreview'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 预览合集分类、媒体和各发布目标
+      tags:
+      - TgBot
   /tgBot/removeTgUploadAdmin:
     delete:
       parameters:
@@ -7484,6 +8504,168 @@ paths:
       summary: 撤销上传密钥
       tags:
       - TgBot
+  /tgBot/saveTgPublishCategory:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 新增或编辑资源分类
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgPublishCategoryReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 新增或编辑资源分类
+      tags:
+      - TgBot
+  /tgBot/saveTgPublishRule:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 新增或编辑分发规则
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgPublishRuleReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 新增或编辑分发规则
+      tags:
+      - TgBot
+  /tgBot/saveTgPublishSelection:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 保存合集的发布编排
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgPublishSaveReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 保存合集的发布编排
+      tags:
+      - TgBot
+  /tgBot/saveTgPublishTarget:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 新增或编辑发布目标
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgPublishTargetReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 新增或编辑发布目标
+      tags:
+      - TgBot
+  /tgBot/saveTgPublishTemplate:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 新增或编辑发布模板
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgPublishTemplateReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 新增或编辑发布模板
+      tags:
+      - TgBot
+  /tgBot/submitTgPublish:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 按预览确认指定目标和发布时间
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgPublishSubmitReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 按预览确认指定目标和发布时间
+      tags:
+      - TgBot
   /tgBot/syncTgBotGroups:
     post:
       consumes:
@@ -7573,6 +8755,33 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 保存 Bot 文件管理设置并更新接收状态
+      tags:
+      - TgBot
+  /tgBot/updateTgPublishTask:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: 使用任务列表当前的 version 操作，确认已发主帖时需填写首条消息的 messageId
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgPublishAction'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 取消、重试发布任务或核对未确认的发送结果
       tags:
       - TgBot
   /tgBot/updateTgResource:

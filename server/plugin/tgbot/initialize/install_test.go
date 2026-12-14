@@ -30,7 +30,13 @@ func TestInstallRespectsExistingPermissions(t *testing.T) {
 	require.NoError(t, Install(db))
 	var menus []system.SysBaseMenu
 	require.NoError(t, db.Order("id").Find(&menus).Error)
-	require.Len(t, menus, 3)
+	require.Len(t, menus, 4)
+	require.Equal(t, menus[0].ID, menus[3].ParentId)
+	require.Equal(t, "TelegramPublishing", menus[3].Name)
+	require.Equal(t, "plugin/tgbot/view/publishing.vue", menus[3].Component)
+	var publishTabs []string
+	require.NoError(t, db.Model(&system.SysBaseMenuBtn{}).Where("sys_base_menu_id = ?", menus[3].ID).Order("id").Pluck("name", &publishTabs).Error)
+	require.Equal(t, []string{"pending", "targets", "categories", "rules", "templates", "queue", "history"}, publishTabs)
 	require.Equal(t, menus[0].ID, menus[1].ParentId)
 	require.Equal(t, "TelegramBots", menus[1].Name)
 	require.Equal(t, menus[0].ID, menus[2].ParentId)
@@ -43,21 +49,21 @@ func TestInstallRespectsExistingPermissions(t *testing.T) {
 	require.Equal(t, []string{"warehouses", "resources", "shares", "deliveries", "interfaces"}, buttons)
 	var count int64
 	require.NoError(t, db.Model(&system.SysApi{}).Count(&count).Error)
-	require.EqualValues(t, 43, count)
+	require.EqualValues(t, 62, count)
 	require.NoError(t, db.Model(&system.SysAuthorityMenu{}).Where("sys_authority_authority_id = ?", "888").Count(&count).Error)
-	require.EqualValues(t, 3, count)
+	require.EqualValues(t, 4, count)
 	require.NoError(t, db.Model(&system.SysAuthorityBtn{}).Where("authority_id = ? AND sys_menu_id = ?", 888, menus[2].ID).Count(&count).Error)
 	require.EqualValues(t, 5, count)
 	require.NoError(t, db.Model(&adapter.CasbinRule{}).Where("v0 = ?", "888").Count(&count).Error)
-	require.EqualValues(t, 43, count)
+	require.EqualValues(t, 62, count)
 	// An administrator can revoke access to the menu and individual operations.
 	require.NoError(t, db.Where("sys_base_menu_id = ?", menus[1].ID).Delete(&system.SysAuthorityMenu{}).Error)
 	require.NoError(t, db.Where("v1 = ?", "/tgBot/deleteTgBot").Delete(&adapter.CasbinRule{}).Error)
 	require.NoError(t, Install(db))
 	require.NoError(t, db.Model(&system.SysAuthorityMenu{}).Count(&count).Error)
-	require.EqualValues(t, 2, count)
+	require.EqualValues(t, 3, count)
 	require.NoError(t, db.Model(&adapter.CasbinRule{}).Count(&count).Error)
-	require.EqualValues(t, 42, count)
+	require.EqualValues(t, 61, count)
 }
 
 func TestInstallMigratesFileTabsByRole(t *testing.T) {
@@ -87,7 +93,7 @@ func TestInstallMigratesFileTabsByRole(t *testing.T) {
 	require.NoError(t, db.Where("name = ?", "TelegramFiles").First(&menu).Error)
 	var names []string
 	require.NoError(t, db.Model(&system.SysBaseMenu{}).Where("parent_id = ?", parent.ID).Pluck("name", &names).Error)
-	require.ElementsMatch(t, []string{"TelegramFiles", "TelegramBots"}, names)
+	require.ElementsMatch(t, []string{"TelegramFiles", "TelegramBots", "TelegramPublishing"}, names)
 	var role system.SysAuthority
 	require.NoError(t, db.First(&role, 123).Error)
 	require.Equal(t, menu.Name, role.DefaultRouter)
@@ -138,7 +144,7 @@ func TestInstallMigratesExistingApiGrants(t *testing.T) {
 		require.NoError(t, db.Model(&adapter.CasbinRule{}).Where("v1 = ?", "/tgBot/checkTgBot").Count(&count).Error)
 		require.EqualValues(t, 1, count)
 		require.NoError(t, db.Model(&system.SysApi{}).Count(&count).Error)
-		require.EqualValues(t, 43, count)
+		require.EqualValues(t, 62, count)
 	}
 }
 

@@ -3,6 +3,7 @@
     <div class="mg-detail">
       <h3 class="mg-summary-title">{{ name }}</h3>
       <RecordFields class="mt-3" :fields="fields" />
+      <slot />
     </div>
   </el-dialog>
 </template>

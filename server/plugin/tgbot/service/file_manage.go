@@ -113,6 +113,13 @@ func (s *TgBotService) CreateTgWarehouse(ctx context.Context, owner uint, in req
 	}
 	db := s.db.WithContext(ctx)
 	checkBinding := func(tx *gorm.DB) error {
+		var destinations int64
+		if tx.Model(&model.TgPublishTarget{}).Where("chat_id = ? OR discussion_id = ?", in.ChatID, in.ChatID).Count(&destinations).Error != nil {
+			return errStorage
+		}
+		if destinations != 0 {
+			return errPublishWarehouse
+		}
 		occupied, err := occupiedBots(tx, owner, []uint{in.BotRecordID})
 		if err != nil {
 			return err
@@ -297,7 +304,7 @@ func deleteResourceIndex(tx *gorm.DB, owner, id uint) error {
 	if err := tx.Select("bot_record_id", "uploader_id").Where("owner_id = ? AND id = ?", owner, id).Take(&resource).Error; err != nil {
 		return fileResult(err)
 	}
-	for _, table := range []any{&model.TgResourceItem{}, &model.TgShare{}, &model.TgFileDraft{}} {
+	for _, table := range []any{&model.TgResourceItem{}, &model.TgShare{}, &model.TgFileDraft{}, &model.TgPublishSelection{}} {
 		if tx.Where("owner_id = ? AND resource_id = ?", owner, id).Delete(table).Error != nil {
 			return errStorage
 		}

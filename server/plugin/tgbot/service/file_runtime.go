@@ -391,7 +391,11 @@ func (s *TgBotService) processFileBatch(ctx context.Context, bot model.TgBot, cf
 		}
 		cfg.AdminIDs = current.AdminIDs
 		// 忽略启用前已积压的历史消息，不让旧私聊或群消息意外入库。
-		if u.Message == nil || cfg.StartedAt == nil || u.Message.Date >= cfg.StartedAt.Unix() {
+		if u.Message != nil && u.Message.AutomaticForward {
+			if err := s.recordPublishForward(ctx, bot, u.Message); err != nil {
+				return err
+			}
+		} else if u.Message == nil || cfg.StartedAt == nil || u.Message.Date >= cfg.StartedAt.Unix() {
 			if u.Membership != nil && u.Membership.Chat.isSupportedChat() {
 				_, _ = s.VerifyTgBotGroup(ctx, bot.OwnerID, bot.ID, strconv.FormatInt(u.Membership.Chat.ID, 10))
 			}

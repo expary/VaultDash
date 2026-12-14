@@ -113,13 +113,21 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 		if _, visibility := m.Chat.address(); visibility != "private" {
 			return disableFileWarehouses(db, bot.OwnerID, bot.ID, []string{chat})
 		}
-		if command == "/new" || command == "/append" || command == "/list" || command == "/preview" {
+		if command == "/new" || command == "/append" || command == "/list" || command == "/preview" || strings.HasPrefix(command, "/cats.") {
 			if err := s.checkIntakeTarget(ctx, bot, token, warehouse); err != nil {
 				if errors.Is(err, errWarehouse) {
 					return nil
 				}
 				return err
 			}
+		}
+	}
+	if u.Callback != nil && draft.AppendTo == 0 {
+		if command == "/store" {
+			return s.saveDraft(ctx, bot, cfg, token, draft, false)
+		}
+		if strings.HasPrefix(command, "/cats.") {
+			return s.pickDraftCategories(ctx, token, draft, strings.TrimPrefix(command, "/cats."))
 		}
 	}
 	switch command {
