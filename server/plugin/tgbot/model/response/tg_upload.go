@@ -23,3 +23,11 @@ type TgBotEndpoint struct {
 	LocalReady   bool   `json:"localReady"`
 	MaxFileSize  int64  `json:"maxFileSize"`
 }
+
+type TgImportInfo struct {
+	ResourceID uint   `json:"resourceId"`
+	Title      string `json:"title"`
+	FileCount  int    `json:"fileCount"`
+	TotalSize  int64  `json:"totalSize"`
+	ShareURL   string `json:"shareUrl"`
+}

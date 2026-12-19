@@ -191,6 +191,16 @@ python3 upload_queue.py --status 23 123 --wait --show-link
 
 服务端已配置 `VAULTDASH_TG_IMPORT_DIR` 且文件就在服务器上时，创建请求可把 `items` 换成 `"files":["a/01.mp4","a/02.mp4"]`。文件必须位于 `VAULTDASH_TG_IMPORT_DIR/<VaultDash 账号编号>/<仓库编号>/` 下，使用相对路径。两种字段只能选一种。目录导入创建后直接排队，入库前保留原文件。
 
+### 外部账号或 Bot 上传后直接入库
+
+另一个 Telegram 账号或 Bot 已经把媒体发到同一个仓库群时，不需要再次传输文件。上传程序记录每条 Telegram 消息的 message_id，相册消息再记录同一个 media_group_id，所有消息发送成功后调用 POST importTgMessages。接口会让 VaultDash Bot 读取这些消息并登记为一个资源合集，原群消息保留，调用方只需要保存返回的资源编号和分享链接。
+
+请求地址是 http://127.0.0.1:9034/tgBot/importTgMessages，请求头仍使用对应仓库的 X-Upload-Key。请求体中的 messages 按 Telegram 上传顺序填写，同一个 mediaGroupId 的图片和视频会在发布时保持同一组，没有分组标识的消息按单条处理。
+
+requestId 由调用方生成且在同一密钥下唯一，网络重试可复用它，接口不会重复入库。设置 autoPublish 为 true 会在入库完成后按 targetIds 或分类自动加入发布队列。要延迟发布时传未来的 scheduledAt。只入库时设为 false 或省略，之后在 TG 发布管理中预览和发布。
+
+调用方先发送媒体并等待 Telegram 返回消息编号，再一次提交 importTgMessages。接口只接收绑定仓库群中已经存在的消息编号，不接收文件 URL，也不会把外部 Bot 的 file_id 直接写入 VaultDash。需要自动发布时，在发送成功回调里紧接着调用本接口即可。
+
 ### 失败、超时与取消
 
 | 现象或状态 | 处理方法 |

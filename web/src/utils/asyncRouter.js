@@ -1,8 +1,11 @@
+import { applyTelegramMenuIcon } from '@/plugin/tgbot/utils/menu-icons'
+
 const viewModules = import.meta.glob('../view/**/*.vue')
 const pluginModules = import.meta.glob('../plugin/**/*.vue')
 
 export const asyncRouterHandle = (asyncRouter) => {
   asyncRouter.forEach((item) => {
+    applyTelegramMenuIcon(item)
     if (item.component && typeof item.component === 'string') {
       item.meta.path = '/src/' + item.component
       if (item.component.split('/')[0] === 'view') {

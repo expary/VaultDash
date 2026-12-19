@@ -8721,6 +8721,62 @@
                 }
             }
         },
+        "/tgBot/importTgMessages": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "TgBot"
+                ],
+                "summary": "直接入库已发送的 Telegram 消息",
+                "parameters": [
+                    {
+                        "description": "仓库消息编号和入库选项",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.TgImportMessagesReq"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/response.TgImportInfo"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "接口密钥或来源 IP 未获授权",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/tgBot/previewTgPublish": {
             "post": {
                 "security": [
@@ -12990,6 +13046,89 @@
                 }
             }
         },
+        "request.TgImportMessageReq": {
+            "type": "object",
+            "required": [
+                "messageId"
+            ],
+            "properties": {
+                "mediaGroupId": {
+                    "type": "string",
+                    "maxLength": 80
+                },
+                "messageId": {
+                    "type": "integer"
+                }
+            }
+        },
+        "request.TgImportMessagesReq": {
+            "type": "object",
+            "required": [
+                "categories",
+                "messages",
+                "requestId",
+                "title",
+                "warehouseId"
+            ],
+            "properties": {
+                "autoPublish": {
+                    "type": "boolean"
+                },
+                "autoShare": {
+                    "type": "boolean"
+                },
+                "caption": {
+                    "type": "string",
+                    "maxLength": 1024
+                },
+                "categories": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 1000
+                },
+                "mainPhotoCount": {
+                    "type": "integer",
+                    "maximum": 10,
+                    "minimum": 0
+                },
+                "messages": {
+                    "type": "array",
+                    "maxItems": 1000,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/request.TgImportMessageReq"
+                    }
+                },
+                "requestId": {
+                    "type": "string",
+                    "maxLength": 80
+                },
+                "scheduledAt": {
+                    "type": "string"
+                },
+                "targetIds": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "title": {
+                    "type": "string",
+                    "maxLength": 128
+                },
+                "warehouseId": {
+                    "type": "integer"
+                }
+            }
+        },
         "request.TgPublishAction": {
             "type": "object",
             "required": [
@@ -13869,6 +14008,26 @@
                 },
                 "waiting": {
                     "type": "boolean"
+                }
+            }
+        },
+        "response.TgImportInfo": {
+            "type": "object",
+            "properties": {
+                "fileCount": {
+                    "type": "integer"
+                },
+                "resourceId": {
+                    "type": "integer"
+                },
+                "shareUrl": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "totalSize": {
+                    "type": "integer"
                 }
             }
         },

@@ -1794,6 +1794,66 @@ definitions:
     - botRecordId
     - mode
     type: object
+  request.TgImportMessageReq:
+    properties:
+      mediaGroupId:
+        maxLength: 80
+        type: string
+      messageId:
+        type: integer
+    required:
+    - messageId
+    type: object
+  request.TgImportMessagesReq:
+    properties:
+      autoPublish:
+        type: boolean
+      autoShare:
+        type: boolean
+      caption:
+        maxLength: 1024
+        type: string
+      categories:
+        items:
+          type: string
+        maxItems: 100
+        type: array
+      description:
+        maxLength: 1000
+        type: string
+      mainPhotoCount:
+        maximum: 10
+        minimum: 0
+        type: integer
+      messages:
+        items:
+          $ref: '#/definitions/request.TgImportMessageReq'
+        maxItems: 1000
+        minItems: 1
+        type: array
+      requestId:
+        maxLength: 80
+        type: string
+      scheduledAt:
+        type: string
+      targetIds:
+        items:
+          type: integer
+        maxItems: 100
+        minItems: 1
+        type: array
+      title:
+        maxLength: 128
+        type: string
+      warehouseId:
+        type: integer
+    required:
+    - categories
+    - messages
+    - requestId
+    - title
+    - warehouseId
+    type: object
   request.TgPublishAction:
     properties:
       action:
@@ -2397,6 +2457,19 @@ definitions:
         type: string
       waiting:
         type: boolean
+    type: object
+  response.TgImportInfo:
+    properties:
+      fileCount:
+        type: integer
+      resourceId:
+        type: integer
+      shareUrl:
+        type: string
+      title:
+        type: string
+      totalSize:
+        type: integer
     type: object
   response.TgPublishMedia:
     properties:
@@ -8398,6 +8471,38 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 分页查询本人的文件仓库
+      tags:
+      - TgBot
+  /tgBot/importTgMessages:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 仓库消息编号和入库选项
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgImportMessagesReq'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgImportInfo'
+              type: object
+        "401":
+          description: 接口密钥或来源 IP 未获授权
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 直接入库已发送的 Telegram 消息
       tags:
       - TgBot
   /tgBot/previewTgPublish:

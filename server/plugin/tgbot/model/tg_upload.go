@@ -38,20 +38,20 @@ type TgUploadTask struct {
 func (TgUploadTask) TableName() string { return "telegram_upload_tasks" }
 
 type TgUploadFile struct {
-	ID           uint   `gorm:"primaryKey" json:"-"`
-	OwnerID      uint   `gorm:"not null;index" json:"-"`
-	BotRecordID  uint   `gorm:"not null;index" json:"-"`
-	TaskID       uint   `gorm:"uniqueIndex:idx_upload_position" json:"-"`
-	Position     int    `gorm:"uniqueIndex:idx_upload_position" json:"position"`
-	FileName     string `gorm:"size:255" json:"fileName"`
-	FileSize     int64  `json:"fileSize"`
-	SHA256       string `gorm:"size:64" json:"sha256"`
-	Received     int64  `json:"received"`
-	Path         string `gorm:"type:text" json:"-"`
-	MessageID    int64  `json:"-"`
-	FileID       string `gorm:"type:text" json:"-"`
-	FileUniqueID string `gorm:"size:256" json:"-"`
-	MimeType     string `gorm:"size:255" json:"-"`
+	ID              uint   `gorm:"primaryKey" json:"-"`
+	OwnerID         uint   `gorm:"not null;index" json:"-"`
+	BotRecordID     uint   `gorm:"not null;index" json:"-"`
+	TaskID          uint   `gorm:"uniqueIndex:idx_upload_position" json:"-"`
+	Position        int    `gorm:"uniqueIndex:idx_upload_position" json:"position"`
+	FileName        string `gorm:"size:255" json:"fileName"`
+	FileSize        int64  `json:"fileSize"`
+	SHA256          string `gorm:"size:64" json:"sha256"`
+	Received        int64  `json:"received"`
+	Path            string `gorm:"type:text" json:"-"`
+	MessageID       int64  `json:"-"`
+	FileID          string `gorm:"type:text" json:"-"`
+	FileUniqueID    string `gorm:"size:256" json:"-"`
+	MimeType        string `gorm:"size:255" json:"-"`
 }
 
 func (TgUploadFile) TableName() string { return "telegram_upload_files" }

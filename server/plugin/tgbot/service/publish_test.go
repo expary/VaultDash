@@ -283,38 +283,42 @@ func TestPublishLimitAndUncertainRecovery(t *testing.T) {
 	require.Equal(t, "success", f.task(g.ID).Status)
 }
 func TestPublishDocumentMultipart(t *testing.T) {
-	f := newPublisher(t)
-	dir := t.TempDir()
-	t.Setenv("VAULTDASH_TG_FILES_DIR", dir)
-	base := filepath.Join(dir, mockToken, "documents")
-	require.NoError(t, os.MkdirAll(base, 0700))
-	require.NoError(t, os.WriteFile(filepath.Join(base, "file_1.jpg"), []byte("test image"), 0600))
-	f.s.client.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
-		if strings.HasSuffix(r.URL.Path, "getFile") {
-			return testTelegramReply(200, fmt.Sprintf(`{"ok":true,"result":{"file_path":%q}}`, filepath.Join(base, "file_1.jpg")))
-		}
-		require.True(t, strings.HasSuffix(r.URL.Path, "sendMediaGroup"))
-		require.NoError(t, r.ParseMultipartForm(1024))
-		require.NotContains(t, r.FormValue("media"), mockToken)
-		require.Contains(t, r.FormValue("media"), "attach://image1")
-		for _, field := range []string{"image0", "image1"} {
-			part, _, err := r.FormFile(field)
+	for _, name := range []string{"file_1.jpg", "file_1"} {
+		t.Run(name, func(t *testing.T) {
+			f := newPublisher(t)
+			dir := t.TempDir()
+			t.Setenv("VAULTDASH_TG_FILES_DIR", dir)
+			base := filepath.Join(dir, mockToken, "documents")
+			require.NoError(t, os.MkdirAll(base, 0700))
+			require.NoError(t, os.WriteFile(filepath.Join(base, name), []byte("test image"), 0600))
+			f.s.client.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
+				if strings.HasSuffix(r.URL.Path, "getFile") {
+					return testTelegramReply(200, fmt.Sprintf(`{"ok":true,"result":{"file_path":%q}}`, filepath.Join(base, name)))
+				}
+				require.True(t, strings.HasSuffix(r.URL.Path, "sendMediaGroup"))
+				require.NoError(t, r.ParseMultipartForm(1024))
+				require.NotContains(t, r.FormValue("media"), mockToken)
+				require.Contains(t, r.FormValue("media"), "attach://image1")
+				for _, field := range []string{"image0", "image1"} {
+					part, _, err := r.FormFile(field)
+					require.NoError(t, err)
+					b, err := io.ReadAll(part)
+					require.NoError(t, err)
+					require.Equal(t, "test image", string(b))
+					part.Close()
+				}
+				return testTelegramReply(200, `{"ok":true,"result":[{"message_id":1,"chat":{"id":-203}},{"message_id":2,"chat":{"id":-203}}]}`)
+			})
+			item := model.TgResourceItem{Kind: "document", FileName: "封面.jpg", FileID: "doc"}
+			msg, err := f.s.preparePublishMessage(t.Context(), mockToken, model.TgPublishTask{ChatID: "-203", Caption: "测试"}, []model.TgResourceItem{item, item})
 			require.NoError(t, err)
-			b, err := io.ReadAll(part)
-			require.NoError(t, err)
-			require.Equal(t, "test image", string(b))
-			part.Close()
-		}
-		return testTelegramReply(200, `{"ok":true,"result":[{"message_id":1,"chat":{"id":-203}},{"message_id":2,"chat":{"id":-203}}]}`)
-	})
-	item := model.TgResourceItem{Kind: "document", FileName: "封面.jpg", FileID: "doc"}
-	msg, err := f.s.preparePublishMessage(t.Context(), mockToken, model.TgPublishTask{ChatID: "-203", Caption: "测试"}, []model.TgResourceItem{item, item})
-	require.NoError(t, err)
-	defer msg.close()
-	id, code, _ := msg.send(t.Context(), f.s.client, mockToken)
-	require.Equal(t, 200, code)
-	require.EqualValues(t, 1, id)
-	require.Nil(t, openTelegramFile(mockToken, filepath.Join(dir, "other", "documents", "file_1.jpg")))
+			defer msg.close()
+			id, code, _ := msg.send(t.Context(), f.s.client, mockToken)
+			require.Equal(t, 200, code)
+			require.EqualValues(t, 1, id)
+			require.Nil(t, openTelegramFile(mockToken, filepath.Join(dir, "other", "documents", name)))
+		})
+	}
 }
 
 func TestPublishAutomaticRequiresOptInAndRespectsManualChannel(t *testing.T) {

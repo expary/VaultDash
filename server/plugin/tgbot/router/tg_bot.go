@@ -53,6 +53,7 @@ func (r *TgBotRouter) InitInternalUploads(group *gin.RouterGroup) {
 }
 func (r *TgBotRouter) InitUploadRouter(group *gin.RouterGroup) {
 	group.POST("createTgUploadTask", tgBotApi.CreateTgUploadTask)
+	group.POST("importTgMessages", tgBotApi.ImportTgMessages)
 	group.POST("uploadTgFileChunk", tgBotApi.UploadTgFileChunk)
 	group.POST("completeTgUploadTask", tgBotApi.CompleteTgUploadTask)
 	group.POST("retryTgUploadTask", tgBotApi.RetryTgUploadTask)

@@ -37,3 +37,23 @@ type TgUploadKeyReq struct {
 	Digest      string   `json:"digest" binding:"required,len=64,hexadecimal"`
 	AllowedIPs  []string `json:"allowedIps" binding:"required,min=1,max=50,dive,required,max=64"`
 }
+
+type TgImportMessageReq struct {
+	MessageID    int64  `json:"messageId" binding:"required,gt=0"`
+	MediaGroupID string `json:"mediaGroupId,omitempty" binding:"omitempty,max=80"`
+}
+
+type TgImportMessagesReq struct {
+	WarehouseID    uint                 `json:"warehouseId" binding:"required"`
+	RequestID      string               `json:"requestId" binding:"required,max=80"`
+	Title          string               `json:"title" binding:"required,max=128"`
+	Description    string               `json:"description,omitempty" binding:"max=1000"`
+	AutoShare      *bool                `json:"autoShare"`
+	Categories     []string             `json:"categories,omitempty" binding:"max=100,dive,required,max=32"`
+	AutoPublish    bool                 `json:"autoPublish,omitempty"`
+	TargetIDs      []uint               `json:"targetIds,omitempty" binding:"omitempty,min=1,max=100,dive,gt=0"`
+	MainPhotoCount int                  `json:"mainPhotoCount,omitempty" binding:"min=0,max=10"`
+	Caption        string               `json:"caption,omitempty" binding:"max=1024"`
+	ScheduledAt    *time.Time           `json:"scheduledAt,omitempty"`
+	Messages       []TgImportMessageReq `json:"messages" binding:"required,min=1,max=1000,dive"`
+}

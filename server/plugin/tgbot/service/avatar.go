@@ -16,7 +16,8 @@ import (
 const avatarSize = 160
 const maxAvatarBytes = 1 << 20
 
-var telegramFilePath = regexp.MustCompile(`^[a-zA-Z0-9_/-]+\.[a-zA-Z0-9]+$`)
+// Local Bot API cache files can omit the original file extension.
+var telegramFilePath = regexp.MustCompile(`^[a-zA-Z0-9_/-]+(?:\.[a-zA-Z0-9]+)?$`)
 
 type photoSize struct {
 	ID     string `json:"file_id"`

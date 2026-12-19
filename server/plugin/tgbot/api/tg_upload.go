@@ -62,6 +62,27 @@ func (a *TgBotApi) CreateTgUploadTask(c *gin.Context) {
 	uploadResponse(c, data, err)
 }
 
+// ImportTgMessages registers messages another account or Bot already sent to the warehouse.
+// @Tags TgBot
+// @Summary 直接入库已发送的 Telegram 消息
+// @Security ApiKeyAuth
+// @Accept application/json
+// @Produce application/json
+// @Param data body request.TgImportMessagesReq true "仓库消息编号和入库选项"
+// @Success 200 {object} response.Response{data=response.TgImportInfo}
+// @Failure 401 {object} response.Response "接口密钥或来源 IP 未获授权"
+// @Router /tgBot/importTgMessages [post]
+func (a *TgBotApi) ImportTgMessages(c *gin.Context) {
+	var in request.TgImportMessagesReq
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 2<<20)
+	if c.ShouldBindJSON(&in) != nil {
+		response.FailWithMessage("请检查请求参数", c)
+		return
+	}
+	data, err := tgBotService.ImportTgMessages(c.Request.Context(), uploadActor(c), in)
+	uploadResponse(c, data, err)
+}
+
 // UploadTgFileChunk 按文件序号和字节偏移接收二进制分片
 // @Tags TgBot
 // @Summary 按文件序号和字节偏移接收二进制分片

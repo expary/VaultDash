@@ -6,6 +6,10 @@
 
 ## Done
 
+- [讨论组资源分享链接实发测试](done/telegram-discussion-link-test.md)（2026-12-16）按用户要求在频道主帖的讨论组评论内发送标题和资源链接，人工实发与回复关系核验成功，自动模板尚未扩展。
+- [Telegram 外部消息直接入库](done/telegram-import-messages.md)（2026-12-19）外部账号或 Bot 上传到同一仓库群后通过消息编号直接入库，支持图片视频混合相册、幂等重试、自动分享和自动发布。
+- [本地 Telegram 媒体无扩展名兼容](done/telegram-extensionless-media.md)（2026-12-16）兼容本地 Bot API 返回的无扩展名缓存文件，恢复发布预览及媒体读取，保留 Bot 目录和文件访问校验。
+- [Telegram 菜单图标优化](done/telegram-menu-icons.md)（2026-12-16）统一 Telegram、Bot、文件和发布图标，兼容已有默认菜单并保留自定义图标，检查深浅主题与侧栏折叠效果。
 - [Telegram 回复保留原始相册](done/telegram-reply-albums.md)（2026-12-14）同组图片和视频按入库顺序一起回复，单发文件保持独立，队列可整组核对。
 - [后台启动异常恢复](done/web-startup-retry.md)（2026-12-14）首次加载失败或长时间等待时显示重试入口，并保留原页面地址。
 - [Telegram 群组和频道头像与名称同步](done/telegram-chat-identity.md)（2026-12-14）发布管理和文件管理中的群组、频道及关联讨论组显示头像，名称和头像跟随 Bot 管理同步。

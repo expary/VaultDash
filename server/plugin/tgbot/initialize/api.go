@@ -74,6 +74,7 @@ func Api(tx *gorm.DB) error {
 		{"POST", "/tgBot/resetTgShare", "", "重新生成分享码，旧链接失效"},
 		{"DELETE", "/tgBot/deleteTgShare", "", "移除指定分享链接"},
 		{"POST", "/tgBot/createTgUploadTask", "", "创建原文件批量上传任务"},
+		{"POST", "/tgBot/importTgMessages", "", "直接入库已发送的 Telegram 消息"},
 		{"POST", "/tgBot/uploadTgFileChunk", "", "按文件序号和字节偏移接收二进制分片"},
 		{"POST", "/tgBot/completeTgUploadTask", "", "完成传输并排队入库"},
 		{"POST", "/tgBot/retryTgUploadTask", "", "重试上传任务，回执不明时需确认"},

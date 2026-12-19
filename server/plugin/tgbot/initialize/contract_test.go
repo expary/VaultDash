@@ -50,7 +50,7 @@ func TestTgBotApiContract(t *testing.T) {
 			require.Contains(t, operation.Security, map[string][]string{"ApiKeyAuth": {}})
 		}
 	}
-	require.Len(t, paths, 62)
+	require.Len(t, paths, 63)
 	require.NotContains(t, registered, "PUT /tgBot/switchTgBotEndpoint")
 	require.NotContains(t, spec.Definitions, "request.TgBotEndpointReq")
 	require.ElementsMatch(t, paths, registered)
