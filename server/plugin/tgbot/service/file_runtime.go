@@ -286,6 +286,7 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 	defer func() { cancel(); workers.Wait() }()
 	workers.Go(func() { s.runFileUploaders(ctx, bot, token) })
 	snapshot := cfg
+	workers.Go(func() { s.runCommentLinks(ctx, bot, snapshot, token) })
 	workers.Go(func() {
 		pace := make(fileDeliveryPace)
 		for waitFile(ctx, time.Second) {
@@ -409,7 +410,10 @@ func (s *TgBotService) processFileBatch(ctx context.Context, bot model.TgBot, cf
 			if u.Membership != nil && u.Membership.Chat.isSupportedChat() {
 				_, _ = s.VerifyTgBotGroup(ctx, bot.OwnerID, bot.ID, strconv.FormatInt(u.Membership.Chat.ID, 10))
 			}
-			handled, err := s.handleFileDelivery(ctx, bot, *cfg, token, u)
+			handled, err := s.handlePublishComment(ctx, bot, u)
+			if !handled && err == nil {
+				handled, err = s.handleFileDelivery(ctx, bot, *cfg, token, u)
+			}
 			if err != nil {
 				return err
 			}

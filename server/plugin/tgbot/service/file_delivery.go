@@ -111,14 +111,26 @@ func (s *TgBotService) handleFileDelivery(ctx context.Context, bot model.TgBot, 
 		}
 	} else {
 		cmd, arg := fileCommand(m.Text, bot.Username)
-		if cmd != "/start" || arg == "" {
+		if cmd == "/start" && arg == "" {
+			return resumeCommentLinks(s.db.WithContext(ctx), bot, user)
+		}
+		if cmd != "/start" {
 			return false, nil
 		}
 		code = arg
 	}
 	db := s.db.WithContext(ctx)
 	say := func(text string) { s.fileNotice(ctx, token, chat, 0, text, nil) }
-	a, err := accessFileShare(db, bot, code)
+	var a fileAccess
+	var err error
+	var entry string
+	if strings.HasPrefix(code, "C_") {
+		entry = code
+		a, err = accessCommentLink(db, bot, user, code)
+		code = a.Share.Code
+	} else {
+		a, err = accessFileShare(db, bot, code)
+	}
 	if errors.Is(err, errStorage) {
 		return true, err
 	}
@@ -137,6 +149,9 @@ func (s *TgBotService) handleFileDelivery(ctx context.Context, bot model.TgBot, 
 		}
 		if selection > 1000000 {
 			return true, nil
+		}
+		if entry != "" {
+			a.Share.Code = entry // 按目录领取的按钮沿用本人入口。
 		}
 		return true, s.fileCatalog(ctx, token, chat, a, int(selection), m.ID, action == "list")
 	}
@@ -176,13 +191,14 @@ func (s *TgBotService) handleFileDelivery(ctx context.Context, bot model.TgBot, 
 					return errShareUnavailable
 				}
 				job = old
+				job.EntryCode = entry
 				job.PageStart = job.SentCount
 				job.Waiting = false
 				job.Status = "queued"
 				job.NextAt = time.Now().UTC()
 				job.LastError = ""
 				job.Attempts = 0
-				return mutationResult(tx.Model(&job).Where("waiting = ?", true).Select("PageStart", "Waiting", "Status", "NextAt", "LastError", "Attempts", "UpdatedAt").Updates(&job))
+				return mutationResult(tx.Model(&job).Where("waiting = ?", true).Select("EntryCode", "PageStart", "Waiting", "Status", "NextAt", "LastError", "Attempts", "UpdatedAt").Updates(&job))
 			}
 			justStarted := time.Since(old.CreatedAt) < 4*time.Second
 			if old.Reserved || justStarted && old.Mode != "catalog" {
@@ -220,7 +236,7 @@ func (s *TgBotService) handleFileDelivery(ctx context.Context, bot model.TgBot, 
 		if reservation.RowsAffected != 1 {
 			return errShareUnavailable
 		}
-		job = model.TgDelivery{OwnerID: bot.OwnerID, BotRecordID: bot.ID, ResourceID: a.Resource.ID, ShareID: share.ID, UserID: user, LinkCode: code, UpdateID: u.UpdateID, Mode: share.Mode, TotalCount: len(items), Reserved: true, Status: "queued", NextAt: time.Now().UTC().Add(2 * time.Second)}
+		job = model.TgDelivery{EntryCode: entry, OwnerID: bot.OwnerID, BotRecordID: bot.ID, ResourceID: a.Resource.ID, ShareID: share.ID, UserID: user, LinkCode: code, UpdateID: u.UpdateID, Mode: share.Mode, TotalCount: len(items), Reserved: true, Status: "queued", NextAt: time.Now().UTC().Add(2 * time.Second)}
 		for _, i := range items {
 			job.ItemIDs = append(job.ItemIDs, i.ID)
 			if i.Kind != "text" {

@@ -73,8 +73,16 @@ func (s *TgBotService) SaveTgPublishCategory(ctx context.Context, owner uint, in
 
 func (s *TgBotService) SaveTgPublishTemplate(ctx context.Context, owner uint, in request.TgPublishTemplateReq) error {
 	in.Name, in.Body = strings.TrimSpace(in.Name), strings.TrimSpace(in.Body)
-	if in.Name == "" || in.Body == "" || tokenInText.MatchString(in.Body+" "+in.Name) || in.PhotoCount < 1 || in.PhotoCount > 10 || in.VideoLimit < 0 || in.VideoLimit > 1000 || in.IntervalSeconds < 1 || in.IntervalSeconds > 3600 || (in.Mode != "media" && in.Mode != "video" && in.Mode != "link") {
+	if in.Name == "" || in.Body == "" || tokenInText.MatchString(in.Body+" "+in.Name) || in.PhotoCount < 1 || in.PhotoCount > 10 || in.VideoLimit < 0 || in.VideoLimit > 1000 || in.IntervalSeconds < 1 || in.IntervalSeconds > 3600 || (in.Mode != "media" && in.Mode != "video" && in.Mode != "link" && in.Mode != "comment") {
 		return errPublishConfig
+	}
+	if in.Mode == "comment" {
+		in.CommentKeyword = strings.TrimSpace(in.CommentKeyword)
+		if !publishCategoryPattern.MatchString(in.CommentKeyword) || strings.Contains(in.Body, "{链接}") {
+			return errors.New("评论关键词须为 1 至 32 个文字、数字、下划线或短横线，主帖不能包含 {链接}")
+		}
+	} else {
+		in.CommentKeyword = ""
 	}
 	if in.Mode == "link" && !strings.Contains(in.Body, "{链接}") {
 		return errors.New("链接模板必须包含 {链接}")
@@ -87,8 +95,8 @@ func (s *TgBotService) SaveTgPublishTemplate(ctx context.Context, owner uint, in
 		}
 	}
 	return s.publishChange(ctx, owner, in.BotRecordID, func(tx *gorm.DB) error {
-		row := model.TgPublishTemplate{OwnerID: owner, BotRecordID: in.BotRecordID, Name: in.Name, Body: in.Body, PhotoCount: in.PhotoCount, Mode: in.Mode, VideoLimit: in.VideoLimit, Protect: in.Protect, IntervalSeconds: in.IntervalSeconds}
-		return savePublishConfig(tx, owner, in.BotRecordID, in.ID, &row, "name", in.Name, "Name", "Body", "PhotoCount", "Mode", "VideoLimit", "Protect", "IntervalSeconds")
+		row := model.TgPublishTemplate{OwnerID: owner, BotRecordID: in.BotRecordID, Name: in.Name, Body: in.Body, CommentKeyword: in.CommentKeyword, PhotoCount: in.PhotoCount, Mode: in.Mode, VideoLimit: in.VideoLimit, Protect: in.Protect, IntervalSeconds: in.IntervalSeconds}
+		return savePublishConfig(tx, owner, in.BotRecordID, in.ID, &row, "name", in.Name, "Name", "Body", "CommentKeyword", "PhotoCount", "Mode", "VideoLimit", "Protect", "IntervalSeconds")
 	})
 }
 
@@ -132,8 +140,14 @@ func (s *TgBotService) SaveTgPublishRule(ctx context.Context, owner uint, in req
 		} else if len(in.CategoryIDs) > 100 || !check(&model.TgPublishCategory{}, in.CategoryIDs) {
 			return errPublishConfig
 		}
-		if !check(&model.TgPublishTarget{}, []uint{in.TargetID}) || !check(&model.TgPublishTemplate{}, []uint{in.TemplateID}) {
+		var target model.TgPublishTarget
+		var template model.TgPublishTemplate
+		if publishScope(tx, owner, in.BotRecordID).Select("discussion_id").Where("id = ?", in.TargetID).Take(&target).Error != nil ||
+			publishScope(tx, owner, in.BotRecordID).Select("mode").Where("id = ?", in.TemplateID).Take(&template).Error != nil {
 			return errPublishConfig
+		}
+		if template.Mode == "comment" && target.DiscussionID == "" {
+			return errPublishLinked
 		}
 		if in.ID != 0 && publishScope(tx.Model(&model.TgPublishRule{}), owner, in.BotRecordID).Where("id = ? AND target_id = ?", in.ID, in.TargetID).Count(&n).Error != nil {
 			return errStorage

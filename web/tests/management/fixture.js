@@ -111,7 +111,8 @@ export default async function request({ url, params, data }) {
       const replies = [...content.replyPhotoIds, ...content.videoIds]
       route.replyBatches = [[2, 3], [4]].map(batch => batch.filter(id => replies.includes(id))).filter(batch => batch.length)
     }
-    const routes = content.direct || content.categoryIds.length ? [route, { ...route, targetId: 12, group: discussion, targetTitle: discussion.title, chatId: discussion.chatId, discussion: null, discussionId: '', blocked: content.direct ? route.blocked : '目标或订阅已停用' }] : []
+    if (content.direct && content.commentKeyword) Object.assign(route, { mode: 'comment', videoIds: [], replyPhotoIds: [], caption: route.caption + '\n在本帖下评论「' + content.commentKeyword + '」' })
+    const routes = content.direct || content.categoryIds.length ? [route, { ...route, targetId: 12, group: discussion, targetTitle: discussion.title, chatId: discussion.chatId, discussion: null, discussionId: '', blocked: route.mode === 'comment' ? '评论私发仅支持已绑定讨论组的频道' : content.direct ? route.blocked : '目标或订阅已停用' }] : []
     content.targetIds = content.targetIds.filter(id => routes.some(r => r.targetId === id && !r.blocked))
     window.previewContent = structuredClone(content)
     return { code: 0, data: { content, categories: [publishCategory], routes, media, version: 'a'.repeat(64) } }

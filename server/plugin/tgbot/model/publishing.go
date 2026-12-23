@@ -35,6 +35,7 @@ type TgPublishTarget struct {
 func (TgPublishTarget) TableName() string { return "telegram_publish_targets" }
 
 type TgPublishTemplate struct {
+	CommentKeyword  string    `gorm:"size:32" json:"commentKeyword"`
 	ID              uint      `gorm:"primaryKey" json:"ID"`
 	CreatedAt       time.Time `json:"createdAt"`
 	UpdatedAt       time.Time `json:"updatedAt"`
@@ -77,27 +78,29 @@ func (TgPublishRule) TableName() string { return "telegram_publish_rules" }
 
 // 手动编排与仓库的原始合集分开保存。
 type TgPublishSelection struct {
-	ID            uint      `gorm:"primaryKey" json:"ID"`
-	CreatedAt     time.Time `json:"createdAt"`
-	UpdatedAt     time.Time `json:"updatedAt"`
-	OwnerID       uint      `gorm:"not null;index" json:"-"`
-	BotRecordID   uint      `gorm:"not null;index" json:"botRecordId"`
-	ResourceID    uint      `gorm:"not null;uniqueIndex" json:"resourceId"`
-	Direct        bool      `gorm:"not null;default:false" json:"direct"`
-	Caption       string    `gorm:"type:text" json:"caption"`
-	TargetIDs     []uint    `gorm:"serializer:json;type:text" json:"targetIds"`
-	ReplyPhotoIDs []uint    `gorm:"serializer:json;type:text" json:"replyPhotoIds"`
-	CategoryIDs   []uint    `gorm:"serializer:json;type:text" json:"categoryIds"`
-	PhotoIDs      []uint    `gorm:"serializer:json;type:text" json:"photoIds"`
-	VideoIDs      []uint    `gorm:"serializer:json;type:text" json:"videoIds"`
-	Title         string    `gorm:"size:128" json:"title"`
-	Description   string    `gorm:"type:text" json:"description"`
+	CommentKeyword string    `gorm:"size:32" json:"commentKeyword"`
+	ID             uint      `gorm:"primaryKey" json:"ID"`
+	CreatedAt      time.Time `json:"createdAt"`
+	UpdatedAt      time.Time `json:"updatedAt"`
+	OwnerID        uint      `gorm:"not null;index" json:"-"`
+	BotRecordID    uint      `gorm:"not null;index" json:"botRecordId"`
+	ResourceID     uint      `gorm:"not null;uniqueIndex" json:"resourceId"`
+	Direct         bool      `gorm:"not null;default:false" json:"direct"`
+	Caption        string    `gorm:"type:text" json:"caption"`
+	TargetIDs      []uint    `gorm:"serializer:json;type:text" json:"targetIds"`
+	ReplyPhotoIDs  []uint    `gorm:"serializer:json;type:text" json:"replyPhotoIds"`
+	CategoryIDs    []uint    `gorm:"serializer:json;type:text" json:"categoryIds"`
+	PhotoIDs       []uint    `gorm:"serializer:json;type:text" json:"photoIds"`
+	VideoIDs       []uint    `gorm:"serializer:json;type:text" json:"videoIds"`
+	Title          string    `gorm:"size:128" json:"title"`
+	Description    string    `gorm:"type:text" json:"description"`
 }
 
 func (TgPublishSelection) TableName() string { return "telegram_publish_selections" }
 
 // 确认后冻结各目标的实际文案与有序媒体 ID。任务中不保存 Token、原始消息或 file_id。
 type TgPublishTask struct {
+	CommentKeyword  string    `gorm:"size:32" json:"commentKeyword"`
 	ID              uint      `gorm:"primaryKey" json:"ID"`
 	CreatedAt       time.Time `json:"createdAt"`
 	UpdatedAt       time.Time `json:"updatedAt"`
@@ -110,7 +113,7 @@ type TgPublishTask struct {
 	Title           string    `gorm:"size:128" json:"title"`
 	TargetTitle     string    `gorm:"size:256" json:"targetTitle"`
 	ChatID          string    `gorm:"size:20" json:"chatId"`
-	DiscussionID    string    `gorm:"size:20" json:"discussionId"`
+	DiscussionID    string    `gorm:"size:20;index:idx_comment_thread" json:"discussionId"`
 	Caption         string    `gorm:"type:text" json:"caption"`
 	Mode            string    `gorm:"size:12" json:"mode"`
 	TemplateName    string    `gorm:"size:64" json:"templateName"`
@@ -136,7 +139,7 @@ type TgPublishTask struct {
 	WaitSince      *time.Time `json:"-"`
 	PostedAt       *time.Time `json:"postedAt"`
 	PostID         int64      `json:"postId"`
-	ReplyID        int64      `json:"replyId"`
+	ReplyID        int64      `gorm:"index:idx_comment_thread" json:"replyId"`
 	SentVideos     int        `json:"sentVideos"`
 	SentPhotos     int        `gorm:"not null;default:0" json:"sentPhotos"`
 	LastError      string     `gorm:"size:256" json:"lastError"`
@@ -157,13 +160,29 @@ type TgPublishForward struct {
 	OwnerID      uint      `gorm:"not null;index" json:"-"`
 	BotRecordID  uint      `gorm:"not null;index;uniqueIndex:idx_publish_forward" json:"botRecordId"`
 	ChannelID    string    `gorm:"size:20;not null;uniqueIndex:idx_publish_forward"`
-	DiscussionID string    `gorm:"size:20;not null;uniqueIndex:idx_publish_forward"`
+	DiscussionID string    `gorm:"size:20;not null;uniqueIndex:idx_publish_forward;index:idx_forward_thread"`
 	PostID       int64     `gorm:"not null;uniqueIndex:idx_publish_forward"`
-	ReplyID      int64
+	ReplyID      int64     `gorm:"index:idx_forward_thread"`
 }
 
 func (TgPublishForward) TableName() string { return "telegram_publish_forwards" }
 
+// 每个帖子、每位评论人只有一个短期私聊入口。只保留路由所需的标识，不保存评论原文。
+type TgCommentLink struct {
+	ID          uint      `gorm:"primaryKey"`
+	CreatedAt   time.Time `gorm:"index"`
+	OwnerID     uint      `gorm:"not null"`
+	BotRecordID uint      `gorm:"not null;index:idx_comment_due;index:idx_comment_user"`
+	TaskID      uint      `gorm:"not null;uniqueIndex:idx_comment_recipient"`
+	PostID      int64     `gorm:"not null;uniqueIndex:idx_comment_recipient"`
+	UserID      string    `gorm:"size:20;not null;uniqueIndex:idx_comment_recipient;index:idx_comment_user"`
+	Code        string    `gorm:"size:26;not null;uniqueIndex"`
+	Status      string    `gorm:"size:12;index:idx_comment_due"`
+	NextAt      time.Time `gorm:"index:idx_comment_due"`
+}
+
+func (TgCommentLink) TableName() string { return "telegram_comment_links" }
+
 func publishModels() []any {
-	return []any{&TgPublishCategory{}, &TgPublishTarget{}, &TgPublishTemplate{}, &TgPublishRule{}, &TgPublishSelection{}, &TgPublishTask{}, &TgPublishForward{}}
+	return []any{&TgPublishCategory{}, &TgPublishTarget{}, &TgPublishTemplate{}, &TgPublishRule{}, &TgPublishSelection{}, &TgPublishTask{}, &TgPublishForward{}, &TgCommentLink{}}
 }

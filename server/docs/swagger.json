@@ -12035,6 +12035,9 @@
                 "chatId": {
                     "type": "string"
                 },
+                "commentKeyword": {
+                    "type": "string"
+                },
                 "createdAt": {
                     "type": "string"
                 },
@@ -12151,6 +12154,9 @@
                 },
                 "botRecordId": {
                     "type": "integer"
+                },
+                "commentKeyword": {
+                    "type": "string"
                 },
                 "createdAt": {
                     "type": "string"
@@ -13195,6 +13201,10 @@
                         "type": "integer"
                     }
                 },
+                "commentKeyword": {
+                    "type": "string",
+                    "maxLength": 32
+                },
                 "description": {
                     "type": "string",
                     "maxLength": 1000
@@ -13383,6 +13393,10 @@
                 "botRecordId": {
                     "type": "integer"
                 },
+                "commentKeyword": {
+                    "type": "string",
+                    "maxLength": 32
+                },
                 "id": {
                     "type": "integer"
                 },
@@ -13396,7 +13410,8 @@
                     "enum": [
                         "media",
                         "video",
-                        "link"
+                        "link",
+                        "comment"
                     ]
                 },
                 "name": {
@@ -14146,6 +14161,9 @@
                     }
                 },
                 "chatId": {
+                    "type": "string"
+                },
+                "commentKeyword": {
                     "type": "string"
                 },
                 "discussion": {

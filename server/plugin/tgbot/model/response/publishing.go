@@ -28,6 +28,7 @@ type TgPublishMedia struct {
 	FileSize int64  `json:"fileSize"`
 }
 type TgPublishRoute struct {
+	CommentKeyword  string   `json:"commentKeyword"`
 	TargetID        uint     `json:"targetId"`
 	TargetTitle     string   `json:"targetTitle"`
 	ChatID          string   `json:"chatId"`

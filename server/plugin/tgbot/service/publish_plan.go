@@ -27,6 +27,7 @@ type publishPlan struct {
 	saved     model.TgPublishSelection
 	share     model.TgShare
 	url       string
+	username  string
 	receiver  bool
 	warehouse bool
 	// 只有新上传自动排队时才使用。手动选择目标不能触发自动分发。
@@ -115,7 +116,7 @@ func (p *publishPlan) loadContent(db *gorm.DB, content *request.TgPublishContent
 		v.Content = *content
 	case p.saved.ID != 0:
 		d := p.saved
-		v.Content = request.TgPublishContent{Title: d.Title, Description: d.Description, CategoryIDs: d.CategoryIDs, Direct: d.Direct, Caption: d.Caption, TargetIDs: d.TargetIDs}
+		v.Content = request.TgPublishContent{Title: d.Title, Description: d.Description, CategoryIDs: d.CategoryIDs, Direct: d.Direct, CommentKeyword: d.CommentKeyword, Caption: d.Caption, TargetIDs: d.TargetIDs}
 		// 编辑合集后已经删除的选择不再有效。保留仍然存在的选择，不自动换成其他文件。
 		v.Content.PhotoIDs = slices.DeleteFunc(slices.Clone(d.PhotoIDs), func(id uint) bool { return allowed[id] != "photo" })
 		v.Content.ReplyPhotoIDs = slices.DeleteFunc(slices.Clone(d.ReplyPhotoIDs), func(id uint) bool { return allowed[id] != "photo" })
@@ -127,6 +128,11 @@ func (p *publishPlan) loadContent(db *gorm.DB, content *request.TgPublishContent
 		v.Content.Direct = true
 	}
 	c := &v.Content
+	if !c.Direct {
+		c.CommentKeyword = ""
+	} else if c.CommentKeyword != "" && !publishCategoryPattern.MatchString(c.CommentKeyword) {
+		return errors.New("评论关键词仅支持 1 至 32 个文字、数字、下划线或短横线")
+	}
 	c.Title = strings.TrimSpace(c.Title)
 	c.Description = strings.TrimSpace(c.Description)
 	c.Caption = strings.TrimSpace(c.Caption)
@@ -186,6 +192,7 @@ func (p *publishPlan) loadAvailability(db *gorm.DB, automatic bool) error {
 		if db.Select("username").Where("id = ? AND owner_id = ?", r.BotRecordID, r.OwnerID).Take(&b).Error != nil {
 			return errStorage
 		}
+		p.username = b.Username
 		p.url = shareURL(b.Username, p.share.Code)
 	}
 	return nil
@@ -237,7 +244,7 @@ func (p *publishPlan) route(rule model.TgPublishRule, t model.TgPublishTarget, t
 		TargetID: t.ID, TargetTitle: t.Title, ChatID: t.ChatID,
 		DiscussionID: t.DiscussionID, DiscussionTitle: t.DiscussionTitle,
 		RuleID: rule.ID, Automatic: rule.Automatic, Categories: publishNames(p.preview.Categories, matched),
-		TemplateID: tpl.ID, TemplateName: tpl.Name, Mode: tpl.Mode,
+		TemplateID: tpl.ID, TemplateName: tpl.Name, Mode: tpl.Mode, CommentKeyword: tpl.CommentKeyword,
 		Protect: tpl.Protect, IntervalSeconds: tpl.IntervalSeconds,
 	}
 	limit := tpl.PhotoCount
@@ -272,7 +279,15 @@ func (p *publishPlan) route(rule model.TgPublishRule, t model.TgPublishTarget, t
 			r.Caption += "\n" + p.url
 		}
 	}
+	if tpl.Mode == "comment" {
+		needsLink = true
+		r.Caption += "\n\n在本帖下评论「" + tpl.CommentKeyword + "」，@" + p.username + " 会私发领取链接。首次使用请在评论后打开 Bot，点击启动。"
+	}
 	switch {
+	case tpl.Mode == "comment" && (t.DiscussionID == "" || t.Type != "channel"):
+		r.Blocked = "评论私发仅支持已绑定讨论组的频道"
+	case tpl.Mode == "comment" && (!publishCategoryPattern.MatchString(tpl.CommentKeyword) || strings.Contains(r.Caption, "{链接}") || commentSharePattern.MatchString(r.Caption)):
+		r.Blocked = "请检查评论关键词，主帖不能包含资源分享链接"
 	case used[t.ChatID] || used[t.DiscussionID]:
 		r.Blocked = "该目标或关联讨论组已有发布任务"
 	case !t.Enabled || !rule.Enabled:
@@ -346,6 +361,9 @@ func (p *publishPlan) buildRoutes(db *gorm.DB) error {
 		for _, t := range targets {
 			if t.Enabled {
 				tpl := model.TgPublishTemplate{Name: "直接发布", Mode: "media", Body: "{标题}\n{描述}", PhotoCount: 10, IntervalSeconds: 3, Protect: protect[t.ID]}
+				if v.Content.CommentKeyword != "" {
+					tpl.Mode, tpl.CommentKeyword = "comment", v.Content.CommentKeyword
+				}
 				v.Routes = append(v.Routes, p.route(model.TgPublishRule{Enabled: true}, t, tpl, v.Content.CategoryIDs, used))
 			}
 		}
@@ -410,7 +428,15 @@ func (p *publishPlan) prepare(db *gorm.DB, content *request.TgPublishContent) er
 		return !ok
 	})
 	// 确认时用服务端查询结果重新计算。浏览器不能直接指定群号、file_id 或文案快照。
-	raw, err := json.Marshal([]any{p.resource.ID, p.resource.UpdatedAt, p.saved.UpdatedAt, p.preview})
+	// 私发链接不在主帖文案里，仍要让分享变更使旧预览失效。
+	var privateURL string
+	for _, route := range p.preview.Routes {
+		if route.Mode == "comment" {
+			privateURL = p.url
+			break
+		}
+	}
+	raw, err := json.Marshal([]any{p.resource.ID, p.resource.UpdatedAt, p.saved.UpdatedAt, p.preview, privateURL})
 	if err != nil {
 		return errStorage
 	}
@@ -447,13 +473,13 @@ func (p *publishPlan) save(tx *gorm.DB) error {
 	d := model.TgPublishSelection{
 		ID: p.saved.ID, OwnerID: r.OwnerID, BotRecordID: r.BotRecordID, ResourceID: r.ID,
 		CategoryIDs: c.CategoryIDs, PhotoIDs: c.PhotoIDs, VideoIDs: c.VideoIDs,
-		Direct: c.Direct, Caption: c.Caption, ReplyPhotoIDs: c.ReplyPhotoIDs, TargetIDs: c.TargetIDs,
+		Direct: c.Direct, CommentKeyword: c.CommentKeyword, Caption: c.Caption, ReplyPhotoIDs: c.ReplyPhotoIDs, TargetIDs: c.TargetIDs,
 		Title: c.Title, Description: c.Description,
 	}
 	if d.ID == 0 {
 		return fileResult(tx.Create(&d).Error)
 	}
-	return mutationResult(publishScope(tx.Model(&d), r.OwnerID, r.BotRecordID).Select("CategoryIDs", "PhotoIDs", "ReplyPhotoIDs", "VideoIDs", "Title", "Description", "Direct", "Caption", "TargetIDs", "UpdatedAt").Updates(&d))
+	return mutationResult(publishScope(tx.Model(&d), r.OwnerID, r.BotRecordID).Select("CategoryIDs", "PhotoIDs", "ReplyPhotoIDs", "VideoIDs", "Title", "Description", "Direct", "CommentKeyword", "Caption", "TargetIDs", "UpdatedAt").Updates(&d))
 }
 func (p *publishPlan) enqueue(tx *gorm.DB, ids []uint, at time.Time, auto bool) error {
 	r := p.resource
@@ -477,7 +503,7 @@ func (p *publishPlan) enqueue(tx *gorm.DB, ids []uint, at time.Time, auto bool) 
 			RuleID: d.RuleID, TemplateID: d.TemplateID, TemplateName: d.TemplateName, Categories: d.Categories,
 			PhotoIDs: d.PhotoIDs, ReplyPhotoIDs: d.ReplyPhotoIDs, VideoIDs: d.VideoIDs, Caption: d.Caption, Protect: d.Protect,
 			ReplyBatches: d.ReplyBatches,
-			Mode:         d.Mode, IntervalSeconds: d.IntervalSeconds, Automatic: auto,
+			Mode:         d.Mode, CommentKeyword: d.CommentKeyword, IntervalSeconds: d.IntervalSeconds, Automatic: auto,
 			DedupeKey: &key, Status: "queued", NextAt: at, ScheduledAt: at,
 		}
 		if auto {
@@ -485,7 +511,7 @@ func (p *publishPlan) enqueue(tx *gorm.DB, ids []uint, at time.Time, auto bool) 
 				return err
 			}
 		}
-		if p.url != "" && strings.Contains(d.Caption, p.url) {
+		if p.url != "" && (d.Mode == "comment" || strings.Contains(d.Caption, p.url)) {
 			task.ShareID = p.share.ID
 			task.ShareURL = p.url
 		}

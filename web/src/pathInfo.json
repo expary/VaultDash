@@ -97,6 +97,7 @@
   "/src/plugin/tgbot/components/bot-groups.vue": "BotGroups",
   "/src/plugin/tgbot/components/chat-label.vue": "TgChatLabel",
   "/src/plugin/tgbot/components/chat-select.vue": "TgChatSelect",
+  "/src/plugin/tgbot/components/comment-keyword.vue": "CommentKeyword",
   "/src/plugin/tgbot/components/file-kind.vue": "TgFileKind",
   "/src/plugin/tgbot/components/file-list.vue": "TgFileList",
   "/src/plugin/tgbot/components/group-avatar.vue": "TgGroupAvatar",

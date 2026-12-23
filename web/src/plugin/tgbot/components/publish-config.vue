@@ -57,7 +57,7 @@
   const props = defineProps({ section: String, title: String })
   const list = ref(), detail = ref(), editor = ref(), busy = ref(false)
   const selected = useDetailRow(list)
-  const modes = { media: '图文混排', video: '回复视频', link: '分享链接' }
+  const modes = { media: '图文混排', video: '回复视频', link: '分享链接', comment: '评论私发' }
   const config = {
     categories: {
       list: api.getTgPublishCategoryList, save: api.saveTgPublishCategory, remove: api.deleteTgPublishCategory, icon: CollectionTag,
@@ -108,7 +108,8 @@
       row.categories && ['订阅分类', row.allCategories ? '全部分类（含以后新增的分类）' : kind(row, bot), 'wide'], !row.discussionId && [metricLabel, metric(row)], row.body && ['文案', row.body, 'wide'],
       plan(row) && ['定时定量', plan(row) + '。每个合集的图文计 1 帖，随帖回复不计数。', 'wide'],
       row.body && ['发布方式', modes[row.mode]], row.mode === 'media' && ['回复图片', '主帖超出的图片和指定回复的图片'],
-      row.body && ['回复视频', row.mode === 'link' ? '只发链接' : row.videoLimit ? '前 ' + row.videoLimit + ' 个' : '全部所选视频'],
+      row.mode === 'comment' && ['评论关键词', row.commentKeyword],
+      row.body && row.mode !== 'comment' && ['回复视频', row.mode === 'link' ? '只发链接' : row.videoLimit ? '前 ' + row.videoLimit + ' 个' : '全部所选视频'],
       row.body && ['发送间隔', row.intervalSeconds + ' 秒'], row.body && ['内容保护', row.protect ? '已开启' : '已关闭'],
       ['更新时间', fileDate(row.updatedAt)]
     ])

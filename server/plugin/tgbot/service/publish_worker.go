@@ -35,7 +35,7 @@ func (s *TgBotService) recordPublishForward(ctx context.Context, bot model.TgBot
 	// 只接受已确认主帖，或主帖请求发出后、响应落库前的事件。乱序时也按完整键匹配。
 	var n int64
 	err := publishScope(db.Model(&model.TgPublishTask{}), bot.OwnerID, bot.ID).
-		Where("chat_id = ? AND discussion_id = ? AND mode IN ? AND reply_id = 0", f.ChannelID, f.DiscussionID, []string{"video", "media"}).
+		Where("chat_id = ? AND discussion_id = ? AND mode IN ? AND reply_id = 0", f.ChannelID, f.DiscussionID, []string{"video", "media", "comment"}).
 		Where("(post_id = ? AND status IN ?) OR (post_id = 0 AND pending_receipt = ? AND status IN ?)", f.PostID, []string{"waiting", "queued", "sending", "failed"}, true, []string{"sending", "uncertain"}).Count(&n).Error
 	if err != nil || n == 0 {
 		return fileResult(err)
@@ -67,6 +67,7 @@ func (s *TgBotService) RunPublishTasks(ctx context.Context) {
 		now := time.Now().UTC()
 		if now.After(cleanup) {
 			s.db.WithContext(ctx).Where("created_at < ?", now.Add(-7*24*time.Hour)).Delete(&model.TgPublishForward{})
+			s.db.WithContext(ctx).Where("created_at <= ?", now.Add(-commentLifetime)).Delete(&model.TgCommentLink{})
 			cleanup = now.Add(time.Hour)
 		}
 		if len(slots) < cap(slots) {
@@ -194,7 +195,7 @@ func publishAdvance(t *model.TgPublishTask, id int64, now time.Time) error {
 		t.PostedAt = &now
 		if t.DiscussionID == "" {
 			t.ReplyID = id
-		} else if len(t.ReplyPhotoIDs)+len(t.VideoIDs) > 0 {
+		} else if t.Mode == "comment" || len(t.ReplyPhotoIDs)+len(t.VideoIDs) > 0 {
 			t.WaitSince = &now
 			t.Status = "waiting"
 		}
@@ -206,7 +207,7 @@ func publishAdvance(t *model.TgPublishTask, id int64, now time.Time) error {
 		t.SentPhotos += photos
 		t.SentVideos += len(ids) - photos
 	}
-	if t.SentPhotos == len(t.ReplyPhotoIDs) && t.SentVideos == len(t.VideoIDs) {
+	if t.Status != "waiting" && t.SentPhotos == len(t.ReplyPhotoIDs) && t.SentVideos == len(t.VideoIDs) {
 		t.Status = "success"
 	}
 	return nil
@@ -345,6 +346,12 @@ func (s *TgBotService) processPublish(ctx context.Context, t model.TgPublishTask
 		return false
 	}
 	if !receiverReady(s.db.WithContext(ctx)) || !s.resolvePublishForward(ctx, &t) {
+		return
+	}
+	// 评论私发只需要拿到对应讨论组根消息，不向讨论组发送任何内容。
+	if t.Mode == "comment" && t.PostID > 0 {
+		t.Status, t.LastError = "success", ""
+		s.finishPublish(t, false)
 		return
 	}
 	work, cancel := context.WithCancel(ctx)

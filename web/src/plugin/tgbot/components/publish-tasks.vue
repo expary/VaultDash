@@ -69,6 +69,7 @@
     return states[row.status]
   }
   function progress(row) {
+    if (row.mode === 'comment') return '评论私发'
     if (row.mode === 'link') return '分享链接'
     const { sent, total } = replyProgress(row)
     return total ? sent + ' / ' + total + ' 次回复' : '仅图文主帖'
@@ -83,7 +84,7 @@
       ['发布目标', row.chatId], row.discussionId && ['讨论组', row.discussionId],
       !!row.categories?.length && ['命中分类', row.categories.join('、'), 'wide'], ['发布模板', row.templateName], ['来源', row.automatic ? '自动发布' : '人工确认'],
       ['主帖图片', row.photoIds.length + ' 张'], ['主帖 ID', row.postId || '—'], !!(pictures || videos) && ['回复位置 ID', row.replyId || '—'],
-      ['回复进度', progress(row)], !!(pictures || videos) && ['回复形式', replyFormat(row)],
+      row.mode === 'comment' && ['评论关键词', row.commentKeyword], ['回复进度', progress(row)], !!(pictures || videos) && ['回复形式', replyFormat(row)],
       !!pictures && ['已发图片', (row.sentPhotos || 0) + ' / ' + pictures + ' 张'], !!videos && ['已发视频', (row.sentVideos || 0) + ' / ' + videos + ' 个'],
       row.status === 'uncertain' && ['待核对内容', pendingMessage(row), 'wide'],
       ['发布文案', row.caption, 'wide'], ['计划时间', taskDate(row, row.scheduledAt)],

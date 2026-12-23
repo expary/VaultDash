@@ -12047,6 +12047,9 @@ const docTemplate = `{
                 "chatId": {
                     "type": "string"
                 },
+                "commentKeyword": {
+                    "type": "string"
+                },
                 "createdAt": {
                     "type": "string"
                 },
@@ -12163,6 +12166,9 @@ const docTemplate = `{
                 },
                 "botRecordId": {
                     "type": "integer"
+                },
+                "commentKeyword": {
+                    "type": "string"
                 },
                 "createdAt": {
                     "type": "string"
@@ -13207,6 +13213,10 @@ const docTemplate = `{
                         "type": "integer"
                     }
                 },
+                "commentKeyword": {
+                    "type": "string",
+                    "maxLength": 32
+                },
                 "description": {
                     "type": "string",
                     "maxLength": 1000
@@ -13395,6 +13405,10 @@ const docTemplate = `{
                 "botRecordId": {
                     "type": "integer"
                 },
+                "commentKeyword": {
+                    "type": "string",
+                    "maxLength": 32
+                },
                 "id": {
                     "type": "integer"
                 },
@@ -13408,7 +13422,8 @@ const docTemplate = `{
                     "enum": [
                         "media",
                         "video",
-                        "link"
+                        "link",
+                        "comment"
                     ]
                 },
                 "name": {
@@ -14158,6 +14173,9 @@ const docTemplate = `{
                     }
                 },
                 "chatId": {
+                    "type": "string"
+                },
+                "commentKeyword": {
                     "type": "string"
                 },
                 "discussion": {

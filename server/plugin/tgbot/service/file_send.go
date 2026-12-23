@@ -209,7 +209,11 @@ func (s *TgBotService) waitForRecipient(ctx context.Context, token string, a fil
 	if err := storeFileProgress(db, j); err != nil {
 		return err
 	}
-	keys := fileKeys{{fileAction(button, fmt.Sprintf("out:next:%s:%d", j.LinkCode, j.ID))}}
+	entry := j.EntryCode
+	if entry == "" {
+		entry = j.LinkCode
+	}
+	keys := fileKeys{{fileAction(button, fmt.Sprintf("out:next:%s:%d", entry, j.ID))}}
 	id := s.fileNotice(ctx, token, j.UserID, 0, fileSummary(a.Resource, "共")+"\n"+label, keys)
 	if id != 0 {
 		return fileResult(db.Model(j).UpdateColumn("notice_id", id).Error)

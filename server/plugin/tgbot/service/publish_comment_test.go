@@ -1,0 +1,298 @@
+package service
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
+	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model/request"
+	"github.com/stretchr/testify/require"
+)
+
+func commentPublisher(t *testing.T) (*publishFixture, model.TgPublishTask) {
+	t.Helper()
+	f := newPublisher(t)
+	target := f.target("-201", true)
+	ctx, db := t.Context(), f.s.db
+	tpl := request.TgPublishTemplateReq{ID: f.tpl.ID, BotRecordID: f.bot.ID, Name: "评论领取", Body: "{标题}", Mode: "comment", PhotoCount: 2, IntervalSeconds: 3, CommentKeyword: "领取"}
+	require.NoError(t, f.s.SaveTgPublishTemplate(ctx, 10, tpl))
+	require.NotEmpty(t, f.plan().Routes[0].Blocked)
+	share, err := createDefaultShare(db, f.cfg, f.r.ID)
+	require.NoError(t, err)
+	route := f.plan().Routes[0]
+	require.Empty(t, route.Blocked)
+	require.Contains(t, route.Caption, "评论「领取」")
+	require.Contains(t, route.Caption, "@demo_files_bot")
+	require.NotContains(t, route.Caption, share.Code)
+	require.Empty(t, route.ReplyBatches)
+	require.NoError(t, prepareNewPublish(db, f.r, f.cats, true, nil))
+	posted := f.step(target.ID)
+	require.Equal(t, "waiting", posted.Status)
+	require.Equal(t, share.ID, posted.ShareID)
+	require.Equal(t, "领取", posted.CommentKeyword)
+	require.NoError(t, f.s.recordPublishForward(ctx, f.bot, f.forward(-202, posted.PostID, 752)))
+	f.calls = nil
+	f.payloads = nil
+	return f, posted
+}
+
+func (f *publishFixture) comment(id, user int64, word string) fileUpdate {
+	u := f.message(id, word)
+	u.Message.From.ID = user
+	u.Message.Chat.ID = -202
+	u.Message.ThreadID = 752
+	return u
+}
+
+func (f *publishFixture) commentBatch(updates ...fileUpdate) {
+	f.t.Helper()
+	var batch []json.RawMessage
+	for _, u := range updates {
+		b, err := json.Marshal(u)
+		require.NoError(f.t, err)
+		batch = append(batch, b)
+	}
+	require.NoError(f.t, f.s.processFileBatch(f.t.Context(), f.bot, &f.cfg, mockToken, batch))
+}
+
+func TestCommentPrivateRecipient(t *testing.T) {
+	f, task := commentPublisher(t)
+	ctx, db := t.Context(), f.s.db
+	first := f.comment(801, 900, " 领取 ")
+	first.Message.ThreadID = 0
+	first.Message.ReplyTo = f.forward(-202, task.PostID, 752)
+	f.commentBatch(first) // 先于发布线程核对回执
+	require.Equal(t, "success", f.step(task.TargetID).Status)
+	require.EqualValues(t, 752, f.task(task.TargetID).ReplyID)
+	require.NoError(t, db.Where("bot_record_id = ?", f.bot.ID).Delete(&model.TgPublishForward{}).Error)
+	f.commentBatch(first, f.comment(802, 900, "领取"), f.comment(803, 901, "领取"))
+	var links []model.TgCommentLink
+	require.NoError(t, db.Order("id").Find(&links).Error)
+	require.Len(t, links, 2)
+	require.Empty(t, f.calls)
+	for range 3 {
+		f.s.sendCommentLink(ctx, f.bot, f.cfg, mockToken, make(fileDeliveryPace))
+	}
+	require.Equal(t, []string{"sendMessage", "sendMessage"}, f.calls)
+	for i, link := range links {
+		require.Equal(t, link.UserID, f.payloads[i]["chat_id"])
+		text := f.payloads[i]["text"].(string)
+		require.Contains(t, text, shareURL(f.bot.Username, link.Code))
+		require.NotContains(t, text, "R_")
+	}
+	lookup := "/start " + links[0].Code
+	f.commentBatch(f.privateMessage(804, 901, lookup))
+	require.Contains(t, f.payloads[2]["text"], errShareUnavailable.Error())
+	f.commentBatch(f.privateMessage(805, 900, lookup))
+	var jobs []model.TgDelivery
+	require.NoError(t, db.Find(&jobs).Error)
+	require.Len(t, jobs, 1)
+	require.Equal(t, "900", jobs[0].UserID)
+	require.Equal(t, task.ShareID, jobs[0].ShareID)
+	require.Equal(t, links[0].Code, jobs[0].EntryCode)
+	require.Equal(t, task.ShareURL, shareURL(f.bot.Username, jobs[0].LinkCode))
+}
+
+func TestCommentRejectUnrelatedMessages(t *testing.T) {
+	f, task := commentPublisher(t)
+	require.Equal(t, "success", f.step(task.TargetID).Status)
+	ctx := t.Context()
+	for _, change := range []func(*fileMessage){
+		func(m *fileMessage) { m.Chat.ID = -203 }, func(m *fileMessage) { m.ThreadID = 0 }, func(m *fileMessage) { m.ThreadID = 750 },
+		func(m *fileMessage) { m.Text = "想要领取" }, func(m *fileMessage) { m.From.IsBot = true }, func(m *fileMessage) { m.SenderChat = &groupChat{ID: -201} },
+		func(m *fileMessage) { m.ForwardOrigin = f.forward(-202, task.PostID, 752).ForwardOrigin }, func(m *fileMessage) { m.ForwardDate = 10 },
+		func(m *fileMessage) { m.ReplyTo = f.forward(-202, task.PostID+1, 752) }, func(m *fileMessage) { m.ReplyTo = f.forward(-202, task.PostID, 753) },
+	} {
+		u := f.comment(810, 900, "领取")
+		change(u.Message)
+		handled, err := f.s.handlePublishComment(ctx, f.bot, u)
+		require.NoError(t, err)
+		require.False(t, handled)
+	}
+	otherOwner, otherBot := f.bot, f.bot
+	otherOwner.OwnerID++
+	otherBot.ID++
+	for _, bot := range []model.TgBot{otherOwner, otherBot} {
+		handled, err := f.s.handlePublishComment(ctx, bot, f.comment(820, 900, "领取"))
+		require.NoError(t, err)
+		require.False(t, handled)
+	}
+	require.Empty(t, f.calls)
+}
+
+func TestCommentFirstStartAndRateLimit(t *testing.T) {
+	f, task := commentPublisher(t)
+	ctx, db := t.Context(), f.s.db
+	require.Equal(t, "success", f.step(task.TargetID).Status)
+	f.send = func(method string, p map[string]any) (int, string) {
+		require.Equal(t, "sendMessage", method)
+		require.Equal(t, "900", p["chat_id"])
+		switch len(f.calls) {
+		case 1:
+			return 403, `{"ok":false,"error_code":403}`
+		case 2:
+			return 429, `{"ok":false,"error_code":429,"parameters":{"retry_after":7}}`
+		}
+		return 200, `{"ok":true,"result":{"message_id":90}}`
+	}
+	f.commentBatch(f.comment(801, 900, "领取"))
+	send := func() time.Duration { return f.s.sendCommentLink(ctx, f.bot, f.cfg, mockToken, make(fileDeliveryPace)) }
+	send()
+	send()
+	require.Len(t, f.calls, 1)
+	resumed, err := resumeCommentLinks(db, f.bot, "901")
+	require.NoError(t, err)
+	require.False(t, resumed)
+	f.commentBatch(f.privateMessage(802, 900, "/start"))
+	require.Equal(t, 7*time.Second, send())
+	send()
+	require.Len(t, f.calls, 2)
+	var link model.TgCommentLink
+	require.NoError(t, db.First(&link).Error)
+	require.True(t, link.NextAt.After(time.Now()))
+	require.NoError(t, db.Model(&link).UpdateColumn("next_at", time.Now().UTC()).Error)
+	send()
+	require.Len(t, f.calls, 3)
+	require.True(t, strings.HasSuffix(f.payloads[2]["text"].(string), link.Code))
+	resumed, err = resumeCommentLinks(db, f.bot, "900")
+	require.NoError(t, err)
+	require.False(t, resumed)
+	require.NoError(t, db.Model(&link).UpdateColumn("created_at", time.Now().Add(-25*time.Hour)).Error)
+	_, err = accessCommentLink(db, f.bot, "900", link.Code)
+	require.ErrorIs(t, err, errShareUnavailable)
+	f.commentBatch(f.comment(803, 900, "领取"))
+	send()
+	require.Len(t, f.calls, 4)
+	require.NotContains(t, f.payloads[3]["text"], link.Code)
+}
+
+func TestCommentDirectAndPreview(t *testing.T) {
+	f := newPublisher(t)
+	ctx, db := t.Context(), f.s.db
+	channel := f.target("-201", false)
+	f.target("-300", false)
+	share, err := createDefaultShare(db, f.cfg, f.r.ID)
+	require.NoError(t, err)
+	content := f.plan().Content
+	content.Direct = true
+	content.CommentKeyword = "123"
+	content.TargetIDs = []uint{channel.ID}
+	content.Caption = "本周资料"
+	preview := func() request.TgPublishSaveReq {
+		plan, e := f.s.PreviewTgPublish(ctx, 10, request.TgPublishPreviewReq{ResourceID: f.r.ID, Content: &content})
+		require.NoError(t, e)
+		require.Len(t, plan.Routes, 2)
+		require.NotEmpty(t, plan.Routes[1].Blocked)
+		require.Empty(t, plan.Routes[0].VideoIDs)
+		require.Empty(t, plan.Routes[0].ReplyPhotoIDs)
+		require.Contains(t, plan.Routes[0].Caption, "评论「123」")
+		return request.TgPublishSaveReq{ResourceID: f.r.ID, Content: &plan.Content, Version: plan.Version}
+	}
+	require.NoError(t, f.s.SaveTgPublishSelection(ctx, 10, preview()))
+	require.Equal(t, "123", f.plan().Content.CommentKeyword)
+	before := preview()
+	require.NoError(t, db.Model(&share).Update("code", randomFileCode()).Error)
+	require.ErrorIs(t, f.s.SubmitTgPublish(ctx, 10, request.TgPublishSubmitReq{TgPublishSaveReq: before, TargetIDs: content.TargetIDs}), errPublishChanged)
+	content.Caption = shareURL(f.bot.Username, share.Code)
+	require.Empty(t, preview().Content.TargetIDs)
+	content.Caption = "主帖"
+	require.NoError(t, f.s.SubmitTgPublish(ctx, 10, request.TgPublishSubmitReq{TgPublishSaveReq: preview(), TargetIDs: content.TargetIDs}))
+	require.Equal(t, "comment", f.task(channel.ID).Mode)
+	require.NotZero(t, f.task(channel.ID).ShareID)
+	for _, word := range []string{"", "/start", "两 行", strings.Repeat("1", 33)} {
+		tpl := request.TgPublishTemplateReq{BotRecordID: f.bot.ID, Name: "私发", Body: "{标题}", Mode: "comment", PhotoCount: 2, IntervalSeconds: 3, CommentKeyword: word}
+		require.Error(t, f.s.SaveTgPublishTemplate(ctx, 10, tpl))
+	}
+}
+
+func TestCommentEarlyAndPaused(t *testing.T) {
+	f, task := commentPublisher(t)
+	ctx, db := t.Context(), f.s.db
+	require.NoError(t, db.Model(&task).UpdateColumns(map[string]any{"status": "sending", "pending_receipt": true, "post_id": 0}).Error)
+	require.NoError(t, f.s.recordPublishForward(ctx, f.bot, f.forward(-202, 999, 765)))
+	other := f.comment(801, 901, "领取")
+	other.Message.ThreadID = 765
+	f.commentBatch(f.comment(800, 900, "领取"), other)
+	send := func() { f.s.sendCommentLink(ctx, f.bot, f.cfg, mockToken, make(fileDeliveryPace)) }
+	send()
+	require.Empty(t, f.calls)
+	require.NoError(t, db.Model(&task).UpdateColumns(map[string]any{"status": "waiting", "pending_receipt": false, "post_id": 501}).Error)
+	require.NoError(t, db.Model(&model.TgCommentLink{}).Where("task_id = ?", task.ID).UpdateColumn("next_at", time.Now()).Error)
+	send()
+	send()
+	require.Len(t, f.calls, 1)
+	require.Equal(t, "900", f.payloads[0]["chat_id"])
+	f.commentBatch(f.comment(802, 902, "领取"))
+	require.NoError(t, db.Model(&model.TgShare{}).Where("id = ?", task.ShareID).Update("enabled", false).Error)
+	send()
+	require.Len(t, f.calls, 1)
+	var link model.TgCommentLink
+	require.NoError(t, db.Where("user_id = ?", "900").Take(&link).Error)
+	_, err := accessCommentLink(db, f.bot, "900", link.Code)
+	require.ErrorIs(t, err, errShareUnavailable)
+}
+
+func TestCommentSameKeywordDifferentPosts(t *testing.T) {
+	f, first := commentPublisher(t)
+	ctx, db := t.Context(), f.s.db
+	require.Equal(t, "success", f.step(first.TargetID).Status)
+	other := f.r
+	other.ID, other.Title = 0, "第二个合集"
+	require.NoError(t, db.Create(&other).Error)
+	share, err := createDefaultShare(db, f.cfg, other.ID)
+	require.NoError(t, err)
+	second := f.task(first.TargetID)
+	second.ID, second.DedupeKey, second.PostID, second.ReplyID = 0, nil, 509, 770
+	second.ResourceID, second.ShareID, second.ShareURL = other.ID, share.ID, shareURL(f.bot.Username, share.Code)
+	require.NoError(t, db.Create(&second).Error)
+	another := f.comment(802, 900, "领取")
+	another.Message.ThreadID = 770
+	f.commentBatch(f.comment(801, 900, "领取"), another)
+	for _, id := range []uint{first.ResourceID, other.ID} {
+		f.s.sendCommentLink(ctx, f.bot, f.cfg, mockToken, make(fileDeliveryPace))
+		_, entry, ok := strings.Cut(f.payloads[len(f.payloads)-1]["text"].(string), "?start=")
+		require.True(t, ok)
+		access, err := accessCommentLink(db, f.bot, "900", entry)
+		require.NoError(t, err)
+		require.Equal(t, id, access.Resource.ID)
+	}
+}
+
+func TestCommentRecipientButtons(t *testing.T) {
+	for _, mode := range []string{"catalog", "page"} {
+		t.Run(mode, func(t *testing.T) {
+			f, task := commentPublisher(t)
+			ctx, db := t.Context(), f.s.db
+			require.Equal(t, "success", f.step(task.TargetID).Status)
+			require.NoError(t, db.Model(&model.TgShare{}).Where("id = ?", task.ShareID).Update("mode", mode).Error)
+			f.commentBatch(f.comment(801, 900, "领取"))
+			f.s.sendCommentLink(ctx, f.bot, f.cfg, mockToken, make(fileDeliveryPace))
+			var link model.TgCommentLink
+			require.NoError(t, db.First(&link).Error)
+			f.start(802, 900, link.Code)
+			var notice int64 = 1002
+			if mode == "page" {
+				job := f.job()
+				a, err := accessCommentLink(db, f.bot, job.UserID, link.Code)
+				require.NoError(t, err)
+				require.NoError(t, f.s.pauseFilePage(ctx, mockToken, a, &job))
+				notice = f.job().NoticeID
+			}
+			keys := f.payloads[len(f.calls)-1]["reply_markup"].(map[string]any)["inline_keyboard"].([]any)
+			action := keys[0].([]any)[0].(map[string]any)["callback_data"].(string)
+			require.Contains(t, action, link.Code)
+			require.NotContains(t, action, "R_")
+			f.callback(803, 901, notice, action)
+			require.Equal(t, errShareUnavailable.Error(), f.payloads[len(f.calls)-1]["text"])
+			f.callback(804, 900, notice, action)
+			job := f.job()
+			require.Equal(t, "900", job.UserID)
+			require.Equal(t, link.Code, job.EntryCode)
+			require.Equal(t, "queued", job.Status)
+			require.False(t, job.Waiting)
+			require.Equal(t, task.ShareURL, shareURL(f.bot.Username, job.LinkCode))
+		})
+	}
+}

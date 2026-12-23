@@ -24,19 +24,22 @@
             <el-radio-button value="media">图文混排</el-radio-button>
             <el-radio-button value="video">回复视频</el-radio-button>
             <el-radio-button value="link">分享链接</el-radio-button>
+            <el-radio-button value="comment">评论私发</el-radio-button>
           </el-radio-group>
           <small v-if="form.mode === 'media'">可只发图文。超出主帖上限的图片、指定回复的图片和视频按入库顺序跟帖。同一相册的图片和视频一起发，单条仍单发。</small>
           <small v-if="form.mode === 'video'">主帖下仅回复视频，至少需要一个视频。所选视频保留入库时的顺序和分组。</small>
         </el-form-item>
+        <CommentKeyword v-if="form.mode === 'comment'" v-model="form.commentKeyword" />
         <el-form-item label="主帖文案" required>
           <el-input v-model="form.body" type="textarea" :rows="4" maxlength="1024" show-word-limit />
-          <div class="variables"><el-button v-for="tag in tags" :key="tag" link type="primary" @click="form.body += tag">{{ tag }}</el-button></div>
+          <div class="variables"><el-button v-for="tag in availableTags" :key="tag" link type="primary" @click="form.body += tag">{{ tag }}</el-button></div>
         </el-form-item>
         <p>用 {纯标题} 可隐藏标题中已识别的分类标签，保留其他文字。</p>
         <p v-if="form.mode === 'link'">文案需要包含 {链接}。使用合集最近创建且可领取的分享链接，不会在下方回复视频。</p>
+        <p v-if="form.mode === 'comment' && form.body.includes('{链接}')" class="tg-file-danger" role="alert">请从主帖文案中删除 {链接}，避免公开分享。</p>
         <div class="limits">
           <el-form-item label="主帖图片上限"><el-input-number v-model="form.photoCount" :min="1" :max="10" :precision="0" /></el-form-item>
-          <el-form-item v-if="form.mode !== 'link'" label="视频上限，0 为全部"><el-input-number v-model="form.videoLimit" :min="0" :max="1000" :precision="0" /></el-form-item>
+          <el-form-item v-if="['media', 'video'].includes(form.mode)" label="视频上限，0 为全部"><el-input-number v-model="form.videoLimit" :min="0" :max="1000" :precision="0" /></el-form-item>
           <el-form-item label="发送间隔（秒）"><el-input-number v-model="form.intervalSeconds" :min="1" :max="3600" :precision="0" /></el-form-item>
         </div>
         <el-checkbox v-model="form.protect">开启 Telegram 内容保护</el-checkbox>
@@ -57,6 +60,7 @@
             <el-option v-for="opt in templates" :key="opt.ID" :label="opt.name" :value="opt.ID" />
           </el-select>
         </el-form-item>
+        <p v-if="commentRule" :class="{ 'tg-file-danger': invalidTarget }">{{ invalidTarget ? '评论私发仅支持已绑定讨论组的频道。' : replyHint }}</p>
         <el-form-item label="发布时机">
           <el-radio-group v-model="timing" class="rule-timing">
             <el-radio-button value="manual">人工确认</el-radio-button>
@@ -93,6 +97,8 @@
 </template>
 
 <script setup>
+  import CommentKeyword from './comment-keyword.vue'
+  import { validCommentKeyword } from '../utils/publish-replies'
   import { computed, ref } from 'vue'
   import { ElMessage } from 'element-plus'
   import { Delete, Plus } from '@element-plus/icons-vue'
@@ -112,29 +118,34 @@
   const form = ref({})
   const timing = ref('manual'), slots = ref([])
   const invalidSchedule = computed(() => timing.value === 'daily' && scheduleError(slots.value))
+  const commentRule = computed(() => templates.value.find(t => t.ID === form.value.templateId)?.mode === 'comment')
+  const invalidTarget = computed(() => commentRule.value && form.value.targetId && !targets.value.find(t => t.ID === form.value.targetId)?.discussionId)
   const replyHint = computed(() => {
     const template = templates.value.find(t => t.ID === form.value.templateId)
+    if (commentRule.value) return '在本帖下评论「' + template.commentKeyword + '」后，Bot 私发本人专属链接。'
     if (template?.mode === 'link') return '当前模板只附分享链接。'
     const limit = template?.videoLimit
     const media = template?.mode === 'media' ? '图片和视频' : '视频'
     return media + '按入库顺序和分组回复，不占主帖数。' + (limit ? '当前模板只发前 ' + limit + ' 个视频，视频上限设为 0 可发全部。' : '视频上限为 0 时回复全部所选视频。')
   })
   const tags = ['{标题}', '{纯标题}', '{描述}', '{分类}', '{主图数}', '{回复图片数}', '{视频数}', '{大小}', '{链接}']
+  const availableTags = computed(() => form.value.mode === 'comment' ? tags.filter(t => t !== '{链接}') : tags)
   let seq = 0
   const valid = computed(() => {
     const f = form.value
     if (!f.botRecordId) return false
     if (props.section === 'targets') return !!f.chatId && groups.value.some(g => g.chatId === f.chatId)
-    if (props.section === 'rules') return !!(targets.value.some(t => t.ID === f.targetId) && (f.allCategories || f.categoryIds?.length) && f.templateId && !invalidSchedule.value)
+    if (props.section === 'rules') return !!(targets.value.some(t => t.ID === f.targetId) && (f.allCategories || f.categoryIds?.length) && f.templateId && !invalidTarget.value && !invalidSchedule.value)
+    if (f.mode === 'comment' && (!validCommentKeyword(f.commentKeyword) || f.body?.includes('{链接}'))) return false
     if (props.section === 'templates') return !!(f.name && f.body?.trim() && f.photoCount && f.intervalSeconds && (f.mode !== 'link' || f.body.includes('{链接}')))
     return !!f.name
   })
   function open(options, row) {
     if (!options?.length) return ElMessage.warning('请先添加 Bot，或稍后重试')
     bots.value = options
-    form.value = row ? { ...row, id: row.ID, categoryIds: [...(row.categoryIds || [])] } : {
+    form.value = row ? { ...row, id: row.ID, commentKeyword: row.commentKeyword || '领取', categoryIds: [...(row.categoryIds || [])] } : {
       botRecordId: options.length === 1 ? options[0].ID : undefined, name: '', enabled: true, automatic: false, allCategories: false, categoryIds: [],
-      mode: 'media', body: '{标题}\n{描述}', photoCount: 3, videoLimit: 0, intervalSeconds: 3, protect: true
+      mode: 'media', commentKeyword: '领取', body: '{标题}\n{描述}', photoCount: 3, videoLimit: 0, intervalSeconds: 3, protect: true
     }
     if (props.section === 'rules') {
       timing.value = !row?.automatic ? 'manual' : row.schedule?.length ? 'daily' : 'immediate'
@@ -186,6 +197,7 @@
     saving.value = true
     try {
       const f = { ...form.value }
+      if (f.mode !== 'comment') delete f.commentKeyword
       if (props.section === 'rules') {
         f.automatic = timing.value !== 'manual'
         f.schedule = timing.value === 'daily' ? [...slots.value].sort((a, b) => a.time.localeCompare(b.time)) : []
@@ -221,7 +233,9 @@
   .publish-form .el-checkbox { display: flex; white-space: normal; height: auto; min-height: 32px }
   .rule-form .el-form-item { margin-bottom: 10px }
   .rule-timing :deep(.el-radio-button__inner) { padding-inline: clamp(8px, 3vw, 16px) }
-  .template-mode { margin-bottom: 6px }
+  .template-mode { margin-bottom: 6px; display: grid; grid-template-columns: repeat(4, 1fr); width: 100% }
+  .template-mode :deep(.el-radio-button .el-radio-button__inner) { width: 100%; padding-inline: 2px; font-size: clamp(12px, 3.2vw, 14px) }
+  .publish-form p.tg-file-danger { color: var(--el-color-danger) }
   .rule-timing :deep(.el-radio-button.is-active .el-radio-button__inner) { color: var(--mg-panel); background-color: var(--mg-accent); border-color: var(--mg-accent) }
   .schedule { margin-bottom: 10px; padding: 10px; background: var(--mg-subtle); border-radius: var(--mg-radius) }
   .slot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 26px; align-items: center; gap: 6px; margin-bottom: 6px }

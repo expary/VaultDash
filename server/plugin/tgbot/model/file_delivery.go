@@ -22,6 +22,7 @@ type TgDelivery struct {
 	LastError   string    `gorm:"size:200" json:"lastError"`
 
 	// LinkCode 用于使重置前的旧任务失效。NextAt 也是发送中的租约到期时间。
+	EntryCode      string    `gorm:"size:64" json:"-"` // 继续领取按钮沿用评论人的入口，避免公开原分享码。
 	LinkCode       string    `gorm:"size:64;not null" json:"-"`
 	UpdateID       int64     `gorm:"not null;uniqueIndex:idx_delivery_update" json:"-"`
 	ItemIDs        []uint    `gorm:"serializer:json" json:"-"`

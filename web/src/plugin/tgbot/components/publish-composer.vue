@@ -10,12 +10,14 @@
         <h3>{{ bot }} · 合集 #{{ resourceId }}</h3>
         <el-form label-position="top" :disabled="saving" @submit.prevent>
           <el-form-item>
-            <el-radio-group v-model="content.direct" aria-label="选择发布方式" class="publish-mode" @change="content.targetIds = []">
+            <el-radio-group v-model="content.direct" aria-label="选择发布方式" class="publish-mode" @change="changeMode">
               <el-radio-button :value="true">直接选目标</el-radio-button>
               <el-radio-button :value="false">按分发规则</el-radio-button>
             </el-radio-group>
             <small v-if="content.direct">勾选要发送的频道或群组，无需分类和模板。</small>
           </el-form-item>
+          <el-checkbox v-if="content.direct" :model-value="commentEnabled" @change="toggleComment">评论私发</el-checkbox>
+          <CommentKeyword v-if="commentEnabled" v-model="content.commentKeyword" />
           <el-form-item v-if="!content.direct" label="资源分类">
             <el-select v-model="content.categoryIds" filterable multiple :multiple-limit="100" placeholder="选择分类以匹配目标">
               <el-option v-for="c in plan.categories" :key="c.ID" :label="c.name" :value="c.ID" />
@@ -32,12 +34,12 @@
               :placeholder="content.direct ? '留空使用标题和描述' : '留空使用各目标的模板，填写后覆盖模板文案'" />
             <small v-if="!content.direct && content.caption.trim()">所有目标使用这段原文，链接模板会附上分享链接。</small>
           </el-form-item>
-          <h4>图片分配 <span>主帖 {{ content.photoIds.length }} / 10 · 回复 {{ content.replyPhotoIds.length }} · 不发 {{ photos.length - content.photoIds.length - content.replyPhotoIds.length }}</span></h4>
+          <h4>图片分配 <span>主帖 {{ content.photoIds.length }} / 10 <template v-if="!commentEnabled">· 回复 {{ content.replyPhotoIds.length }}</template> · 不发 {{ photos.length - content.photoIds.length - (commentEnabled ? 0 : content.replyPhotoIds.length) }}</span></h4>
           <small v-if="!photos.length">请向原合集追加图片。支持 Telegram 图片和不超过 10 MiB 的 JPG、PNG 文档。</small>
           <template v-else>
-            <small>主图按选择顺序发送。回复按入库顺序发送，同组图片和视频一起发，单条仍单发。</small>
+            <small v-if="!commentEnabled">主图按选择顺序发送。回复按入库顺序发送，同组图片和视频一起发，单条仍单发。</small>
             <small v-if="!content.direct">仅「图文混排」模板回复图片，超出主帖上限的图片也会放入回复。</small>
-            <div v-if="photos.length > 1" class="media-tools">
+            <div v-if="photos.length > 1 && !commentEnabled" class="media-tools">
               <el-button link type="primary" @click="splitPhotos(1)">首图发主帖，其余回复</el-button>
               <el-button link type="primary" @click="splitPhotos(10)">{{ photos.length > 10 ? '前 10 张发主帖，其余回复' : '图片全放主帖' }}</el-button>
             </div>
@@ -49,7 +51,7 @@
                   <b v-if="photoRole(item.ID)">{{ photoRole(item.ID) === 'photoIds' ? '主帖 ' + (content.photoIds.indexOf(item.ID) + 1) : '回复' }}</b>
                 </div>
                 <div class="photo-roles">
-                  <button v-for="role in roles" :key="role.key" type="button" :aria-label="'图片 ' + item.position + ' ' + role.label"
+                  <button v-for="role in availableRoles" :key="role.key" type="button" :aria-label="'图片 ' + item.position + ' ' + role.label"
                     :aria-pressed="photoRole(item.ID) === role.key" :disabled="saving || (!!role.key && photoRole(item.ID) !== role.key && content[role.key].length >= role.limit)"
                     @click="assignPhoto(item.ID, role.key)">{{ role.label }}</button>
                 </div>
@@ -57,7 +59,7 @@
             </div>
             <el-button v-if="photos.length > photoLimit" link type="primary" @click="morePhotos">更多图片</el-button>
           </template>
-          <template v-if="videos.length">
+          <template v-if="videos.length && !commentEnabled">
             <h4>回复视频 <span>已选 {{ content.videoIds.length }} / {{ videos.length }}</span></h4>
             <el-select v-model="content.videoIds" multiple filterable collapse-tags :max-collapse-tags="2" :multiple-limit="1000" placeholder="可选，保留入库时的顺序和分组">
               <el-option v-for="item in videos" :key="item.ID" :value="item.ID" :label="label(item)" />
@@ -67,13 +69,14 @@
               <el-button link @click="content.videoIds = []">不发视频</el-button>
             </div>
           </template>
-          <el-button v-if="content.direct && (content.videoIds.length || content.replyPhotoIds.length)" link type="primary" @click="clearReplies">只发主帖，清空回复</el-button>
+          <el-button v-if="content.direct && !commentEnabled && (content.videoIds.length || content.replyPhotoIds.length)" link type="primary" @click="clearReplies">只发主帖，清空回复</el-button>
         </el-form>
       </section>
       <section class="compose-targets" aria-label="目标预览">
         <h3>选择发布目标 <span>已选 {{ chosen.length }} / {{ available.length }}</span></h3>
         <small v-if="available.length > 100">每次最多选择 100 个目标，可分批提交。</small>
-        <p v-if="failed" role="alert">预览失败，请检查内容。<el-button link type="primary" @click="review(false)">重试</el-button></p>
+        <p v-if="invalidKeyword" class="blocked">请先填写有效的评论关键词。</p>
+        <p v-else-if="failed" role="alert">预览失败，请检查内容。<el-button link type="primary" @click="review(false)">重试</el-button></p>
         <p v-else-if="!content.title.trim()">请填写发布标题。</p>
         <p v-else-if="!fresh && displayed !== composition" role="status">正在重新匹配目标…</p>
         <p v-else-if="!plan.routes.length && content.direct" class="route-empty">请在「发布目标」中为这个 Bot 添加并启用频道或群组。</p>
@@ -100,6 +103,7 @@
                   </div>
                 </template>
               </details>
+              <small v-else-if="r.mode === 'comment'">评论私发 · 关键词「{{ r.commentKeyword }}」 · 不公开领取链接</small>
               <small v-else>{{ r.mode === 'link' ? '仅发布预览图和分享链接' : '只发图文主帖，无回复' }}</small>
             </template>
           </article>
@@ -117,10 +121,11 @@
 </template>
 
 <script setup>
+  import CommentKeyword from './comment-keyword.vue'
   import { computed, onBeforeUnmount, ref, watch } from 'vue'
   import { ElMessage } from 'element-plus'
   import { confirmFileAction, FILE_KINDS, fileSize } from '../utils/file-library'
-  import { mediaCounts, replyBatches, replyFormat } from '../utils/publish-replies'
+  import { mediaCounts, replyBatches, replyFormat, validCommentKeyword } from '../utils/publish-replies'
   import { onChatSync } from '../utils/chat-sync'
   import { chatMessage, publishChat } from '../utils/chat-display'
   import ChatLabel from './chat-label.vue'
@@ -133,6 +138,16 @@
   const resourceId = ref(), bot = ref(''), plan = ref(), content = ref(), scheduledAt = ref()
   const thumbnails = ref({}), photoLimit = ref(12), checked = ref(''), displayed = ref('')
   const expanded = ref({})
+  const commentEnabled = ref(false)
+  const invalidKeyword = computed(() => commentEnabled.value && !validCommentKeyword(content.value?.commentKeyword))
+  function toggleComment(enabled) {
+    commentEnabled.value = enabled
+    content.value.commentKeyword = enabled ? '领取' : ''
+  }
+  function changeMode() {
+    content.value.targetIds = []
+    toggleComment(false)
+  }
   const chosen = computed(() => content.value?.targetIds || [])
   // 只修改目标时保留当前预览卡片，仍要等后端签发本次选择的版本才可提交。
   const composition = computed(() => JSON.stringify({ ...content.value, targetIds: undefined }))
@@ -153,6 +168,7 @@
     { key: 'replyPhotoIds', label: '回复', limit: 1000 },
     { key: '', label: '不发', limit: Infinity }
   ]
+  const availableRoles = computed(() => commentEnabled.value ? roles.filter(r => r.key !== 'replyPhotoIds') : roles)
   let seq = 0, session = 0, timer, botRecordId
   onChatSync(id => {
     if (!visible.value || botRecordId !== id || saving.value || !content.value?.title.trim()) return
@@ -205,13 +221,14 @@
   }
   function photoRole(id) {
     if (content.value.photoIds.includes(id)) return 'photoIds'
-    if (content.value.replyPhotoIds.includes(id)) return 'replyPhotoIds'
+    if (!commentEnabled.value && content.value.replyPhotoIds.includes(id)) return 'replyPhotoIds'
     return ''
   }
   function assignPhoto(id, role) {
     const previous = photoRole(id)
     if (previous === role) return
     if (previous) content.value[previous] = content.value[previous].filter(value => value !== id)
+    if (role === 'photoIds' && commentEnabled.value) content.value.replyPhotoIds = content.value.replyPhotoIds.filter(value => value !== id)
     if (role) content.value[role].push(id)
   }
   function splitPhotos(mainCount) {
@@ -230,6 +247,7 @@
     return replyFormat(route) + '（' + mediaCounts(photos, videos) + '）'
   }
   async function review(initial) {
+    if (!initial && invalidKeyword.value) return
     const current = ++seq
     failed.value = false
     checked.value = ''
@@ -240,6 +258,7 @@
       plan.value = res.data
       const data = plan.value.content
       if (initial) {
+        commentEnabled.value = !!data.direct && !!data.commentKeyword
         content.value = JSON.parse(JSON.stringify(data))
       }
       // 只保留已存或手动勾选、且仍通过本次核验的目标，不因新匹配而增选。
@@ -262,7 +281,7 @@
     checked.value = ''
     failed.value = false
     clearTimeout(timer)
-    if (value.title.trim()) timer = setTimeout(() => review(false), 300)
+    if (!invalidKeyword.value && value.title.trim()) timer = setTimeout(() => review(false), 300)
   }, { deep: true })
   async function save(submit) {
     if (!fresh.value || saving.value) return

@@ -35,3 +35,5 @@ export function pendingMessage(row) {
   if (row.replyBatches) return '第 ' + (sent + 1) + ' 次回复（单发' + (photos ? '图片' : '视频') + '）'
   return photos ? '第 ' + ((row.sentPhotos || 0) + 1) + ' 张回复图片' : '第 ' + ((row.sentVideos || 0) + 1) + ' 个视频'
 }
+
+export const validCommentKeyword = value => !!value && /^[\p{L}\p{N}_-]{1,32}$/u.test(value)
