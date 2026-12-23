@@ -11,7 +11,10 @@ import (
 
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
+
+const shareResetReason = "分享已重置，旧链接不能继续领取。"
 
 // 每个 Bot 的发送协程独占一份记录。连续领取不同分享也按同一收件人累计。
 type fileDeliveryPace map[string]struct {
@@ -83,6 +86,10 @@ func (s *TgBotService) processFileDeliveries(ctx context.Context, bot model.TgBo
 		return completeFileDelivery(db, &job, "分享已变化或继续领取的时间已过。")
 	}
 	if err = s.verifyRecipient(ctx, token, a.Share.RequiredChatID, job.UserID); err != nil {
+		var retry telegramRateLimit
+		if errors.As(err, &retry) {
+			return deferFileDelivery(db, &job, max(1, int(retry)))
+		}
 		if errors.Is(err, errGroupBusy) {
 			return deferFileDelivery(db, &job, 5)
 		}
@@ -119,8 +126,11 @@ func (s *TgBotService) processFileDeliveries(ctx context.Context, bot model.TgBo
 	if job.Mode == "page" && job.SentCount > job.PageStart && job.SentCount-job.PageStart+len(batch) > 10 {
 		return s.pauseFilePage(ctx, token, a, &job)
 	}
-	if err := mutationResult(db.Model(&job).Where("reserved = ?", true).UpdateColumn("pending_receipt", true)); err != nil {
-		return err
+	// 与重置的释放操作互斥，已换码或已被其他协程接管时不再调用 Telegram。
+	started := db.Model(&job).Where("reserved = ? AND status = ? AND pending_receipt = ? AND next_at = ?", true, "sending", false, job.NextAt).
+		UpdateColumn("pending_receipt", true)
+	if started.Error != nil || started.RowsAffected != 1 {
+		return fileResult(started.Error)
 	}
 	code, retry := s.sendFileBatch(ctx, token, job.UserID, batch, a.Share.Protect)
 	if ctx.Err() != nil {
@@ -206,12 +216,14 @@ func (s *TgBotService) waitForRecipient(ctx context.Context, token string, a fil
 	j.Status = "partial"
 	j.NextAt = time.Now().UTC().Add(24 * time.Hour)
 	db := s.db.WithContext(ctx)
-	if err := storeFileProgress(db, j); err != nil {
+	if err := storeFileProgress(db, j); err != nil || !j.Waiting {
 		return err
 	}
 	entry := j.EntryCode
 	if entry == "" {
 		entry = j.LinkCode
+	} else {
+		label += " 若专属链接已过期，请在原帖重新评论，打开新链接继续领取。"
 	}
 	keys := fileKeys{{fileAction(button, fmt.Sprintf("out:next:%s:%d", entry, j.ID))}}
 	id := s.fileNotice(ctx, token, j.UserID, 0, fileSummary(a.Resource, "共")+"\n"+label, keys)
@@ -230,10 +242,27 @@ func deferFileDelivery(db *gorm.DB, j *model.TgDelivery, seconds int) error {
 }
 
 func storeFileProgress(db *gorm.DB, j *model.TgDelivery) error {
+	return fileTransaction(db, func(tx *gorm.DB) error {
+		var share model.TgShare
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id, code").Where("id = ? AND owner_id = ?", j.ShareID, j.OwnerID).Limit(1).Find(&share).Error; err != nil {
+			return errStorage
+		}
+		if share.Code != j.LinkCode {
+			return finishFileDelivery(tx, j, shareResetReason)
+		}
+		return writeFileProgress(tx, j)
+	})
+}
+
+func writeFileProgress(db *gorm.DB, j *model.TgDelivery) error {
 	return mutationResult(db.Model(j).Where("reserved = ?", true).Select("Status", "NextAt", "SentCount", "SentFiles", "LastError", "Attempts", "Waiting", "PendingReceipt", "Reserved", "UpdatedAt").Updates(j))
 }
 
 func completeFileDelivery(db *gorm.DB, j *model.TgDelivery, reason string) error {
+	return fileTransaction(db, func(tx *gorm.DB) error { return finishFileDelivery(tx, j, reason) })
+}
+
+func finishFileDelivery(tx *gorm.DB, j *model.TgDelivery, reason string) error {
 	j.Status, j.LastError, j.Waiting, j.Reserved, j.PendingReceipt = "success", reason, false, false, false
 	changes := map[string]any{"reserved": gorm.Expr("reserved - 1")}
 	if reason == "" {
@@ -243,12 +272,11 @@ func completeFileDelivery(db *gorm.DB, j *model.TgDelivery, reason string) error
 	} else {
 		j.Status = "failed"
 	}
-	return fileTransaction(db, func(tx *gorm.DB) error {
-		if err := storeFileProgress(tx, j); err != nil {
-			return err
-		}
-		return fileResult(tx.Model(&model.TgShare{}).Where("id = ? AND owner_id = ? AND reserved > 0", j.ShareID, j.OwnerID).UpdateColumns(changes).Error)
-	})
+	if err := tx.Model(&model.TgShare{}).Where("id = ? AND owner_id = ? AND reserved > 0", j.ShareID, j.OwnerID).UpdateColumns(changes).Error; err != nil {
+		return errStorage
+	}
+	// 仅首次结算能将 reserved 置为 false，重复结算会回滚上面的计数变更。
+	return writeFileProgress(tx, j)
 }
 
 func fileContent(item model.TgResourceItem) map[string]any {
@@ -287,9 +315,9 @@ func (s *TgBotService) sendFileBatch(ctx context.Context, token, user string, ba
 			fields["type"], fields["media"] = item.Kind, item.FileID
 			media = append(media, fields)
 		}
-		result, code, retry := fileCall[[]json.RawMessage](ctx, s.client, token, "sendMediaGroup", map[string]any{"chat_id": target, "protect_content": protect, "media": media})
-		if code == http.StatusOK && len(result) != len(batch) {
-			return 400, 0
+		result, code, retry := fileCall[[]publishReceipt](ctx, s.client, token, "sendMediaGroup", map[string]any{"chat_id": target, "protect_content": protect, "media": media})
+		if code == http.StatusOK && !validMessageReceipts(result, len(batch), user) {
+			return 0, 0 // 部分内容可能已送达，交给收件人核对。
 		}
 		return code, retry
 	}

@@ -124,6 +124,11 @@ func TestFileReceiverLocalQueueRestart(t *testing.T) {
 			stored, err := f.s.GetTgFileConfig(t.Context(), f.bot.OwnerID, f.bot.ID)
 			require.NoError(t, err)
 			require.Equal(t, tc.offsets[len(tc.offsets)-1], stored.Offset)
+			if tc.name == "new local queue" || tc.name == "different head" {
+				require.EqualValues(t, 1, stored.QueueEpoch)
+			} else {
+				require.Zero(t, stored.QueueEpoch)
+			}
 		})
 	}
 }

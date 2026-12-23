@@ -24,6 +24,7 @@ type TgFileConfig struct {
 	LastError          string            `gorm:"size:200" json:"lastError"`
 	LastActiveAt       *time.Time        `json:"lastActiveAt"`
 	Offset             int64             `gorm:"column:next_update" json:"-"`
+	QueueEpoch         uint              `gorm:"not null;default:0" json:"-"`
 	// 仅启用后占用真实 Bot ID，避免同一 Bot 被不同后台账号同时接管。
 	ActiveBotID *string    `gorm:"size:20;uniqueIndex" json:"-"`
 	Lease       string     `gorm:"size:48" json:"-"`
@@ -188,5 +189,5 @@ type TgFileDraft struct {
 func (TgFileDraft) TableName() string { return "telegram_file_drafts" }
 
 func FileModels() []any {
-	return append([]any{&TgFileConfig{}, &TgUploadApplication{}, &TgUploadInvite{}, &TgWarehouse{}, &TgFileUploader{}, &TgResource{}, &TgResourceItem{}, &TgFileDraft{}, &TgShare{}, &TgDelivery{}, &TgUploadTask{}, &TgUploadFile{}, &TgUploadKey{}, &TgUploadCall{}, &TgImportTask{}}, publishModels()...)
+	return append([]any{&TgFileConfig{}, &TgUploadApplication{}, &TgUploadInvite{}, &TgWarehouse{}, &TgFileUploader{}, &TgResource{}, &TgResourceItem{}, &TgFileDraft{}, &TgShare{}, &TgDelivery{}, &TgUploadTask{}, &TgUploadFile{}, &TgUploadKey{}, &TgUploadCall{}, &TgImportTask{}, &TgImportItem{}}, publishModels()...)
 }

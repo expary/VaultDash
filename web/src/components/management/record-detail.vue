@@ -11,14 +11,15 @@
 </template>
 
 <script setup>
-  import { ref } from 'vue'
+  import { computed, ref, shallowRef, toValue } from 'vue'
   import RecordFields from './record-fields.vue'
   defineOptions({ name: 'RecordDetail' })
-  const visible = ref(false), title = ref(''), name = ref(''), fields = ref([])
+  const visible = ref(false), title = ref(''), name = ref(''), source = shallowRef([])
+  const fields = computed(() => toValue(source.value).filter(Boolean))
   function open(heading, fullName, entries) {
     title.value = heading
     name.value = fullName
-    fields.value = entries.filter(Boolean)
+    source.value = entries
     visible.value = true
   }
   defineExpose({ open })

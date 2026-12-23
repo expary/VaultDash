@@ -2,9 +2,10 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"net/http"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -13,17 +14,64 @@ import (
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model/request"
 	res "github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model/response"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
-// ImportTgMessages registers messages already stored in the bound warehouse. Telegram
-// media bytes stay in the warehouse. copyMessage gives the managed Bot a file_id.
-func (s *TgBotService) ImportTgMessages(ctx context.Context, a UploadActor, in request.TgImportMessagesReq) (res.TgImportInfo, error) {
-	var out res.TgImportInfo
-	if !requestPattern.MatchString(in.RequestID) || len(in.Messages) == 0 || len(in.Messages) > 1000 || tokenInText.MatchString(in.Title+" "+in.Description+" "+in.Caption) || len(utf16.Encode([]rune(in.Caption))) > 1024 {
-		return out, errors.New("请检查请求编号、标题和消息列表")
+// ImportTgMessages 只接受绑定仓库内的消息。成功重放不再次访问 Telegram 或创建分享。
+func (s *TgBotService) ImportTgMessages(ctx context.Context, a UploadActor, in request.TgImportMessagesReq) (out res.TgImportInfo, err error) {
+	in.Title = strings.TrimSpace(in.Title)
+	if !requestPattern.MatchString(in.RequestID) || in.Title == "" || len([]rune(in.Title)) > 128 || len([]rune(in.Description)) > 1000 ||
+		len(in.Messages) == 0 || len(in.Messages) > 1000 || tokenInText.MatchString(in.Title+" "+in.Description+" "+in.Caption) ||
+		len(utf16.Encode([]rune(in.Caption))) > 1024 || in.MainPhotoCount < 0 || in.MainPhotoCount > 10 ||
+		in.TargetIDs != nil && len(in.TargetIDs) == 0 {
+		return out, errors.New("请检查请求编号、标题、发布选项和消息列表")
+	}
+	sources := make(map[int64]bool, len(in.Messages))
+	for _, ref := range in.Messages {
+		if ref.MessageID <= 0 || sources[ref.MessageID] || len([]rune(ref.MediaGroupID)) > 80 {
+			return out, errors.New("消息编号必须为不重复的正整数，分组标识最多 80 个字符")
+		}
+		sources[ref.MessageID] = true
 	}
 	autoShare := in.AutoShare == nil || *in.AutoShare
+	in.AutoShare = &autoShare
+	// 人工核对编号只针对一次转发，不属于原始清单。
+	confirm := in.ConfirmForward
+	in.ConfirmForward = 0
 	w, bot, err := s.uploadTarget(ctx, a, in.WarehouseID, autoShare)
+	if err != nil {
+		return out, err
+	}
+	body, err := json.Marshal(in)
+	if err != nil {
+		return out, errors.New("请检查导入参数")
+	}
+	digest := fmt.Sprintf("%x", sha256.Sum256(body))
+	db := s.db.WithContext(ctx)
+	var task model.TgImportTask
+	found := db.Where("owner_id = ? AND bot_record_id = ? AND key_id = ? AND request_id = ?", a.OwnerID, bot.ID, a.KeyID, in.RequestID).Limit(1).Find(&task)
+	if found.Error != nil {
+		return out, errStorage
+	}
+	if found.RowsAffected > 0 {
+		if task.WarehouseID != w.ID || task.Manifest != digest {
+			return out, errors.New("请求编号已使用，导入清单不一致或旧记录无法核对")
+		}
+		if task.Status == "success" {
+			return importInfo(db, task, bot.Username)
+		}
+	}
+	if task.PendingSourceID != 0 {
+		if task.NextAt != nil && task.NextAt.After(time.Now()) {
+			return out, errImportBusy
+		}
+		if confirm == 0 || confirm != task.ForwardAttempt {
+			return out, unconfirmedImport(task.PendingSourceID, task.ForwardAttempt)
+		}
+	} else if confirm != 0 {
+		return out, errors.New("当前没有待核对的转发，请移除 confirmForward 后重试")
+	}
+	tags, err := validateImportPublish(db, a.OwnerID, bot.ID, in)
 	if err != nil {
 		return out, err
 	}
@@ -32,110 +80,134 @@ func (s *TgBotService) ImportTgMessages(ctx context.Context, a UploadActor, in r
 	if err != nil || id != bot.BotID {
 		return out, errToken
 	}
-	db := s.db.WithContext(ctx)
-	var existing model.TgImportTask
-	if db.Where("owner_id = ? AND key_id = ? AND request_id = ?", a.OwnerID, a.KeyID, in.RequestID).Take(&existing).Error == nil {
-		if existing.Status != "success" {
-			return out, errors.New("同一请求正在导入或已经失败，请查询后重试")
+	if task.ID == 0 {
+		task = model.TgImportTask{OwnerID: a.OwnerID, BotRecordID: bot.ID, WarehouseID: w.ID, KeyID: a.KeyID, RequestID: in.RequestID, Manifest: digest, Title: in.Title, Status: "queued"}
+		if db.Clauses(clause.OnConflict{DoNothing: true}).Create(&task).Error != nil {
+			return out, errStorage
 		}
-		return s.importInfo(ctx, a, existing.ResourceID)
 	}
+	if !claimImport(db, &task) {
+		return out, errImportBusy
+	}
+	// 断开请求也要释放租约。提交结果不明时，只能改写仍由本次持有的任务。
+	defer func() {
+		if err != nil {
+			releaseImport(ctx, s.db, task, err)
+		}
+	}()
+	token := string(raw)
+	if task.PendingMessageID != 0 {
+		if task.PendingChatID != w.ChatID || sources[task.PendingMessageID] {
+			return out, errUploadAccess
+		}
+		if err = s.clearImportCopy(ctx, task, token, true); err != nil {
+			return out, err
+		}
+	}
+	if err = s.checkIntakeTarget(ctx, bot, token, w); err != nil {
+		return out, err
+	}
+	items, err := s.importMedia(ctx, task, w.ChatID, token, in.Messages, sources)
+	if err != nil {
+		return out, err
+	}
+	if err = finishImport(db, a, &task, w, in, items, tags); err != nil {
+		return out, err
+	}
+	return importInfo(db, task, bot.Username)
+}
+
+func validateImportPublish(db *gorm.DB, owner, bot uint, in request.TgImportMessagesReq) ([]uint, error) {
 	if in.TargetIDs != nil {
+		if len(in.TargetIDs) == 0 || len(in.TargetIDs) > 100 {
+			return nil, errors.New("请指定 1 至 100 个发布目标，按分类匹配时请省略 targetIds")
+		}
 		var n int64
-		if publishScope(db.Model(&model.TgPublishTarget{}), a.OwnerID, bot.ID).Where("id IN ? AND enabled = ?", in.TargetIDs, true).Count(&n).Error != nil || int(n) != len(in.TargetIDs) {
-			return out, errors.New("请指定同一个 Bot 下已启用的发布目标")
+		if publishScope(db.Model(&model.TgPublishTarget{}), owner, bot).Where("id IN ? AND enabled = ?", in.TargetIDs, true).Count(&n).Error != nil {
+			return nil, errStorage
+		}
+		if int(n) != len(in.TargetIDs) {
+			return nil, errors.New("请指定同一个 Bot 下已启用且不重复的发布目标编号")
 		}
 	}
 	if in.AutoPublish && len(in.Categories) == 0 && len(in.TargetIDs) == 0 {
-		return out, errors.New("自动发布需要明确指定分类或发布目标")
+		return nil, errors.New("自动发布需要明确指定分类或发布目标")
 	}
 	if in.ScheduledAt != nil && (!in.AutoPublish || !in.ScheduledAt.After(time.Now())) {
-		return out, errors.New("定时发布需要开启自动发布并选择未来时间")
+		return nil, errors.New("定时发布需要开启自动发布并选择未来时间")
 	}
-	var cfg model.TgFileConfig
-	if autoShare && db.Where("owner_id = ? AND bot_record_id = ? AND enabled = ?", a.OwnerID, bot.ID, true).Take(&cfg).Error != nil {
-		return out, errUploadAccess
+	if len(in.Categories) == 0 {
+		return nil, nil
 	}
-	task := model.TgImportTask{OwnerID: a.OwnerID, BotRecordID: bot.ID, WarehouseID: w.ID, KeyID: a.KeyID, RequestID: in.RequestID, Title: strings.TrimSpace(in.Title), Status: "sending"}
-	if db.Create(&task).Error != nil {
-		return out, errStorage
+	cats, err := publishCategories(db, owner, []uint{bot})
+	if err != nil {
+		return nil, err
 	}
-	rollback := func(e error) (res.TgImportInfo, error) { db.Delete(&task); return out, e }
-	items := make([]model.TgResourceItem, 0, len(in.Messages))
-	seen := make(map[int64]bool, len(in.Messages))
-	var total int64
-	for pos, ref := range in.Messages {
-		if seen[ref.MessageID] {
-			return rollback(errors.New("消息编号不能重复"))
-		}
-		seen[ref.MessageID] = true
-		msg, code, _ := fileCall[fileMessage](ctx, s.client, string(raw), "copyMessage", map[string]any{"chat_id": w.ChatID, "from_chat_id": w.ChatID, "message_id": ref.MessageID})
-		if code != http.StatusOK || msg.ID <= 0 {
-			return rollback(errors.New("无法读取仓库消息，请核对消息编号和 Bot 权限"))
-		}
-		item := msg.item()
-		if item.Kind == "" || item.FileID == "" {
-			return rollback(errors.New("消息不包含可入库的媒体"))
-		}
-		item.OwnerID, item.BotRecordID = a.OwnerID, bot.ID
-		item.Position, item.ResourceID = pos+1, 0
-		item.SourceChatID, item.SourceMessageID = w.ChatID, ref.MessageID
-		item.ChatID, item.MessageID, item.ID = w.ChatID, msg.ID, 0
-		if ref.MediaGroupID != "" {
-			item.MediaGroupID = ref.MediaGroupID
-		}
-		items = append(items, item)
-		total += item.FileSize
-		_, _, _ = fileCall[json.RawMessage](ctx, s.client, string(raw), "deleteMessage", map[string]any{"chat_id": w.ChatID, "message_id": msg.ID})
+	tags := publishTags(cats[bot], "", "", in.Categories)
+	if len(tags) != len(in.Categories) {
+		return nil, errors.New("请检查分类是否重复或未在该 Bot 中创建")
 	}
-	resource := model.TgResource{OwnerID: a.OwnerID, BotRecordID: bot.ID, WarehouseID: w.ID, Title: in.Title, Description: in.Description, Status: "ready", FileCount: len(items), TotalSize: total}
-	err = fileTransaction(db, func(tx *gorm.DB) error {
-		if e := tx.Create(&resource).Error; e != nil {
-			return e
+	return tags, nil
+}
+
+func finishImport(db *gorm.DB, a UploadActor, task *model.TgImportTask, w model.TgWarehouse, in request.TgImportMessagesReq, items []model.TgResourceItem, tags []uint) error {
+	resource := model.TgResource{OwnerID: a.OwnerID, BotRecordID: task.BotRecordID, WarehouseID: w.ID, Title: in.Title, Description: in.Description, Status: "ready", FileCount: len(items)}
+	for i := range items {
+		resource.TotalSize += items[i].FileSize
+	}
+	return fileTransaction(db, func(tx *gorm.DB) error {
+		var warehouse model.TgWarehouse
+		if tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND enabled = ? AND bot_record_id = ? AND chat_id = ?", w.ID, a.OwnerID, true, task.BotRecordID, w.ChatID).Take(&warehouse).Error != nil || !a.valid(tx, w.ID) {
+			return errUploadAccess
+		}
+		if tx.Create(&resource).Error != nil {
+			return errStorage
 		}
 		for i := range items {
 			items[i].ResourceID = resource.ID
 		}
-		if e := tx.CreateInBatches(items, 35).Error; e != nil {
-			return e
+		if tx.CreateInBatches(items, 35).Error != nil {
+			return errStorage
 		}
-		if autoShare {
-			share, e := createDefaultShare(tx, cfg, resource.ID)
-			if e != nil {
-				return e
+		if *in.AutoShare {
+			var cfg model.TgFileConfig
+			if tx.Where("owner_id = ? AND bot_record_id = ? AND enabled = ?", a.OwnerID, task.BotRecordID, true).Take(&cfg).Error != nil {
+				return errUploadAccess
+			}
+			share, err := createDefaultShare(tx, cfg, resource.ID)
+			if err != nil {
+				return err
 			}
 			task.ShareID = share.ID
 		}
-		if len(in.Categories) > 0 || len(in.TargetIDs) > 0 || in.MainPhotoCount > 0 || in.Caption != "" {
+		if len(tags) > 0 || len(in.TargetIDs) > 0 || in.MainPhotoCount > 0 || in.Caption != "" {
 			options := publishUploadOptions{TargetIDs: in.TargetIDs, MainPhotoCount: in.MainPhotoCount, Caption: in.Caption}
-			if e := prepareUploadPublish(tx, resource, publishTagsForImport(tx, a.OwnerID, bot.ID, in.Categories), in.AutoPublish, in.ScheduledAt, options); e != nil {
-				return e
+			if err := prepareUploadPublish(tx, resource, tags, in.AutoPublish, in.ScheduledAt, options); err != nil {
+				return err
 			}
 		}
-		return tx.Model(&task).Updates(map[string]any{"status": "success", "resource_id": resource.ID, "share_id": task.ShareID, "last_error": ""}).Error
+		if tx.Where("task_id = ? AND owner_id = ? AND bot_record_id = ?", task.ID, task.OwnerID, task.BotRecordID).Delete(&model.TgImportItem{}).Error != nil {
+			return errStorage
+		}
+		task.ResourceID = resource.ID
+		return mutationResult(importLease(tx, *task).Updates(map[string]any{"status": "success", "lease": "", "next_at": nil, "resource_id": resource.ID, "share_id": task.ShareID, "last_error": ""}))
 	})
-	if err != nil {
-		return out, err
-	}
-	return s.importInfo(ctx, a, resource.ID)
 }
 
-func publishTagsForImport(db *gorm.DB, owner, bot uint, names []string) []uint {
-	if len(names) == 0 {
-		return nil
-	}
-	cats, _ := publishCategories(db, owner, []uint{bot})
-	return publishTags(cats[bot], "", "", names)
-}
-
-func (s *TgBotService) importInfo(ctx context.Context, a UploadActor, id uint) (res.TgImportInfo, error) {
+func importInfo(db *gorm.DB, task model.TgImportTask, username string) (res.TgImportInfo, error) {
 	var r model.TgResource
-	if s.db.WithContext(ctx).Where("owner_id = ? AND id = ?", a.OwnerID, id).Take(&r).Error != nil {
-		return res.TgImportInfo{}, errUploadAccess
+	if err := db.Where("owner_id = ? AND bot_record_id = ? AND warehouse_id = ? AND id = ?", task.OwnerID, task.BotRecordID, task.WarehouseID, task.ResourceID).Take(&r).Error; err != nil {
+		return res.TgImportInfo{}, fileResult(err)
 	}
-	var b model.TgBot
-	s.db.Select("username").Where("id = ? AND owner_id = ?", r.BotRecordID, a.OwnerID).Take(&b)
-	var sh model.TgShare
-	s.db.Where("resource_id = ? AND owner_id = ? AND enabled = ?", id, a.OwnerID, true).Order("id desc").Take(&sh)
-	return res.TgImportInfo{ResourceID: id, Title: r.Title, FileCount: r.FileCount, TotalSize: r.TotalSize, ShareURL: shareURL(b.Username, sh.Code)}, nil
+	out := res.TgImportInfo{ResourceID: r.ID, Title: r.Title, FileCount: r.FileCount, TotalSize: r.TotalSize}
+	if task.ShareID != 0 {
+		var sh model.TgShare
+		if db.Where("id = ? AND resource_id = ? AND owner_id = ? AND bot_record_id = ? AND enabled = ?", task.ShareID, r.ID, task.OwnerID, task.BotRecordID, true).Limit(1).Find(&sh).Error != nil {
+			return res.TgImportInfo{}, errStorage
+		}
+		if sh.ExpiresAt == nil || time.Now().Before(*sh.ExpiresAt) {
+			out.ShareURL = shareURL(username, sh.Code)
+		}
+	}
+	return out, nil
 }

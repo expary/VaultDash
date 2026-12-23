@@ -60,7 +60,11 @@ func newFileFixture(t *testing.T) *fileFixture {
 		case "getChatMemberCount":
 			value = 7
 		case "sendMediaGroup":
-			value = make([]map[string]any, len(data["media"].([]any)))
+			album := make([]map[string]any, len(data["media"].([]any)))
+			for i := range album {
+				album[i] = map[string]any{"message_id": 1000 + 10*len(f.calls) + i, "chat": map[string]any{"id": data["chat_id"]}}
+			}
+			value = album
 		case "editMessageText":
 			value = map[string]any{"message_id": data["message_id"]}
 		case "answerCallbackQuery":

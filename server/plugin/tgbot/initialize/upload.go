@@ -15,7 +15,7 @@ import (
 	"go.uber.org/zap"
 )
 
-// 独立监听器只开放六个上传动作，防止代理把公网来访者的来源地址转换为回环地址。
+// 独立监听器只开放七个上传动作，防止代理把公网来访者的来源地址转换为回环地址。
 func startInternalUpload(ctx context.Context) error {
 	address := os.Getenv("VAULTDASH_TG_UPLOAD_LISTEN")
 	if address == "" {

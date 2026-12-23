@@ -177,6 +177,7 @@ type TgCommentLink struct {
 	PostID       int64      `gorm:"not null"`
 	UserID       string     `gorm:"size:20;not null;index:idx_comment_user"`
 	DiscussionID string     `gorm:"size:20;uniqueIndex:idx_comment_message"`
+	RootID       int64      // 核对早到评论所属的讨论组根消息。
 	CommentID    int64      `gorm:"uniqueIndex:idx_comment_message"`
 	Code         string     `gorm:"size:26;not null;uniqueIndex"`
 	Status       string     `gorm:"size:12;index:idx_comment_due"`
@@ -184,6 +185,7 @@ type TgCommentLink struct {
 	NoticeState  string     `gorm:"size:12;index:idx_comment_notice"`
 	NoticeAt     *time.Time `gorm:"index:idx_comment_notice"`
 	NoticeID     int64
+	NoticeUntil  *time.Time // 提示的删除期限独立于领取入口。
 }
 
 func (TgCommentLink) TableName() string { return "telegram_comment_links" }

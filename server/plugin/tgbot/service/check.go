@@ -151,6 +151,11 @@ func validDescription(text *string, limit int) bool {
 	return text != nil && len([]rune(*text)) <= limit && !tokenInText.MatchString(*text)
 }
 
+// 预检和发送都可能被限流，调用方需要按 Telegram 指定的秒数重新调度。
+type telegramRateLimit int
+
+func (telegramRateLimit) Error() string { return "Telegram 限流，请稍后重试" }
+
 // Only return decoded fields and confirmed API codes. URLs, raw transport errors
 // and Telegram response bodies can contain the bot token and must not be logged.
 func telegramCall[T any](ctx context.Context, client *http.Client, token, method string, params any) (T, int) {

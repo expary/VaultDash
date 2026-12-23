@@ -15,6 +15,7 @@
     </template>
   </FileList>
   <RecordDetail ref="detail">
+    <template #name>{{ selected.title }}</template>
     <template #发布目标>
       <ChatLabel :group="target(selected)" :label="target(selected).title + ' · ' + selected.chatId" wrap />
       <div v-if="selected.targetTitle && target(selected).title !== selected.targetTitle" class="mg-caption">提交时名称为「{{ selected.targetTitle }}」</div>
@@ -28,7 +29,7 @@
 </template>
 
 <script setup>
-  import { onBeforeUnmount, ref } from 'vue'
+  import { computed, onBeforeUnmount, ref } from 'vue'
   import { ElMessage, ElMessageBox } from 'element-plus'
   import { Clock } from '@element-plus/icons-vue'
   import ShortName from '@/components/management/short-name.vue'
@@ -53,8 +54,9 @@
   const actions = { queued: ['cancel'], waiting: ['cancel'], failed: ['retry', 'cancel'], uncertain: ['confirm', 'resend', 'cancel'] }
   const labels = { confirm: '确认已发送', resend: '确认未发，重新发送', retry: '重试', cancel: '取消任务' }
   const list = ref(), detail = ref(), busy = ref(false), refresh = ref(queue)
-  const postLink = ref(''), discussionLink = ref('')
   const selected = useDetailRow(list)
+  const postLink = computed(() => groupPostLink(selected.value?.chatId, selected.value?.postId))
+  const discussionLink = computed(() => groupPostLink(selected.value?.discussionId, selected.value?.replyId))
   const timer = queue && setInterval(() => {
     if (refresh.value && !document.hidden && !busy.value && !list.value?.loading) list.value?.load(true)
   }, 5000)
@@ -76,10 +78,11 @@
   }
   function show(row, bot) {
     selected.value = row
-    postLink.value = groupPostLink(row.chatId, row.postId)
-    discussionLink.value = groupPostLink(row.discussionId, row.replyId)
+    detail.value.open('发布任务 #' + row.ID, row.title, () => detailFields(selected.value, bot))
+  }
+  function detailFields(row, bot) {
     const pictures = row.replyPhotoIds?.length || 0, videos = row.videoIds?.length || 0
-    detail.value.open('发布任务 #' + row.ID, row.title, [
+    return [
       ['状态', status(row)], row.lastError && ['处理提示', row.lastError, 'wide'], ['所属 Bot', bot], ['合集编号', row.resourceId],
       ['发布目标', row.chatId], row.discussionId && ['讨论组', row.discussionId],
       !!row.categories?.length && ['命中分类', row.categories.join('、'), 'wide'], ['发布模板', row.templateName], ['来源', row.automatic ? '自动发布' : '人工确认'],
@@ -89,7 +92,7 @@
       row.status === 'uncertain' && ['待核对内容', pendingMessage(row), 'wide'],
       ['发布文案', row.caption, 'wide'], ['计划时间', taskDate(row, row.scheduledAt)],
       row.postedAt && ['发帖时间', taskDate(row, row.postedAt)], ['更新时间', taskDate(row, row.updatedAt)]
-    ])
+    ]
   }
   async function operate(row, action) {
     if (busy.value) return

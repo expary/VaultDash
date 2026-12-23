@@ -65,6 +65,7 @@ func (a *TgBotApi) CreateTgUploadTask(c *gin.Context) {
 // ImportTgMessages registers messages another account or Bot already sent to the warehouse.
 // @Tags TgBot
 // @Summary 直接入库已发送的 Telegram 消息
+// @Description 在同一私密仓库临时转发媒体并清理副本。转发回执不明时，核对仓库后用原清单加上错误提示中的 confirmForward 编号重试。
 // @Security ApiKeyAuth
 // @Accept application/json
 // @Produce application/json

@@ -373,8 +373,11 @@ func (s *TgBotService) checkIntakeTarget(ctx context.Context, bot model.TgBot, t
 		return errWarehouse
 	}
 	id, _ := strconv.ParseInt(w.ChatID, 10, 64)
-	c, code := telegramCall[groupChat](ctx, s.client, token, "getChat", map[string]any{"chat_id": id})
-	if code == 0 || code >= 500 || code == 429 {
+	c, code, retry := fileCall[groupChat](ctx, s.client, token, "getChat", map[string]any{"chat_id": id})
+	if code == http.StatusTooManyRequests {
+		return telegramRateLimit(retry)
+	}
+	if code == 0 || code >= 500 {
 		return errGroupBusy
 	}
 	_, visibility := c.address()
@@ -382,8 +385,11 @@ func (s *TgBotService) checkIntakeTarget(ctx context.Context, bot model.TgBot, t
 		return invalid()
 	}
 	botID, _ := strconv.ParseInt(bot.BotID, 10, 64)
-	member, code := telegramCall[groupMember](ctx, s.client, token, "getChatMember", map[string]int64{"user_id": botID, "chat_id": id})
-	if code == 0 || code >= 500 || code == 429 {
+	member, code, retry := fileCall[groupMember](ctx, s.client, token, "getChatMember", map[string]int64{"user_id": botID, "chat_id": id})
+	if code == http.StatusTooManyRequests {
+		return telegramRateLimit(retry)
+	}
+	if code == 0 || code >= 500 {
 		return errGroupBusy
 	}
 	if code != http.StatusOK || member.User.ID != botID || (member.Status != "creator" && member.Status != "administrator") {

@@ -24,8 +24,9 @@ var (
 )
 
 type fileAccess struct {
-	Share    model.TgShare
-	Resource model.TgResource
+	Share         model.TgShare
+	Resource      model.TgResource
+	CommentTaskID uint
 }
 
 // 分享 ID 仅定位当前账号和 Bot 下的合集。追加权限和领取条件由各自的入口检查。
@@ -69,8 +70,11 @@ func (s *TgBotService) verifyRecipient(ctx context.Context, token, chat, user st
 		return nil
 	}
 	id, _ := strconv.ParseInt(user, 10, 64)
-	member, code := telegramCall[groupMember](ctx, s.client, token, "getChatMember", map[string]any{"chat_id": chat, "user_id": id})
-	if code == 0 || code == 429 || code >= 500 {
+	member, code, retry := fileCall[groupMember](ctx, s.client, token, "getChatMember", map[string]any{"chat_id": chat, "user_id": id})
+	if code == http.StatusTooManyRequests {
+		return telegramRateLimit(retry)
+	}
+	if code == 0 || code >= 500 {
 		return errGroupBusy
 	}
 	if code != http.StatusOK || member.User.ID != id {
@@ -166,12 +170,12 @@ func (s *TgBotService) handleFileDelivery(ctx context.Context, bot model.TgBot, 
 		if found.Error != nil {
 			return errStorage
 		}
-		if share.ID == 0 || share.RequiredChatID != a.Share.RequiredChatID || share.Mode != a.Share.Mode {
+		if share.ID == 0 || !canReceiveShare(share) || share.RequiredChatID != a.Share.RequiredChatID || share.Mode != a.Share.Mode {
 			return errShareUnavailable
 		}
 		var old model.TgDelivery
-		// 幂等键为本地 Bot 与 Telegram update_id，按钮再次点击也只推进自己的任务。
-		if tx.Where("bot_record_id = ? AND update_id = ?", bot.ID, u.UpdateID).Limit(1).Find(&old).Error != nil {
+		// 本地 Bot API 重建队列后可以复用历史 update_id。
+		if tx.Where("bot_record_id = ? AND queue_epoch = ? AND update_id = ?", bot.ID, cfg.QueueEpoch, u.UpdateID).Limit(1).Find(&old).Error != nil {
 			return errStorage
 		}
 		if old.ID != 0 {
@@ -187,6 +191,9 @@ func (s *TgBotService) handleFileDelivery(ctx context.Context, bot model.TgBot, 
 		}
 		if old.ID != 0 {
 			if old.Waiting && old.Reserved && old.NextAt.After(time.Now()) {
+				if old.CommentTaskID != a.CommentTaskID || old.CommentTaskID == 0 && old.EntryCode != entry {
+					return errShareUnavailable
+				}
 				if old.Mode != share.Mode || action == "next" && old.NoticeID != m.ID || action == "pick" && (len(old.ItemIDs) != 1 || uint64(old.ItemIDs[0]) != selection) {
 					return errShareUnavailable
 				}
@@ -237,6 +244,8 @@ func (s *TgBotService) handleFileDelivery(ctx context.Context, bot model.TgBot, 
 			return errShareUnavailable
 		}
 		job = model.TgDelivery{EntryCode: entry, OwnerID: bot.OwnerID, BotRecordID: bot.ID, ResourceID: a.Resource.ID, ShareID: share.ID, UserID: user, LinkCode: code, UpdateID: u.UpdateID, Mode: share.Mode, TotalCount: len(items), Reserved: true, Status: "queued", NextAt: time.Now().UTC().Add(2 * time.Second)}
+		job.CommentTaskID = a.CommentTaskID
+		job.QueueEpoch = cfg.QueueEpoch
 		for _, i := range items {
 			job.ItemIDs = append(job.ItemIDs, i.ID)
 			if i.Kind != "text" {

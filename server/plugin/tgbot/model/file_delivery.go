@@ -9,7 +9,7 @@ type TgDelivery struct {
 	CreatedAt   time.Time `json:"createdAt"`
 	UpdatedAt   time.Time `json:"updatedAt"`
 	OwnerID     uint      `gorm:"not null;index" json:"-"`
-	BotRecordID uint      `gorm:"not null;uniqueIndex:idx_delivery_update;index:idx_delivery_due" json:"botRecordId"`
+	BotRecordID uint      `gorm:"not null;uniqueIndex:idx_delivery_queue_update;index:idx_delivery_due" json:"botRecordId"`
 	ResourceID  uint      `gorm:"not null;index" json:"resourceId"`
 	ShareID     uint      `gorm:"not null;index:idx_delivery_recipient" json:"shareId"`
 	UserID      string    `gorm:"size:20;not null;index:idx_delivery_recipient" json:"userId"`
@@ -23,8 +23,10 @@ type TgDelivery struct {
 
 	// LinkCode 用于使重置前的旧任务失效。NextAt 也是发送中的租约到期时间。
 	EntryCode      string    `gorm:"size:64" json:"-"` // 继续领取按钮沿用评论人的入口，避免公开原分享码。
+	CommentTaskID  uint      `json:"-"`                // 专属入口过期后仍可识别原帖和预留任务。
 	LinkCode       string    `gorm:"size:64;not null" json:"-"`
-	UpdateID       int64     `gorm:"not null;uniqueIndex:idx_delivery_update" json:"-"`
+	QueueEpoch     uint      `gorm:"not null;default:0;uniqueIndex:idx_delivery_queue_update" json:"-"`
+	UpdateID       int64     `gorm:"not null;uniqueIndex:idx_delivery_queue_update" json:"-"`
 	ItemIDs        []uint    `gorm:"serializer:json" json:"-"`
 	NoticeID       int64     `json:"-"`
 	Reserved       bool      `gorm:"not null" json:"-"`

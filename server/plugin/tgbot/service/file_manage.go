@@ -384,13 +384,27 @@ func (s *TgBotService) saveShare(ctx context.Context, owner uint, in request.TgS
 
 func (s *TgBotService) ResetTgShare(ctx context.Context, owner, id uint) (res.TgShareInfo, error) {
 	var row res.TgShareInfo
-	db := s.db.WithContext(ctx)
-	if err := mutationResult(db.Model(&model.TgShare{}).Where("owner_id = ? AND id = ?", owner, id).Update("code", randomFileCode())); err != nil {
-		return row, err
-	}
-	err := shareQuery(db, owner, request.TgFileSearch{}).Where("telegram_shares.id = ?", id).Select(shareFields).Take(&row).Error
+	err := fileTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
+		var share model.TgShare
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("owner_id = ? AND id = ?", owner, id).Take(&share).Error; err != nil {
+			return fileResult(err)
+		}
+		// 核验资格期间尚未提交发送，也可立即释放。已标记待回执的批次由发送协程结算。
+		stopped := tx.Model(&model.TgDelivery{}).
+			Where("owner_id = ? AND bot_record_id = ? AND share_id = ? AND reserved = ?", owner, share.BotRecordID, id, true).
+			Where("status IN ? AND pending_receipt = ?", []string{"partial", "queued", "sending"}, false).
+			Updates(map[string]any{"reserved": false, "waiting": false, "last_error": shareResetReason,
+				"status": gorm.Expr("CASE WHEN sent_count > 0 THEN 'partial' ELSE 'failed' END")})
+		if stopped.Error != nil || stopped.RowsAffected > int64(share.Reserved) {
+			return errStorage
+		}
+		if err := mutationResult(tx.Model(&share).Updates(map[string]any{"code": randomFileCode(), "reserved": gorm.Expr("reserved - ?", stopped.RowsAffected)})); err != nil {
+			return err
+		}
+		return fileResult(shareQuery(tx, owner, request.TgFileSearch{}).Where("telegram_shares.id = ?", id).Select(shareFields).Take(&row).Error)
+	})
 	row.URL = shareURL(row.Username, row.Code)
-	return row, fileResult(err)
+	return row, err
 }
 
 func (s *TgBotService) DeleteTgShare(ctx context.Context, owner, id uint) error {

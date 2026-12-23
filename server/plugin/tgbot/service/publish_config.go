@@ -164,11 +164,6 @@ func (s *TgBotService) SaveTgPublishRule(ctx context.Context, owner uint, in req
 	})
 }
 
-// 预检和发送都可能被限流，保留 Telegram 指定的重试秒数。
-type publishRateLimit int
-
-func (publishRateLimit) Error() string { return "Telegram 限流，请稍后重试" }
-
 // 绑定普通群时要能发主帖图片，绑定讨论组时至少要能回复一种媒体。
 // 投递前按尚未发出的内容复核，避免主帖发出后才发现评论区缺少相应权限。
 func canPublishMedia(rights map[string]bool, discussion bool, task *model.TgPublishTask) bool {
@@ -183,14 +178,14 @@ func canPublishMedia(rights map[string]bool, discussion bool, task *model.TgPubl
 func (s *TgBotService) checkPublishChat(ctx context.Context, token string, botID, id int64, discussion bool, task *model.TgPublishTask) (groupChat, error) {
 	c, code, retry := fileCall[groupChat](ctx, s.client, token, "getChat", map[string]int64{"chat_id": id})
 	if code == http.StatusTooManyRequests {
-		return c, publishRateLimit(retry)
+		return c, telegramRateLimit(retry)
 	}
 	if code != http.StatusOK || c.ID != id || !c.isSupportedChat() || c.Title == "" || len([]rune(c.Title)) > 256 || tokenInText.MatchString(c.Title) {
 		return c, errChat
 	}
 	raw, code, retry := fileCall[json.RawMessage](ctx, s.client, token, "getChatMember", map[string]int64{"chat_id": id, "user_id": botID})
 	if code == http.StatusTooManyRequests {
-		return c, publishRateLimit(retry)
+		return c, telegramRateLimit(retry)
 	}
 	var member groupMember
 	if code != http.StatusOK || json.Unmarshal(raw, &member) != nil || member.User.ID != botID {
@@ -214,7 +209,7 @@ func (s *TgBotService) checkPublishChat(ctx context.Context, token string, botID
 		if discussion {
 			me, status, retry := fileCall[telegramUser](ctx, s.client, token, "getMe", nil)
 			if status == http.StatusTooManyRequests {
-				return c, publishRateLimit(retry)
+				return c, telegramRateLimit(retry)
 			}
 			if status != http.StatusOK || me.ID != botID || !me.IsBot || me.CanReadAllGroupMessages == nil || !*me.CanReadAllGroupMessages {
 				return c, errPublishPrivacy

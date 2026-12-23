@@ -460,6 +460,14 @@ try {
             await box.waitFor({ state: 'hidden' })
             assert.deepEqual(await page.evaluate(() => window.publishRequest), { method: 'updateTgPublishTask', data })
           }
+          await row.getByText('详情', { exact: true }).click()
+          await dialog.getByText('目标已停用', { exact: true }).waitFor()
+          await page.evaluate(() => window.setQueuePost(521))
+          await dialog.getByText('等待转发', { exact: true }).waitFor({ timeout: 10000 })
+          assert.equal(await dialog.getByRole('link', { name: '打开主帖' }).getAttribute('href'), 'https://t.me/c/1234567890/521')
+          assert.doesNotMatch(await dialog.innerText(), /目标已停用|处理提示/)
+          await closeDialog()
+          await page.evaluate(() => window.setQueuePost())
         }
       }
       console.log(label, sizes.length + ' 个宽度和交互检查通过')

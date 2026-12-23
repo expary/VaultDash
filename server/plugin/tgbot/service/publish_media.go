@@ -49,7 +49,7 @@ func (s *TgBotService) publishFile(ctx context.Context, token string, item model
 	client.Timeout = 30 * time.Minute
 	remote, code, retry := fileCall[telegramFile](ctx, &client, token, "getFile", map[string]string{"file_id": item.FileID})
 	if code == http.StatusTooManyRequests {
-		return a, publishRateLimit(retry)
+		return a, telegramRateLimit(retry)
 	}
 	if code != http.StatusOK || int64(remote.Size) > limit {
 		return a, errPublishMedia
@@ -220,7 +220,7 @@ func (m *publishMessage) send(ctx context.Context, client *http.Client, token st
 	}
 	var receipts []publishReceipt
 	if m.count > 1 {
-		if json.Unmarshal(result, &receipts) != nil || len(receipts) != m.count {
+		if json.Unmarshal(result, &receipts) != nil {
 			return 0, 0, 0
 		}
 	} else {
@@ -229,12 +229,22 @@ func (m *publishMessage) send(ctx context.Context, client *http.Client, token st
 			return 0, 0, 0
 		}
 	}
+	if !validMessageReceipts(receipts, m.count, fmt.Sprint(m.params["chat_id"])) {
+		return 0, 0, 0
+	}
+	return receipts[0].ID, code, retry
+}
+
+func validMessageReceipts(receipts []publishReceipt, count int, chat string) bool {
+	if count < 1 || len(receipts) != count {
+		return false
+	}
 	seen := make(map[int64]bool, len(receipts))
 	for _, r := range receipts {
-		if r.ID <= 0 || seen[r.ID] || fmt.Sprint(r.Chat.ID) != m.params["chat_id"] {
-			return 0, 0, 0
+		if r.ID <= 0 || seen[r.ID] || fmt.Sprint(r.Chat.ID) != chat {
+			return false
 		}
 		seen[r.ID] = true
 	}
-	return receipts[0].ID, code, retry
+	return true
 }

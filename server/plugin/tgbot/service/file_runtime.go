@@ -121,9 +121,9 @@ func (s *TgBotService) UpdateTgFileConfig(ctx context.Context, owner uint, in re
 		cfg.LastError = ""
 		if in.Enabled {
 			if !cfg.Enabled {
+				// 重开保留已确认的队列位置，重新编号仍需核验两次队首。
 				now := time.Now().UTC()
 				cfg.StartedAt = &now
-				cfg.Offset = 0
 			}
 			var receivers int64
 			if tx.Model(&model.TgFileConfig{}).Where("active_bot_id = ? AND bot_record_id <> ?", bot.BotID, bot.ID).Count(&receivers).Error != nil {
@@ -320,7 +320,7 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 		case http.StatusOK:
 			// 本地 Bot API 重建队列后可能重新编号。旧 offset 超过队尾时，
 			// getUpdates 会返回队首。省略 offset 再核对一次，避免重放单次旧响应。
-			// 仅调整内存位置，首条消息处理成功后再由 processFileBatch 持久化。
+			// 仅调整内存位置与代次。首条处理成功后一起持久化，提交失败重启仍用同一代去重。
 			head := earlierQueueHead(cfg.Offset, batch)
 			if head != 0 {
 				if head != previousHead {
@@ -328,6 +328,7 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 					continue
 				}
 				cfg.Offset = head
+				cfg.QueueEpoch++
 			}
 			previousHead = 0
 			err = s.processFileBatch(ctx, bot, &cfg, token, batch)
@@ -338,6 +339,10 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 			return
 		}
 		if err != nil {
+			var limit telegramRateLimit
+			if errors.As(err, &limit) {
+				retry = max(retry, int(limit))
+			}
 			if s.fileLease(ctx, cfg).UpdateColumns(map[string]any{"status": "error", "last_error": "消息处理暂时失败，正在重试"}).RowsAffected != 1 || !waitFile(ctx, time.Duration(max(5, retry))*time.Second) {
 				return
 			}
@@ -425,7 +430,7 @@ func (s *TgBotService) processFileBatch(ctx context.Context, bot model.TgBot, cf
 			}
 		}
 		// 先持久化业务结果，再提交 offset。新轮询才会确认上批更新。
-		if s.fileLease(ctx, *cfg).UpdateColumn("next_update", u.UpdateID+1).RowsAffected != 1 {
+		if s.fileLease(ctx, *cfg).UpdateColumns(map[string]any{"next_update": u.UpdateID + 1, "queue_epoch": cfg.QueueEpoch}).RowsAffected != 1 {
 			return errStorage
 		}
 		cfg.Offset = u.UpdateID + 1

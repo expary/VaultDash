@@ -25,6 +25,12 @@ const maxUploadWorkers = 4
 func (s *TgBotService) RunUploadTasks(ctx context.Context) {
 	var workers sync.WaitGroup
 	defer workers.Wait()
+	// 清理已核验的临时转发不占上传名额，也不要求启用收件轮询。
+	workers.Go(func() {
+		for waitFile(ctx, 10*time.Second) {
+			s.cleanupImportCopy(ctx)
+		}
+	})
 	slots := make(chan struct{}, maxUploadWorkers)
 	for ctx.Err() == nil {
 		for _, task := range s.pendingUploads(ctx, cap(slots)-len(slots)) {
@@ -138,6 +144,11 @@ func (s *TgBotService) processUploadTask(ctx context.Context, task model.TgUploa
 		}
 		defer src.Close()
 		if err = s.checkIntakeTarget(work, bot, token, w); err != nil {
+			var retry telegramRateLimit
+			if errors.As(err, &retry) {
+				saveState("queued", "Telegram 限流，稍后自动继续", max(1, int(retry)))
+				return
+			}
 			saveState("failed", err.Error(), 0)
 			return
 		}

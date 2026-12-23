@@ -1,13 +1,13 @@
-import { computed, h, shallowRef } from 'vue'
+import { h, shallowRef, watch } from 'vue'
 import ChatLabel from '../components/chat-label.vue'
 
 // 详情跟随列表刷新，队列行移出当前页时仍能查看已打开的记录。
 export function useDetailRow(list) {
   const opened = shallowRef()
-  return computed({
-    get: () => list.value?.rows.find(row => row.ID === opened.value?.ID) || opened.value,
-    set: row => { opened.value = row }
+  watch(() => list.value?.rows, rows => {
+    if (opened.value) opened.value = rows?.find(row => row.ID === opened.value.ID) || opened.value
   })
+  return opened
 }
 
 export function publishChat(row) {

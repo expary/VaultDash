@@ -63,8 +63,9 @@ func (s *TgBotService) handlePublishComment(ctx context.Context, bot model.TgBot
 		}
 		// 极早的评论和转发可能都先于发送响应。先保存转发里的频道帖子编号，发送前必须与最终回执一致。
 		postID = f.PostID
-		if err := scope().Where("chat_id = ? AND status IN ?", f.ChannelID, []string{"waiting", "queued", "sending", "success"}).
-			Where("post_id = ? OR (post_id = 0 AND pending_receipt = ? AND status = ?)", postID, true, "sending").Order("post_id DESC").Limit(1).Find(&task).Error; err != nil {
+		if err := scope().Where("chat_id = ?", f.ChannelID).
+			Where("(post_id = ? AND status IN ?) OR (post_id = 0 AND pending_receipt = ? AND status IN ?)", postID, []string{"waiting", "queued", "sending", "success"}, true, []string{"sending", "uncertain"}).
+			Order("post_id DESC").Limit(1).Find(&task).Error; err != nil {
 			return true, errStorage
 		}
 	}
@@ -78,11 +79,16 @@ func (s *TgBotService) handlePublishComment(ctx context.Context, bot model.TgBot
 		}
 	}
 	now := time.Now().UTC()
+	// 积压消息沿用评论时间，未来的时间戳最多按当前时间计。
+	commented := time.Unix(min(m.Date, now.Unix()), 0).UTC()
+	if m.Date <= 0 || !commented.After(now.Add(-commentLifetime)) {
+		return true, nil
+	}
 	// 同一条消息可能因 offset 提交失败而重放。用户再次评论会有新的消息编号。
 	link := model.TgCommentLink{
 		OwnerID: bot.OwnerID, BotRecordID: bot.ID, TaskID: task.ID, PostID: postID, UserID: user,
-		DiscussionID: chat, CommentID: m.ID, Code: "C_" + randomFileCode()[2:],
-		Status: "queued", CreatedAt: now, NextAt: now,
+		DiscussionID: chat, RootID: root, CommentID: m.ID, Code: "C_" + randomFileCode()[2:],
+		Status: "queued", CreatedAt: commented, NextAt: now,
 	}
 	return true, fileResult(db.Clauses(clause.OnConflict{DoNothing: true}).Create(&link).Error)
 }
@@ -92,14 +98,27 @@ func commentAccess(db *gorm.DB, bot model.TgBot, link model.TgCommentLink) (file
 	var a fileAccess
 	scope := func() *gorm.DB { return publishScope(db, bot.OwnerID, bot.ID) }
 	var task model.TgPublishTask
-	if err := scope().Where("id = ? AND mode = ? AND status IN ?", link.TaskID, "comment", []string{"success", "waiting", "sending", "queued"}).Limit(1).Find(&task).Error; err != nil {
+	if err := scope().Where("id = ? AND mode = ? AND status IN ?", link.TaskID, "comment", []string{"success", "waiting", "sending", "queued", "uncertain"}).Limit(1).Find(&task).Error; err != nil {
 		return a, errStorage
 	}
-	if task.PostID == 0 && task.PendingReceipt && task.Status == "sending" {
+	if task.Status == "uncertain" || task.PostID == 0 && task.PendingReceipt && task.Status == "sending" {
 		return a, errPublishStarting
 	}
 	if task.ID == 0 || task.PostID != link.PostID || task.ShareID == 0 || task.DiscussionID == "" || link.DiscussionID != "" && task.DiscussionID != link.DiscussionID {
 		return a, errShareUnavailable
+	}
+	if link.RootID != 0 && task.ReplyID != link.RootID {
+		if task.ReplyID != 0 || task.Status == "success" {
+			return a, errShareUnavailable
+		}
+		// 已确认主帖但发布线程还没写入根消息，只接受对应频道、讨论组和帖子共同核验过的转发。
+		var matched int64
+		if scope().Model(&model.TgPublishForward{}).Where("channel_id = ? AND discussion_id = ? AND post_id = ? AND reply_id = ?", task.ChatID, task.DiscussionID, task.PostID, link.RootID).Count(&matched).Error != nil {
+			return a, errStorage
+		}
+		if matched != 1 {
+			return a, errShareUnavailable
+		}
 	}
 	var n int64
 	if scope().Model(&model.TgPublishTarget{}).Where("id = ? AND chat_id = ? AND discussion_id = ? AND enabled = ?", task.TargetID, task.ChatID, task.DiscussionID, true).Count(&n).Error != nil {
@@ -121,6 +140,7 @@ func commentAccess(db *gorm.DB, bot model.TgBot, link model.TgCommentLink) (file
 		return a, errShareUnavailable
 	}
 	a, err := accessFileShare(db, bot, code)
+	a.CommentTaskID = task.ID
 	if err == nil && (a.Share.ID != task.ShareID || a.Resource.ID != task.ResourceID) {
 		err = errShareUnavailable
 	}
@@ -132,7 +152,7 @@ func accessCommentLink(db *gorm.DB, bot model.TgBot, user, code string) (fileAcc
 	if len(code) != 26 {
 		return fileAccess{}, errShareUnavailable
 	}
-	if err := publishScope(db, bot.OwnerID, bot.ID).Where("user_id = ? AND code = ? AND created_at > ?", user, code, time.Now().UTC().Add(-commentLifetime)).Limit(1).Find(&link).Error; err != nil {
+	if err := publishScope(db, bot.OwnerID, bot.ID).Where("user_id = ? AND code = ? AND created_at > ? AND status IN ?", user, code, time.Now().UTC().Add(-commentLifetime), []string{"sent", "waiting", "queued"}).Limit(1).Find(&link).Error; err != nil {
 		return fileAccess{}, errStorage
 	}
 	if link.ID == 0 || link.Code != code {
@@ -161,7 +181,10 @@ func (s *TgBotService) sendCommentLink(ctx context.Context, bot model.TgBot, cfg
 	db := s.db.WithContext(ctx)
 	now := time.Now().UTC()
 	var link model.TgCommentLink
+	// 未核对主帖期间保留评论，让其他帖子正常投递。
+	unconfirmed := publishScope(db.Model(&model.TgPublishTask{}), bot.OwnerID, bot.ID).Select("id").Where("status = ? AND mode = ?", "uncertain", "comment")
 	q := publishScope(db, bot.OwnerID, bot.ID).Where("status = ? AND next_at <= ? AND created_at > ?", "queued", now, now.Add(-commentLifetime))
+	q = q.Where("task_id NOT IN (?)", unconfirmed)
 	if users := pace.blocked(now); len(users) > 0 {
 		q = q.Where("user_id NOT IN ?", users)
 	}
@@ -181,7 +204,19 @@ func (s *TgBotService) sendCommentLink(ctx context.Context, bot model.TgBot, cfg
 		pending.UpdateColumn("next_at", now.Add(time.Second))
 		return 250 * time.Millisecond
 	}
-	if err != nil || a.Share.MaxClaims > 0 && a.Share.Claims+a.Share.Reserved >= a.Share.MaxClaims {
+	if err == nil && a.Share.MaxClaims > 0 && a.Share.Claims+a.Share.Reserved >= a.Share.MaxClaims {
+		// 已占用本人名额的分页或待核对批次可以换用同帖的新入口继续领取。
+		var count int64
+		if publishScope(db.Model(&model.TgDelivery{}), bot.OwnerID, bot.ID).
+			Where("user_id = ? AND comment_task_id = ? AND share_id = ? AND link_code = ? AND mode = ?", link.UserID, link.TaskID, a.Share.ID, a.Share.Code, a.Share.Mode).
+			Where("reserved = ? AND waiting = ? AND next_at > ?", true, true, now).Count(&count).Error != nil {
+			return 3 * time.Second
+		}
+		if count == 0 {
+			err = errShareUnavailable
+		}
+	}
+	if err != nil {
 		// 仍须保留该评论的去重记录和已发送群提示的清理任务。
 		pending.UpdateColumn("status", "closed")
 		return 250 * time.Millisecond
@@ -202,14 +237,12 @@ func (s *TgBotService) sendCommentLink(ctx context.Context, bot model.TgBot, cfg
 	case http.StatusOK:
 		pace.sent(link.UserID, 1, time.Now())
 		updates["status"] = "sent"
-	case http.StatusForbidden, http.StatusBadRequest:
-		// 未启动 Bot 的用户需要先在私聊点击启动，保留 waiting 状态供补领。
 	case http.StatusTooManyRequests:
 		delay := time.Duration(max(1, retry)) * time.Second
 		db.Model(&link).UpdateColumns(map[string]any{"status": "queued", "next_at": time.Now().UTC().Add(delay)})
 		return delay
 	default:
-		return time.Second
+		// 未启动或回执不明时保留 waiting，提示用户先查收，按需手动补领。
 	}
 	// /start 补领不重复在原评论下提示，历史入口也不产生群消息。
 	if link.CommentID > 0 && link.NoticeState == "" {

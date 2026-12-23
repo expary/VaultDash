@@ -46,6 +46,7 @@ type TgImportMessageReq struct {
 type TgImportMessagesReq struct {
 	WarehouseID    uint                 `json:"warehouseId" binding:"required"`
 	RequestID      string               `json:"requestId" binding:"required,max=80"`
+	ConfirmForward uint                 `json:"confirmForward,omitempty"` // 仅在人工核对转发回执不明的消息后填写本次提示的编号
 	Title          string               `json:"title" binding:"required,max=128"`
 	Description    string               `json:"description,omitempty" binding:"max=1000"`
 	AutoShare      *bool                `json:"autoShare"`

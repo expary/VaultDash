@@ -8740,6 +8740,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
+                "description": "在同一私密仓库临时转发媒体并清理副本。转发回执不明时，核对仓库后用原清单加上错误提示中的 confirmForward 编号重试。",
                 "consumes": [
                     "application/json"
                 ],
@@ -13105,6 +13106,10 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                },
+                "confirmForward": {
+                    "description": "仅在人工核对转发回执不明的消息后填写本次提示的编号",
+                    "type": "integer"
                 },
                 "description": {
                     "type": "string",

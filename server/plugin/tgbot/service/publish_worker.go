@@ -67,7 +67,8 @@ func (s *TgBotService) RunPublishTasks(ctx context.Context) {
 		now := time.Now().UTC()
 		if now.After(cleanup) {
 			s.db.WithContext(ctx).Where("created_at < ?", now.Add(-7*24*time.Hour)).Delete(&model.TgPublishForward{})
-			s.db.WithContext(ctx).Where("created_at <= ?", now.Add(-commentLifetime)).Delete(&model.TgCommentLink{})
+			// 领取过期不影响已发提示的撤回。旧记录按最迟可能发送时间保留。
+			cleanupCommentLinks(s.db.WithContext(ctx), now)
 			cleanup = now.Add(time.Hour)
 		}
 		if len(slots) < cap(slots) {
@@ -93,6 +94,12 @@ func (s *TgBotService) RunPublishTasks(ctx context.Context) {
 		}
 	}
 }
+func cleanupCommentLinks(db *gorm.DB, now time.Time) {
+	db.Where("created_at <= ?", now.Add(-commentLifetime)).
+		Where("notice_state IS NULL OR notice_state NOT IN ? OR notice_until <= ? OR (notice_until IS NULL AND created_at <= ?)", []string{"sending", "delete"}, now, now.Add(-commentLifetime-commentDeleteWindow)).
+		Delete(&model.TgCommentLink{})
+}
+
 func (s *TgBotService) claimPublish(ctx context.Context, t *model.TgPublishTask) bool {
 	claimed := false
 	err := fileTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
@@ -223,11 +230,19 @@ func publishProgress(t model.TgPublishTask, advanceVersion bool) map[string]any 
 		"pending_receipt": t.PendingReceipt, "next_at": t.NextAt, "dedupe_key": t.DedupeKey, "version": t.Version,
 	}
 }
+
+// 自动回执和人工确认共用目标冷却时间，不能缩短已经生效的限流等待。
+func pacePublishTarget(tx *gorm.DB, t model.TgPublishTask) error {
+	return fileResult(publishScope(tx.Model(&model.TgPublishTarget{}), t.OwnerID, t.BotRecordID).
+		Where("id = ? AND (available_at IS NULL OR available_at < ?)", t.TargetID, t.NextAt).
+		UpdateColumn("available_at", t.NextAt).Error)
+}
+
 func (s *TgBotService) finishPublish(t model.TgPublishTask, pace bool) {
 	// 即使数据库在网络成功后中断，pending_receipt 仍然保留，过期恢复不会自动重发。
 	_ = fileTransaction(s.db, func(tx *gorm.DB) error {
 		if pace {
-			if err := mutationResult(publishScope(tx.Model(&model.TgPublishTarget{}), t.OwnerID, t.BotRecordID).Where("id = ?", t.TargetID).UpdateColumn("available_at", t.NextAt)); err != nil {
+			if err := pacePublishTarget(tx, t); err != nil {
 				return err
 			}
 		}
@@ -385,7 +400,7 @@ func (s *TgBotService) processPublish(ctx context.Context, t model.TgPublishTask
 		return
 	}
 	handleTelegramError := func(err error) {
-		var retry publishRateLimit
+		var retry telegramRateLimit
 		if !errors.As(err, &retry) {
 			fail(err)
 			return
@@ -435,7 +450,7 @@ func (s *TgBotService) processPublish(ctx context.Context, t model.TgPublishTask
 		}
 		s.finishPublish(t, true)
 	case code == http.StatusTooManyRequests:
-		handleTelegramError(publishRateLimit(retry))
+		handleTelegramError(telegramRateLimit(retry))
 	case code >= 400 && code < 500:
 		fail(fmt.Errorf("Telegram 拒绝发送（%d），请检查媒体、权限或原帖是否仍存在", code))
 	default:
@@ -446,7 +461,8 @@ func (s *TgBotService) processPublish(ctx context.Context, t model.TgPublishTask
 func (s *TgBotService) UpdateTgPublishTask(ctx context.Context, owner uint, in request.TgPublishAction) error {
 	return fileTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
 		var t model.TgPublishTask
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("owner_id = ? AND id = ?", owner, in.ID).Take(&t).Error; err != nil {
+		// 与调度器保持先更新目标、再写任务的顺序。下方按版本和状态提交，失配时整笔回滚。
+		if err := tx.Where("owner_id = ? AND id = ?", owner, in.ID).Take(&t).Error; err != nil {
 			return fileResult(err)
 		}
 		if in.Version == 0 || in.Version != t.Version {
@@ -473,6 +489,9 @@ func (s *TgBotService) UpdateTgPublishTask(ctx context.Context, owner uint, in r
 				return errors.New("请填写已发送的主帖首条消息 ID")
 			}
 			if err := publishAdvance(&t, in.MessageID, now); err != nil {
+				return err
+			}
+			if err := pacePublishTarget(tx, t); err != nil {
 				return err
 			}
 		default:

@@ -90,6 +90,11 @@ window.changeChannel = (title, clear = false) => {
   channel.avatar = clear ? null : discussion.avatar
   channel.avatarStatus = clear ? 'none' : 'ready'
 }
+window.setQueuePost = postId => {
+  lists.getTgPublishTaskList[0] = postId
+    ? { ...publishTask, version: 3, status: 'waiting', postId, lastError: '' }
+    : { ...publishTask, version: 2 }
+}
 const selections = new Map()
 export default async function request({ url, params, data }) {
   const method = url.split('/').pop()
