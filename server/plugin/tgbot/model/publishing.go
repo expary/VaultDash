@@ -167,18 +167,23 @@ type TgPublishForward struct {
 
 func (TgPublishForward) TableName() string { return "telegram_publish_forwards" }
 
-// 每个帖子、每位评论人只有一个短期私聊入口。只保留路由所需的标识，不保存评论原文。
+// 每条真实评论有自己的私聊入口。旧入口没有讨论组和评论编号，只继续提供领取。
 type TgCommentLink struct {
-	ID          uint      `gorm:"primaryKey"`
-	CreatedAt   time.Time `gorm:"index"`
-	OwnerID     uint      `gorm:"not null"`
-	BotRecordID uint      `gorm:"not null;index:idx_comment_due;index:idx_comment_user"`
-	TaskID      uint      `gorm:"not null;uniqueIndex:idx_comment_recipient"`
-	PostID      int64     `gorm:"not null;uniqueIndex:idx_comment_recipient"`
-	UserID      string    `gorm:"size:20;not null;uniqueIndex:idx_comment_recipient;index:idx_comment_user"`
-	Code        string    `gorm:"size:26;not null;uniqueIndex"`
-	Status      string    `gorm:"size:12;index:idx_comment_due"`
-	NextAt      time.Time `gorm:"index:idx_comment_due"`
+	ID           uint       `gorm:"primaryKey"`
+	CreatedAt    time.Time  `gorm:"index"`
+	OwnerID      uint       `gorm:"not null"`
+	BotRecordID  uint       `gorm:"not null;index:idx_comment_due;index:idx_comment_user;uniqueIndex:idx_comment_message;index:idx_comment_notice"`
+	TaskID       uint       `gorm:"not null"`
+	PostID       int64      `gorm:"not null"`
+	UserID       string     `gorm:"size:20;not null;index:idx_comment_user"`
+	DiscussionID string     `gorm:"size:20;uniqueIndex:idx_comment_message"`
+	CommentID    int64      `gorm:"uniqueIndex:idx_comment_message"`
+	Code         string     `gorm:"size:26;not null;uniqueIndex"`
+	Status       string     `gorm:"size:12;index:idx_comment_due"`
+	NextAt       time.Time  `gorm:"index:idx_comment_due"`
+	NoticeState  string     `gorm:"size:12;index:idx_comment_notice"`
+	NoticeAt     *time.Time `gorm:"index:idx_comment_notice"`
+	NoticeID     int64
 }
 
 func (TgCommentLink) TableName() string { return "telegram_comment_links" }

@@ -281,7 +281,7 @@ func (p *publishPlan) route(rule model.TgPublishRule, t model.TgPublishTarget, t
 	}
 	if tpl.Mode == "comment" {
 		needsLink = true
-		r.Caption += "\n\n在本帖下评论「" + tpl.CommentKeyword + "」，@" + p.username + " 会私发领取链接。首次使用请在评论后打开 Bot，点击启动。"
+		r.Caption += "\n\n在本帖下评论「" + tpl.CommentKeyword + "」（点按复制），@" + p.username + " 会私发领取链接。首次使用请在评论后打开 Bot，点击启动。"
 	}
 	switch {
 	case tpl.Mode == "comment" && (t.DiscussionID == "" || t.Type != "channel"):

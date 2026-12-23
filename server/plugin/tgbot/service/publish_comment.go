@@ -78,10 +78,11 @@ func (s *TgBotService) handlePublishComment(ctx context.Context, bot model.TgBot
 		}
 	}
 	now := time.Now().UTC()
-	link := model.TgCommentLink{OwnerID: bot.OwnerID, BotRecordID: bot.ID, TaskID: task.ID, PostID: postID, UserID: user, Code: "C_" + randomFileCode()[2:], Status: "queued", CreatedAt: now, NextAt: now}
-	// 唯一键也覆盖 offset 提交失败后的更新重放。过期后允许重新评论领取。
-	if err := publishScope(db, bot.OwnerID, bot.ID).Where("task_id = ? AND user_id = ? AND created_at <= ?", task.ID, user, now.Add(-commentLifetime)).Delete(&model.TgCommentLink{}).Error; err != nil {
-		return true, errStorage
+	// 同一条消息可能因 offset 提交失败而重放。用户再次评论会有新的消息编号。
+	link := model.TgCommentLink{
+		OwnerID: bot.OwnerID, BotRecordID: bot.ID, TaskID: task.ID, PostID: postID, UserID: user,
+		DiscussionID: chat, CommentID: m.ID, Code: "C_" + randomFileCode()[2:],
+		Status: "queued", CreatedAt: now, NextAt: now,
 	}
 	return true, fileResult(db.Clauses(clause.OnConflict{DoNothing: true}).Create(&link).Error)
 }
@@ -97,7 +98,7 @@ func commentAccess(db *gorm.DB, bot model.TgBot, link model.TgCommentLink) (file
 	if task.PostID == 0 && task.PendingReceipt && task.Status == "sending" {
 		return a, errPublishStarting
 	}
-	if task.ID == 0 || task.PostID != link.PostID || task.ShareID == 0 || task.DiscussionID == "" {
+	if task.ID == 0 || task.PostID != link.PostID || task.ShareID == 0 || task.DiscussionID == "" || link.DiscussionID != "" && task.DiscussionID != link.DiscussionID {
 		return a, errShareUnavailable
 	}
 	var n int64
@@ -140,7 +141,7 @@ func accessCommentLink(db *gorm.DB, bot model.TgBot, user, code string) (fileAcc
 	return commentAccess(db, bot, link)
 }
 
-// 不在讨论组提示谁尚未启动 Bot。只有本人私聊 /start 才能唤醒自己的待发入口。
+// 只有本人私聊 /start 才能唤醒自己的待发入口。
 func resumeCommentLinks(db *gorm.DB, bot model.TgBot, user string) (bool, error) {
 	now := time.Now().UTC()
 	q := publishScope(db.Model(&model.TgCommentLink{}), bot.OwnerID, bot.ID).Where("user_id = ? AND status = ? AND created_at > ?", user, "waiting", now.Add(-commentLifetime)).UpdateColumns(map[string]any{"status": "queued", "next_at": now})
@@ -181,26 +182,41 @@ func (s *TgBotService) sendCommentLink(ctx context.Context, bot model.TgBot, cfg
 		return 250 * time.Millisecond
 	}
 	if err != nil || a.Share.MaxClaims > 0 && a.Share.Claims+a.Share.Reserved >= a.Share.MaxClaims {
-		pending.Delete(&link)
+		// 仍须保留该评论的去重记录和已发送群提示的清理任务。
+		pending.UpdateColumn("status", "closed")
 		return 250 * time.Millisecond
 	}
 	// 先标记等待启动。进程意外中断或结果不明时不自动重复投递，用户仍可 /start 补领。
 	if pending.UpdateColumn("status", "waiting").RowsAffected != 1 {
 		return time.Second
 	}
-	text := fileShort(a.Resource.Title, 128) + "\n仅限你本人使用，请在评论后 24 小时内领取。\n" + shareURL(bot.Username, link.Code)
+	url := shareURL(bot.Username, link.Code)
+	text := fileShort(a.Resource.Title, 128) + "\n仅限你本人使用，请在评论后 24 小时内领取。\n" + url
 	_, code, retry := fileCall[struct{}](ctx, s.client, token, "sendMessage", map[string]any{
 		"chat_id": link.UserID, "text": text, "protect_content": a.Share.Protect,
 		"link_preview_options": map[string]any{"is_disabled": true},
+		"reply_markup":         map[string]any{"inline_keyboard": fileKeys{{{"text": "复制领取链接", "copy_text": map[string]string{"text": url}}}}},
 	})
+	updates := map[string]any{}
 	switch code {
 	case http.StatusOK:
 		pace.sent(link.UserID, 1, time.Now())
-		db.Model(&link).UpdateColumn("status", "sent")
+		updates["status"] = "sent"
+	case http.StatusForbidden, http.StatusBadRequest:
+		// 未启动 Bot 的用户需要先在私聊点击启动，保留 waiting 状态供补领。
 	case http.StatusTooManyRequests:
 		delay := time.Duration(max(1, retry)) * time.Second
 		db.Model(&link).UpdateColumns(map[string]any{"status": "queued", "next_at": time.Now().UTC().Add(delay)})
 		return delay
+	default:
+		return time.Second
+	}
+	// /start 补领不重复在原评论下提示，历史入口也不产生群消息。
+	if link.CommentID > 0 && link.NoticeState == "" {
+		updates["notice_state"], updates["notice_at"] = "reply", time.Now().UTC()
+	}
+	if len(updates) > 0 {
+		db.Model(&link).UpdateColumns(updates)
 	}
 	return 250 * time.Millisecond
 }

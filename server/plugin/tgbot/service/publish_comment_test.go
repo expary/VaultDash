@@ -2,9 +2,11 @@ package service
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model/request"
@@ -68,23 +70,33 @@ func TestCommentPrivateRecipient(t *testing.T) {
 	require.EqualValues(t, 752, f.task(task.TargetID).ReplyID)
 	require.NoError(t, db.Where("bot_record_id = ?", f.bot.ID).Delete(&model.TgPublishForward{}).Error)
 	f.commentBatch(first, f.comment(802, 900, "领取"), f.comment(803, 901, "领取"))
+	// 跳过 offset 去重直接重放同一条消息，不能生成第二个领取入口。
+	handled, err := f.s.handlePublishComment(ctx, f.bot, first)
+	require.NoError(t, err)
+	require.True(t, handled)
 	var links []model.TgCommentLink
 	require.NoError(t, db.Order("id").Find(&links).Error)
-	require.Len(t, links, 2)
+	require.Len(t, links, 3)
+	require.NotEqual(t, links[0].Code, links[1].Code)
 	require.Empty(t, f.calls)
-	for range 3 {
+	for range 4 {
 		f.s.sendCommentLink(ctx, f.bot, f.cfg, mockToken, make(fileDeliveryPace))
 	}
-	require.Equal(t, []string{"sendMessage", "sendMessage"}, f.calls)
+	require.Equal(t, []string{"sendMessage", "sendMessage", "sendMessage"}, f.calls)
 	for i, link := range links {
+		require.EqualValues(t, 801+i, link.CommentID)
+		require.Equal(t, []string{"900", "900", "901"}[i], link.UserID)
 		require.Equal(t, link.UserID, f.payloads[i]["chat_id"])
 		text := f.payloads[i]["text"].(string)
 		require.Contains(t, text, shareURL(f.bot.Username, link.Code))
 		require.NotContains(t, text, "R_")
+		keys := f.payloads[i]["reply_markup"].(map[string]any)["inline_keyboard"].([]any)
+		button := keys[0].([]any)[0].(map[string]any)
+		require.Equal(t, shareURL(f.bot.Username, link.Code), button["copy_text"].(map[string]any)["text"])
 	}
 	lookup := "/start " + links[0].Code
 	f.commentBatch(f.privateMessage(804, 901, lookup))
-	require.Contains(t, f.payloads[2]["text"], errShareUnavailable.Error())
+	require.Contains(t, f.payloads[3]["text"], errShareUnavailable.Error())
 	f.commentBatch(f.privateMessage(805, 900, lookup))
 	var jobs []model.TgDelivery
 	require.NoError(t, db.Find(&jobs).Error)
@@ -295,4 +307,165 @@ func TestCommentRecipientButtons(t *testing.T) {
 			require.Equal(t, task.ShareURL, shareURL(f.bot.Username, job.LinkCode))
 		})
 	}
+}
+
+func TestCommentNoticeRepliesAndDeletesOnlyBotMessages(t *testing.T) {
+	f, task := commentPublisher(t)
+	ctx, db := t.Context(), f.s.db
+	require.Equal(t, "success", f.step(task.TargetID).Status)
+	f.commentBatch(f.comment(801, 900, "领取"), f.comment(802, 900, "领取"), f.comment(803, 901, "领取"))
+	pace := make(fileDeliveryPace)
+	for range 2 {
+		f.s.sendCommentLink(ctx, f.bot, f.cfg, mockToken, pace)
+	}
+	require.Equal(t, "900", f.payloads[0]["chat_id"])
+	require.Equal(t, "901", f.payloads[1]["chat_id"])
+	f.s.sendCommentLink(ctx, f.bot, f.cfg, mockToken, make(fileDeliveryPace))
+	require.Equal(t, "900", f.payloads[2]["chat_id"])
+	f.send = func(method string, p map[string]any) (int, string) {
+		require.Equal(t, "-202", p["chat_id"])
+		if method == "deleteMessage" {
+			require.Greater(t, p["message_id"].(float64), float64(1000))
+			return 200, `{"ok":true,"result":true}`
+		}
+		require.Equal(t, "sendMessage", method)
+		require.Contains(t, p["text"], "已私发")
+		require.NotContains(t, fmt.Sprint(p), "?start=")
+		require.NotContains(t, fmt.Sprint(p), "C_")
+		return 200, fmt.Sprintf(`{"ok":true,"result":{"message_id":%d,"chat":{"id":-202},"from":{"id":%s,"is_bot":true}}}`, 1000+len(f.calls), f.bot.BotID)
+	}
+	notice := func() { f.s.processCommentNotice(ctx, f.bot, f.cfg, mockToken) }
+	sent := time.Now().UTC()
+	for i, id := range []int{801, 803, 802} {
+		notice()
+		require.Equal(t, map[string]any{"message_id": float64(id), "allow_sending_without_reply": false}, f.payloads[3+i]["reply_parameters"])
+	}
+	notice()
+	require.Len(t, f.calls, 6)
+	var scheduled []model.TgCommentLink
+	require.NoError(t, db.Where("notice_state = ?", "delete").Order("notice_id").Find(&scheduled).Error)
+	require.Len(t, scheduled, 3)
+	for i, item := range scheduled {
+		require.EqualValues(t, 1004+i, item.NoticeID)
+		require.NotNil(t, item.NoticeAt)
+		require.False(t, item.NoticeAt.Before(sent.Add(5*time.Second)))
+		require.False(t, item.NoticeAt.After(time.Now().Add(5*time.Second)))
+	}
+	require.NoError(t, db.Model(&model.TgCommentLink{}).Where("notice_state = ?", "delete").UpdateColumn("notice_at", time.Now().UTC().Add(-time.Second)).Error)
+	for range 4 {
+		notice()
+	}
+	require.Equal(t, []string{"deleteMessage", "deleteMessage", "deleteMessage"}, f.calls[6:])
+	var deleted []float64
+	for _, p := range f.payloads[6:] {
+		deleted = append(deleted, p["message_id"].(float64))
+	}
+	require.ElementsMatch(t, []float64{1004, 1005, 1006}, deleted)
+}
+
+func TestCommentNoticeFirstStartAndRetry(t *testing.T) {
+	f, task := commentPublisher(t)
+	ctx, db := t.Context(), f.s.db
+	require.Equal(t, "success", f.step(task.TargetID).Status)
+	f.commentBatch(f.comment(801, 900, "领取"))
+	f.send = func(method string, p map[string]any) (int, string) {
+		switch len(f.calls) {
+		case 1:
+			return 403, `{"ok":false,"error_code":403}`
+		case 2, 5:
+			return 429, `{"ok":false,"error_code":429,"parameters":{"retry_after":8}}`
+		case 3:
+			require.Equal(t, "-202", p["chat_id"])
+			require.Contains(t, p["text"], "/start")
+			require.NotContains(t, p["text"], "已私发")
+			return 200, fmt.Sprintf(`{"ok":true,"result":{"message_id":955,"chat":{"id":-202},"from":{"id":%s,"is_bot":true}}}`, f.bot.BotID)
+		case 4:
+			require.Equal(t, "900", p["chat_id"])
+			return 200, `{"ok":true,"result":{"message_id":91}}`
+		case 6:
+			require.Equal(t, "deleteMessage", method)
+			require.EqualValues(t, 955, p["message_id"])
+			return 200, `{"ok":true,"result":true}`
+		}
+		t.Fatalf("unexpected additional call %s", method)
+		return 0, ""
+	}
+	send := func() { f.s.sendCommentLink(ctx, f.bot, f.cfg, mockToken, make(fileDeliveryPace)) }
+	notice := func() { f.s.processCommentNotice(ctx, f.bot, f.cfg, mockToken) }
+	due := func() {
+		require.NoError(t, db.Model(&model.TgCommentLink{}).Where("comment_id = ?", 801).UpdateColumn("notice_at", time.Now().UTC().Add(-time.Second)).Error)
+	}
+	send()
+	notice()
+	notice()
+	require.Len(t, f.calls, 2)
+	due()
+	notice()
+	f.commentBatch(f.privateMessage(802, 900, "/start"))
+	send()
+	due()
+	notice()
+	notice()
+	require.Len(t, f.calls, 5)
+	due()
+	notice()
+	notice()
+	require.Len(t, f.calls, 6)
+}
+
+func TestCommentCopyCaption(t *testing.T) {
+	f := newPublisher(t)
+	task := model.TgPublishTask{Mode: "comment", CommentKeyword: "领取", Caption: "📦 示例「领取」\n在本帖下评论「领取」"}
+	for _, count := range []int{1, 2} {
+		msg, err := f.s.preparePublishMessage(t.Context(), mockToken, task, f.items[:count])
+		require.NoError(t, err)
+		params := msg.params
+		if count == 2 {
+			media := params["media"].([]map[string]any)
+			require.NotContains(t, media[1], "caption_entities")
+			params = media[0]
+		}
+		entity := params["caption_entities"].([]map[string]any)[0]
+		require.Equal(t, "code", entity["type"])
+		offset := entity["offset"].(int)
+		caption := utf16.Encode([]rune(task.Caption))
+		require.Equal(t, "领取", string(utf16.Decode(caption[offset:offset+entity["length"].(int)])))
+		require.Equal(t, len(caption)-3, offset)
+		msg.close()
+	}
+}
+
+func TestCommentNoticeMissingParentOrWrongReceipt(t *testing.T) {
+	f, task := commentPublisher(t)
+	ctx, db := t.Context(), f.s.db
+	require.Equal(t, "success", f.step(task.TargetID).Status)
+	for i := range 4 {
+		f.commentBatch(f.comment(int64(801+i), int64(900+i), "领取"))
+		f.s.sendCommentLink(ctx, f.bot, f.cfg, mockToken, make(fileDeliveryPace))
+	}
+	f.send = func(method string, p map[string]any) (int, string) {
+		require.Equal(t, "sendMessage", method)
+		require.Equal(t, "-202", p["chat_id"])
+		reply := p["reply_parameters"].(map[string]any)
+		require.Equal(t, false, reply["allow_sending_without_reply"])
+		switch int(reply["message_id"].(float64)) {
+		case 801: // 原评论已删
+			return 400, `{"ok":false,"error_code":400}`
+		case 802: // 其他 Bot 的消息
+			return 200, `{"ok":true,"result":{"message_id":931,"chat":{"id":-202},"from":{"id":9988,"is_bot":true}}}`
+		case 803: // 其他群的消息
+			return 200, fmt.Sprintf(`{"ok":true,"result":{"message_id":932,"chat":{"id":-203},"from":{"id":%s,"is_bot":true}}}`, f.bot.BotID)
+		case 804: // 不能用用户的评论编号删除
+			return 200, fmt.Sprintf(`{"ok":true,"result":{"message_id":804,"chat":{"id":-202},"from":{"id":%s,"is_bot":true}}}`, f.bot.BotID)
+		}
+		t.Fatalf("unexpected reply to %v", reply)
+		return 0, ""
+	}
+	for range 5 {
+		f.s.processCommentNotice(ctx, f.bot, f.cfg, mockToken)
+	}
+	require.Len(t, f.calls, 8)
+	var pending int64
+	require.NoError(t, db.Model(&model.TgCommentLink{}).Where("notice_state <> 'done' OR notice_at IS NOT NULL OR notice_id > 0").Count(&pending).Error)
+	require.Zero(t, pending)
 }

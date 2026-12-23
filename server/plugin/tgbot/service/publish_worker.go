@@ -348,7 +348,7 @@ func (s *TgBotService) processPublish(ctx context.Context, t model.TgPublishTask
 	if !receiverReady(s.db.WithContext(ctx)) || !s.resolvePublishForward(ctx, &t) {
 		return
 	}
-	// 评论私发只需要拿到对应讨论组根消息，不向讨论组发送任何内容。
+	// 评论私发这里只记录讨论组根消息，读者评论后再逐条回复。
 	if t.Mode == "comment" && t.PostID > 0 {
 		t.Status, t.LastError = "success", ""
 		s.finishPublish(t, false)

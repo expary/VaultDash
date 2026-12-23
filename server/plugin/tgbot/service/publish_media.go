@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf16"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
 )
@@ -120,9 +121,6 @@ func (s *TgBotService) preparePublishMessage(ctx context.Context, token string, 
 			m.files = append(m.files, a)
 		}
 		part := map[string]any{"type": kind, "media": ref}
-		if t.PostID == 0 && i == 0 {
-			part["caption"] = t.Caption
-		}
 		media = append(media, part)
 	}
 	if len(items) > 1 {
@@ -132,14 +130,24 @@ func (s *TgBotService) preparePublishMessage(ctx context.Context, token string, 
 		kind := publishKind(items[0])
 		if kind == "photo" {
 			m.method = "sendPhoto"
-			if t.PostID == 0 {
-				m.params["caption"] = t.Caption
-			}
 		} else {
 			m.method = "sendVideo"
 		}
 		if len(m.files) == 0 {
 			m.params[kind] = items[0].FileID
+		}
+	}
+	if t.PostID == 0 {
+		first := m.params
+		if len(media) > 1 {
+			first = media[0]
+		}
+		first["caption"] = t.Caption
+		// Telegram 实体按 UTF-16 计数。仅标记末尾引导语里的关键词，保留用户文案原样。
+		if t.Mode == "comment" && t.CommentKeyword != "" {
+			if i := strings.LastIndex(t.Caption, "「"+t.CommentKeyword+"」"); i >= 0 {
+				first["caption_entities"] = []map[string]any{{"type": "code", "offset": len(utf16.Encode([]rune(t.Caption[:i] + "「"))), "length": len(utf16.Encode([]rune(t.CommentKeyword)))}}
+			}
 		}
 	}
 	return m, nil

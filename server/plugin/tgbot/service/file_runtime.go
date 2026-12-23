@@ -287,6 +287,7 @@ func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig)
 	workers.Go(func() { s.runFileUploaders(ctx, bot, token) })
 	snapshot := cfg
 	workers.Go(func() { s.runCommentLinks(ctx, bot, snapshot, token) })
+	workers.Go(func() { s.runCommentNotices(ctx, bot, snapshot, token) })
 	workers.Go(func() {
 		pace := make(fileDeliveryPace)
 		for waitFile(ctx, time.Second) {

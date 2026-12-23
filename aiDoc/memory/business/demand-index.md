@@ -6,7 +6,7 @@
 
 ## Done
 
-- [Telegram 频道评论关键词私发](done/telegram-comment-links.md)（2026-12-23）按帖子匹配评论关键词，私发本人专属领取入口，支持首次启动补领和去重。
+- [Telegram 频道评论关键词私发](done/telegram-comment-links.md)（2026-12-23）按评论逐条私发可复制的本人专属链接，支持重复评论、首次启动补领和自动删除 Bot 临时回复。
 - [讨论组资源分享链接实发测试](done/telegram-discussion-link-test.md)（2026-12-16）按用户要求在频道主帖的讨论组评论内发送标题和资源链接，人工实发与回复关系核验成功，自动模板尚未扩展。
 - [Telegram 外部消息直接入库](done/telegram-import-messages.md)（2026-12-19）外部账号或 Bot 上传到同一仓库群后通过消息编号直接入库，支持图片视频混合相册、幂等重试、自动分享和自动发布。
 - [本地 Telegram 媒体无扩展名兼容](done/telegram-extensionless-media.md)（2026-12-16）兼容本地 Bot API 返回的无扩展名缓存文件，恢复发布预览及媒体读取，保留 Bot 目录和文件访问校验。
