@@ -248,7 +248,11 @@ func waitFile(ctx context.Context, d time.Duration) bool {
 }
 
 func (s *TgBotService) fileLease(ctx context.Context, cfg model.TgFileConfig) *gorm.DB {
-	return s.db.WithContext(ctx).Model(&model.TgFileConfig{}).Where("id = ? AND lease = ? AND enabled = ? AND updated_at = ? AND lease_until > ?", cfg.ID, cfg.Lease, true, cfg.UpdatedAt, time.Now().UTC())
+	return fileLeaseQuery(s.db.WithContext(ctx), cfg)
+}
+
+func fileLeaseQuery(db *gorm.DB, cfg model.TgFileConfig) *gorm.DB {
+	return db.Model(&model.TgFileConfig{}).Where("id = ? AND owner_id = ? AND bot_record_id = ? AND lease = ? AND enabled = ? AND updated_at = ? AND lease_until > ?", cfg.ID, cfg.OwnerID, cfg.BotRecordID, cfg.Lease, true, cfg.UpdatedAt, time.Now().UTC())
 }
 
 func (s *TgBotService) receiveFiles(ctx context.Context, cfg model.TgFileConfig) {
@@ -398,10 +402,11 @@ func (s *TgBotService) processFileBatch(ctx context.Context, bot model.TgBot, cf
 			return errStorage
 		}
 		cfg.AdminIDs = current.AdminIDs
+		var post *chatEvent
 		// 忽略启用前已积压的历史消息，不让旧私聊或群消息意外入库。
 		if u.ChannelPost != nil || u.EditedPost != nil {
-			// 频道帖子只用于补查遗漏的邀请，不进入文件收录或领取流程。
-			post := u.ChannelPost
+			// 频道只记录帖子编号并补查遗漏的邀请，不进入文件收录或领取流程。
+			post = u.ChannelPost
 			if post == nil {
 				post = u.EditedPost
 			}
@@ -430,8 +435,8 @@ func (s *TgBotService) processFileBatch(ctx context.Context, bot model.TgBot, cf
 			}
 		}
 		// 先持久化业务结果，再提交 offset。新轮询才会确认上批更新。
-		if s.fileLease(ctx, *cfg).UpdateColumns(map[string]any{"next_update": u.UpdateID + 1, "queue_epoch": cfg.QueueEpoch}).RowsAffected != 1 {
-			return errStorage
+		if err := commitFileUpdate(s.db.WithContext(ctx), *cfg, u.UpdateID+1, post); err != nil {
+			return err
 		}
 		cfg.Offset = u.UpdateID + 1
 	}
@@ -442,6 +447,26 @@ func (s *TgBotService) processFileBatch(ctx context.Context, bot model.TgBot, cf
 		s.discoverPostChannels(ctx, bot, postChannels)
 	}
 	return nil
+}
+
+// 帖子和接收位置一起提交。租约失效或任一写入失败时，下次仍从同一条更新重试。
+func commitFileUpdate(db *gorm.DB, cfg model.TgFileConfig, next int64, post *chatEvent) error {
+	advance := func(tx *gorm.DB) error {
+		result := fileLeaseQuery(tx, cfg).UpdateColumns(map[string]any{"next_update": next, "queue_epoch": cfg.QueueEpoch})
+		if result.Error != nil || result.RowsAffected != 1 {
+			return errStorage
+		}
+		return nil
+	}
+	if post == nil {
+		return advance(db)
+	}
+	return fileTransaction(db, func(tx *gorm.DB) error {
+		if err := rememberChannelPost(tx, cfg, post); err != nil {
+			return err
+		}
+		return advance(tx)
+	})
 }
 
 // 一批帖子共用补查时限。已核验的频道由身份更新或列表同步刷新权限。

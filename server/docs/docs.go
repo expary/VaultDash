@@ -6910,6 +6910,56 @@ const docTemplate = `{
                 }
             }
         },
+        "/tgBot/getTgDashboard": {
+            "get": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "TgBot"
+                ],
+                "summary": "查询本人 Bot、频道、资源、领取、发布汇总及近 30 天趋势",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "本地 Bot 编号，省略或 0 表示全部",
+                        "name": "botRecordId",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/response.TgDashboard"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或登录已过期",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/tgBot/getTgDeliveryList": {
             "get": {
                 "security": [
@@ -9452,6 +9502,62 @@ const docTemplate = `{
                                     "properties": {
                                         "data": {
                                             "$ref": "#/definitions/response.TgBotGroupResult"
+                                        }
+                                    }
+                                }
+                            ]
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或登录已过期",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
+        "/tgBot/syncTgDashboardChannel": {
+            "post": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "TgBot"
+                ],
+                "summary": "仅同步本人 Bot 已核验频道的订阅数与最近 100 条已知主帖指标",
+                "parameters": [
+                    {
+                        "description": "本地 Bot 编号和频道 ID",
+                        "name": "data",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/request.TgDashboardSync"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "allOf": [
+                                {
+                                    "$ref": "#/definitions/response.Response"
+                                },
+                                {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/definitions/response.TgDashboardSyncResult"
                                         }
                                     }
                                 }
@@ -13002,6 +13108,22 @@ const docTemplate = `{
                 }
             }
         },
+        "request.TgDashboardSync": {
+            "type": "object",
+            "required": [
+                "botRecordId",
+                "chatId"
+            ],
+            "properties": {
+                "botRecordId": {
+                    "type": "integer"
+                },
+                "chatId": {
+                    "type": "string",
+                    "maxLength": 20
+                }
+            }
+        },
         "request.TgFileConfigReq": {
             "type": "object",
             "required": [
@@ -13983,6 +14105,196 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "verified": {
+                    "type": "integer"
+                }
+            }
+        },
+        "response.TgDashboard": {
+            "type": "object",
+            "properties": {
+                "activeShares": {
+                    "type": "integer"
+                },
+                "asOf": {
+                    "type": "string"
+                },
+                "attention": {
+                    "type": "integer"
+                },
+                "bots": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/response.TgDashboardBot"
+                    }
+                },
+                "bytes": {
+                    "type": "integer"
+                },
+                "channels": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/response.TgDashboardChannel"
+                    }
+                },
+                "claims": {
+                    "type": "integer"
+                },
+                "files": {
+                    "type": "integer"
+                },
+                "groups": {
+                    "type": "integer"
+                },
+                "published": {
+                    "type": "integer"
+                },
+                "queue": {
+                    "type": "integer"
+                },
+                "recipients": {
+                    "type": "integer"
+                },
+                "resources": {
+                    "type": "integer"
+                },
+                "shares": {
+                    "type": "integer"
+                },
+                "trend": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/response.TgDashboardDay"
+                    }
+                },
+                "warehouses": {
+                    "type": "integer"
+                }
+            }
+        },
+        "response.TgDashboardBot": {
+            "type": "object",
+            "properties": {
+                "ID": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "receiver": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "response.TgDashboardChannel": {
+            "type": "object",
+            "properties": {
+                "avatar": {
+                    "type": "string",
+                    "format": "byte"
+                },
+                "botRecordId": {
+                    "type": "integer"
+                },
+                "botRecordIds": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "chatId": {
+                    "type": "string"
+                },
+                "countAt": {
+                    "type": "string"
+                },
+                "countCurrent": {
+                    "type": "boolean"
+                },
+                "memberCount": {
+                    "type": "integer"
+                },
+                "posts": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/response.TgDashboardPost"
+                    }
+                },
+                "title": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
+        },
+        "response.TgDashboardDay": {
+            "type": "object",
+            "properties": {
+                "claims": {
+                    "type": "integer"
+                },
+                "date": {
+                    "type": "string"
+                },
+                "published": {
+                    "type": "integer"
+                },
+                "resources": {
+                    "type": "integer"
+                }
+            }
+        },
+        "response.TgDashboardPost": {
+            "type": "object",
+            "properties": {
+                "comments": {
+                    "type": "integer"
+                },
+                "forwards": {
+                    "type": "integer"
+                },
+                "postId": {
+                    "type": "integer"
+                },
+                "postedAt": {
+                    "type": "string"
+                },
+                "reactions": {
+                    "type": "integer"
+                },
+                "syncedAt": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "views": {
+                    "type": "integer"
+                }
+            }
+        },
+        "response.TgDashboardSyncResult": {
+            "type": "object",
+            "properties": {
+                "countCurrent": {
+                    "type": "boolean"
+                },
+                "requested": {
+                    "type": "integer"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updated": {
                     "type": "integer"
                 }
             }

@@ -6,6 +6,8 @@ type TgBotRouter struct{}
 
 // InitTgBotRouter 所有接口均需鉴权。请求和响应含私密资料，避免通用操作日志记录正文。
 func (r *TgBotRouter) InitTgBotRouter(private *gin.RouterGroup) {
+	private.GET("getTgDashboard", tgBotApi.GetTgDashboard)
+	private.POST("syncTgDashboardChannel", tgBotApi.SyncTgDashboardChannel)
 	private.GET("getTgBotPublicKey", tgBotApi.GetTgBotPublicKey) // 获取 Bot 加密公钥
 	private.GET("getTgBotList", tgBotApi.GetTgBotList)           // 分页获取暂存的 Bot
 	private.POST("createTgBot", tgBotApi.CreateTgBot)            // 暂存 Bot

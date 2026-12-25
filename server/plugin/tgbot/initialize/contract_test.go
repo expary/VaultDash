@@ -50,13 +50,15 @@ func TestTgBotApiContract(t *testing.T) {
 			require.Contains(t, operation.Security, map[string][]string{"ApiKeyAuth": {}})
 		}
 	}
-	require.Len(t, paths, 63)
+	require.Len(t, paths, 65)
 	require.NotContains(t, registered, "PUT /tgBot/switchTgBotEndpoint")
 	require.NotContains(t, spec.Definitions, "request.TgBotEndpointReq")
 	require.ElementsMatch(t, paths, registered)
 	require.ElementsMatch(t, paths, documented)
 	// 包括 GVA_MODEL 的时间字段，防止生成文档时改变字段大小写。
 	for name, value := range map[string]any{
+		"response.TgDashboard": tgRes.TgDashboard{}, "response.TgDashboardChannel": tgRes.TgDashboardChannel{}, "response.TgDashboardDay": tgRes.TgDashboardDay{},
+		"response.TgDashboardPost": tgRes.TgDashboardPost{}, "response.TgDashboardSyncResult": tgRes.TgDashboardSyncResult{}, "response.TgDashboardBot": tgRes.TgDashboardBot{},
 		"model.TgChatProfile":     model.TgChatProfile{},
 		"model.TgPublishCategory": model.TgPublishCategory{}, "model.TgPublishTemplate": model.TgPublishTemplate{}, "model.TgPublishTarget": model.TgPublishTarget{}, "model.TgPublishTask": model.TgPublishTask{},
 		"response.TgPublishResource": tgRes.TgPublishResource{}, "response.TgPublishRuleInfo": tgRes.TgPublishRuleInfo{}, "response.TgPublishPreview": tgRes.TgPublishPreview{}, "response.TgPublishRoute": tgRes.TgPublishRoute{},
@@ -115,6 +117,23 @@ func botHTTPFixture(t *testing.T) (*gorm.DB, model.TgBot, *uint, func(string, st
 		return result
 	}
 	return db, bot, &owner, send
+}
+
+func TestDashboardHTTP(t *testing.T) {
+	_, bot, owner, send := botHTTPFixture(t)
+	res := send("GET", "getTgDashboard", "")
+	require.EqualValues(t, 0, res["code"])
+	data := res["data"].(map[string]any)
+	require.Len(t, data["trend"], 30)
+	item := data["bots"].([]any)[0].(map[string]any)
+	require.NotContains(t, item, "ownerId")
+	require.NotContains(t, item, "sealedToken")
+	require.EqualValues(t, bot.ID, item["ID"])
+	require.EqualValues(t, 7, send("GET", "getTgDashboard?botRecordId=-1", "")["code"])
+	require.EqualValues(t, 7, send("POST", "syncTgDashboardChannel", "{}")["code"])
+	*owner = 2
+	require.EqualValues(t, 7, send("GET", "getTgDashboard?botRecordId="+strconv.Itoa(int(bot.ID)), "")["code"])
+	require.EqualValues(t, 7, send("POST", "syncTgDashboardChannel", `{"botRecordId":1,"chatId":"-1001234567890"}`)["code"])
 }
 
 func TestTgBotListAndDelete(t *testing.T) {

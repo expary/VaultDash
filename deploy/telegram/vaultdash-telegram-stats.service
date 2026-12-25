@@ -1,0 +1,33 @@
+[Unit]
+Description=VaultDash Telegram channel metrics
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+User=vaultdash-api
+RuntimeDirectory=vaultdash-telegram-stats
+RuntimeDirectoryMode=0700
+LoadCredentialEncrypted=telegram-api-hash:/etc/vaultdash/telegram-api-hash.cred
+Environment=TELEGRAM_API_ID=15055931
+ExecStart=/usr/local/libexec/vaultdash-telegram-stats
+Restart=on-failure
+RestartSec=8s
+UMask=0077
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+NoNewPrivileges=yes
+InaccessiblePaths=-/var/lib/vaultdash-api -/var/lib/vaultdash-telegram -/var/lib/private
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

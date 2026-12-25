@@ -11,6 +11,7 @@ type TgBotGroup struct {
 	Visibility   string          `gorm:"size:12" json:"visibility"`
 	MemberCount  *int            `json:"memberCount"`
 	CountCurrent bool            `json:"countCurrent"`
+	CountAt      *time.Time      `json:"-"` // 最近一次成功读取人数，不影响身份核验时间。
 	Avatar       []byte          `json:"avatar" swaggertype:"string" format:"byte"`
 	AvatarStatus string          `gorm:"size:16" json:"avatarStatus"`
 	AvatarKey    string          `gorm:"size:256" json:"-"`

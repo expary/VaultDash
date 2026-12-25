@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN" class="dark">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>运营看板布局检查</title>
+  <style>
+    html { background: #f1f5f9 }
+    html.dark { background: #1e293b; --el-color-primary: #cbcba9 }
+    body { margin: 0; font-family: system-ui, sans-serif }
+  </style>
+  <main id="app"></main>
+  <script type="module">
+    import '@/style/element_visiable.scss'
+    import 'virtual:uno.css'
+    import 'element-plus/dist/index.css'
+    import 'element-plus/theme-chalk/dark/css-vars.css'
+    import '@/style/management.scss'
+    import { createApp } from 'vue'
+    import { createRouter, createWebHashHistory, RouterView } from 'vue-router'
+    import ElementPlus from 'element-plus'
+    import Dashboard from '@/view/dashboard/index.vue'
+    const router = createRouter({
+      history: createWebHashHistory(),
+      routes: [{ path: '/', component: Dashboard },
+        { path: '/files', name: 'TelegramFiles', component: { template: '<span />' }, meta: { btns: { resources: true } } }]
+    })
+    createApp(RouterView).use(router).use(ElementPlus).mount('#app')
+  </script>
+</html>

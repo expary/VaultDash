@@ -191,5 +191,5 @@ type TgCommentLink struct {
 func (TgCommentLink) TableName() string { return "telegram_comment_links" }
 
 func publishModels() []any {
-	return []any{&TgPublishCategory{}, &TgPublishTarget{}, &TgPublishTemplate{}, &TgPublishRule{}, &TgPublishSelection{}, &TgPublishTask{}, &TgPublishForward{}, &TgCommentLink{}}
+	return []any{&TgPublishCategory{}, &TgPublishTarget{}, &TgPublishTemplate{}, &TgPublishRule{}, &TgPublishSelection{}, &TgPublishTask{}, &TgPublishForward{}, &TgCommentLink{}, &TgChannelPost{}}
 }

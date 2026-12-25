@@ -1753,6 +1753,17 @@ definitions:
         maxLength: 512
         type: string
     type: object
+  request.TgDashboardSync:
+    properties:
+      botRecordId:
+        type: integer
+      chatId:
+        maxLength: 20
+        type: string
+    required:
+    - botRecordId
+    - chatId
+    type: object
   request.TgFileConfigReq:
     properties:
       adminIds:
@@ -2433,6 +2444,131 @@ definitions:
       unconfirmed:
         type: integer
       verified:
+        type: integer
+    type: object
+  response.TgDashboard:
+    properties:
+      activeShares:
+        type: integer
+      asOf:
+        type: string
+      attention:
+        type: integer
+      bots:
+        items:
+          $ref: '#/definitions/response.TgDashboardBot'
+        type: array
+      bytes:
+        type: integer
+      channels:
+        items:
+          $ref: '#/definitions/response.TgDashboardChannel'
+        type: array
+      claims:
+        type: integer
+      files:
+        type: integer
+      groups:
+        type: integer
+      published:
+        type: integer
+      queue:
+        type: integer
+      recipients:
+        type: integer
+      resources:
+        type: integer
+      shares:
+        type: integer
+      trend:
+        items:
+          $ref: '#/definitions/response.TgDashboardDay'
+        type: array
+      warehouses:
+        type: integer
+    type: object
+  response.TgDashboardBot:
+    properties:
+      ID:
+        type: integer
+      name:
+        type: string
+      receiver:
+        type: string
+      status:
+        type: string
+      username:
+        type: string
+    type: object
+  response.TgDashboardChannel:
+    properties:
+      avatar:
+        format: byte
+        type: string
+      botRecordId:
+        type: integer
+      botRecordIds:
+        items:
+          type: integer
+        type: array
+      chatId:
+        type: string
+      countAt:
+        type: string
+      countCurrent:
+        type: boolean
+      memberCount:
+        type: integer
+      posts:
+        items:
+          $ref: '#/definitions/response.TgDashboardPost'
+        type: array
+      title:
+        type: string
+      type:
+        type: string
+      username:
+        type: string
+    type: object
+  response.TgDashboardDay:
+    properties:
+      claims:
+        type: integer
+      date:
+        type: string
+      published:
+        type: integer
+      resources:
+        type: integer
+    type: object
+  response.TgDashboardPost:
+    properties:
+      comments:
+        type: integer
+      forwards:
+        type: integer
+      postId:
+        type: integer
+      postedAt:
+        type: string
+      reactions:
+        type: integer
+      syncedAt:
+        type: string
+      title:
+        type: string
+      views:
+        type: integer
+    type: object
+  response.TgDashboardSyncResult:
+    properties:
+      countCurrent:
+        type: boolean
+      requested:
+        type: integer
+      status:
+        type: string
+      updated:
         type: integer
     type: object
   response.TgDeliveryInfo:
@@ -7375,6 +7511,34 @@ paths:
       summary: 获取 Bot Token 加密公钥（Base64）
       tags:
       - TgBot
+  /tgBot/getTgDashboard:
+    get:
+      parameters:
+      - description: 本地 Bot 编号，省略或 0 表示全部
+        in: query
+        name: botRecordId
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgDashboard'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 查询本人 Bot、频道、资源、领取、发布汇总及近 30 天趋势
+      tags:
+      - TgBot
   /tgBot/getTgDeliveryList:
     get:
       parameters:
@@ -8927,6 +9091,38 @@ paths:
       security:
       - ApiKeyAuth: []
       summary: 同步本人 Bot 的群聊与频道资料、头像、人数和权限
+      tags:
+      - TgBot
+  /tgBot/syncTgDashboardChannel:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: 本地 Bot 编号和频道 ID
+        in: body
+        name: data
+        required: true
+        schema:
+          $ref: '#/definitions/request.TgDashboardSync'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            allOf:
+            - $ref: '#/definitions/response.Response'
+            - properties:
+                data:
+                  $ref: '#/definitions/response.TgDashboardSyncResult'
+              type: object
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 仅同步本人 Bot 已核验频道的订阅数与最近 100 条已知主帖指标
       tags:
       - TgBot
   /tgBot/updateTgBot:

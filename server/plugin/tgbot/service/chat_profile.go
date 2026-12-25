@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
 )
@@ -26,15 +27,43 @@ func (c groupChat) address() (string, string) {
 	return "", "private"
 }
 
-// Only request the count and photo after Telegram confirms membership.
+type memberCountSample struct {
+	value *int
+	at    time.Time
+}
+
+func (s *TgBotService) readMemberCount(ctx context.Context, token string, chat int64) memberCountSample {
+	count, code := telegramCall[*int](ctx, s.client, token, "getChatMemberCount", map[string]int64{"chat_id": chat})
+	if code != http.StatusOK || (count != nil && *count < 0) {
+		count = nil
+	}
+	return memberCountSample{value: count, at: time.Now().UTC()}
+}
+
+// 旧数据没有独立的成功时间，仅在当时确实读取过人数时沿用身份核验时间。
+func memberCountAt(g model.TgBotGroup) *time.Time {
+	if g.CountAt == nil && g.CountCurrent && g.MemberCount != nil && !g.VerifiedAt.IsZero() {
+		at := g.VerifiedAt
+		return &at
+	}
+	return g.CountAt
+}
+
+// 网络请求完成后再锁定并读取当前记录。失败沿用最近的成功值，较早的结果不能覆盖较新的采集。
+func (sample memberCountSample) merge(current model.TgBotGroup, out *model.TgBotGroup) {
+	out.MemberCount, out.CountAt = current.MemberCount, memberCountAt(current)
+	if out.CountAt != nil && out.CountAt.After(sample.at) {
+		out.CountCurrent = current.CountCurrent
+		return
+	}
+	out.CountCurrent = sample.value != nil
+	if out.CountCurrent {
+		out.MemberCount, out.CountAt = sample.value, &sample.at
+	}
+}
+
 func (s *TgBotService) syncChatProfile(ctx context.Context, token string, chat groupChat, old model.TgBotGroup, group *model.TgBotGroup) {
 	group.Username, group.Visibility = chat.address()
-	group.MemberCount = old.MemberCount
-	count, code := telegramCall[*int](ctx, s.client, token, "getChatMemberCount", map[string]int64{"chat_id": chat.ID})
-	if code == http.StatusOK && count != nil && *count >= 0 {
-		group.MemberCount = count
-		group.CountCurrent = true
-	}
 	if chat.Photo == nil {
 		group.AvatarStatus = "none"
 		return

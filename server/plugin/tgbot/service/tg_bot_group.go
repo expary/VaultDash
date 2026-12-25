@@ -119,10 +119,11 @@ func (s *TgBotService) syncGroups(ctx context.Context, owner, id uint, reference
 	}
 	var joined []model.TgBotGroup
 	var left []string
+	counts := make(map[string]memberCountSample)
 	// 优先复核已知聊天。关联的频道或讨论组只补查一层，必须单独确认 Bot 身份。
 	initial := len(targets)
 	for i := 0; i < len(targets); i++ {
-		group, linked, err := s.membership(remote, token, userID, targets[i], previous)
+		group, chat, err := s.membership(remote, token, userID, targets[i])
 		if err != nil {
 			if reference != nil {
 				return result, err
@@ -144,9 +145,12 @@ func (s *TgBotService) syncGroups(ctx context.Context, owner, id uint, reference
 			continue
 		}
 		if reference == nil && i < initial && (group.Type == "supergroup" || group.Type == "channel") {
-			add(linked)
+			add(chat.LinkedChatID)
 		}
 		group.BotRecordID = id
+		counts[group.ChatID] = s.readMemberCount(remote, token, chat.ID)
+		s.syncChatProfile(remote, token, chat, previous[group.ChatID], &group)
+		group.VerifiedAt = time.Now().UTC()
 		joined = append(joined, group)
 	}
 	result.Verified, result.Left = len(joined), len(left)
@@ -163,7 +167,7 @@ func (s *TgBotService) syncGroups(ctx context.Context, owner, id uint, reference
 		if len(left) > 0 && tx.Where("bot_record_id = ? AND chat_id IN ?", id, left).Delete(&model.TgBotGroup{}).Error != nil {
 			return errStorage
 		}
-		if len(joined) > 0 && tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&joined).Error != nil {
+		if len(joined) > 0 && saveVerifiedGroups(tx, id, joined, counts) != nil {
 			return errStorage
 		}
 		invalid := slices.Clone(left)
@@ -182,6 +186,28 @@ func (s *TgBotService) syncGroups(ctx context.Context, owner, id uint, reference
 	}
 	result.Groups, err = s.GetTgBotGroupList(ctx, owner, id)
 	return result, err
+}
+
+// 与看板同步一样先锁 Bot，再按聊天 ID 锁定当前记录。批量核验耗时较长，不能回写请求前的缓存。
+func saveVerifiedGroups(tx *gorm.DB, bot uint, groups []model.TgBotGroup, counts map[string]memberCountSample) error {
+	slices.SortFunc(groups, func(a, b model.TgBotGroup) int { return strings.Compare(a.ChatID, b.ChatID) })
+	ids := make([]string, len(groups))
+	for i := range groups {
+		ids[i] = groups[i].ChatID
+	}
+	var rows []model.TgBotGroup
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("chat_id, member_count, count_current, count_at, verified_at").
+		Where("bot_record_id = ? AND chat_id IN ?", bot, ids).Order("chat_id").Find(&rows).Error; err != nil {
+		return err
+	}
+	current := make(map[string]model.TgBotGroup, len(rows))
+	for _, g := range rows {
+		current[g.ChatID] = g
+	}
+	for i, chat := range ids {
+		counts[chat].merge(current[chat], &groups[i])
+	}
+	return tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&groups).Error
 }
 
 type groupChat struct {
@@ -213,49 +239,47 @@ type groupMember struct {
 }
 
 // Only a confirmed non-member may remove a cached group. Timeouts and permission errors leave it intact.
-func (s *TgBotService) membership(ctx context.Context, token string, botID int64, target any, previous map[string]model.TgBotGroup) (model.TgBotGroup, int64, error) {
+func (s *TgBotService) membership(ctx context.Context, token string, botID int64, target any) (model.TgBotGroup, groupChat, error) {
 	var group model.TgBotGroup
 	chat, code := telegramCall[groupChat](ctx, s.client, token, "getChat", map[string]any{"chat_id": target})
 	if code != http.StatusOK {
-		return group, 0, groupError(code)
+		return group, chat, groupError(code)
 	}
 	if n, ok := target.(int64); ok && n != chat.ID {
-		return group, 0, errChat
+		return group, chat, errChat
 	}
 	if !chat.isSupportedChat() || chat.Title == "" || len([]rune(chat.Title)) > 256 || tokenInText.MatchString(chat.Title) {
-		return group, 0, errChat
+		return group, chat, errChat
 	}
 	raw, code := telegramCall[json.RawMessage](ctx, s.client, token, "getChatMember", map[string]int64{"chat_id": chat.ID, "user_id": botID})
 	if code != http.StatusOK {
-		return group, 0, groupError(code)
+		return group, chat, groupError(code)
 	}
 	var member groupMember
 	if json.Unmarshal(raw, &member) != nil || member.User.ID != botID {
-		return group, 0, errChat
+		return group, chat, errChat
 	}
 	group.ChatID = strconv.FormatInt(chat.ID, 10)
 	switch member.Status {
 	case "creator", "administrator", "member":
 	case "restricted":
 		if member.IsMember == nil {
-			return group, 0, errChat
+			return group, chat, errChat
 		}
 		if !*member.IsMember {
-			return group, 0, nil
+			return group, chat, nil
 		}
 	case "left", "kicked":
-		return group, 0, nil
+		return group, chat, nil
 	default:
-		return group, 0, errChat
+		return group, chat, errChat
 	}
 	group.Type, group.Title, group.Role = chat.Type, chat.Title, member.Status
 	group.Permissions = groupPermissions(chat, member.Status, raw)
 	if member.Status == "administrator" || member.Status == "creator" {
 		group.Anonymous = member.Anonymous
 	}
-	s.syncChatProfile(ctx, token, chat, previous[group.ChatID], &group)
-	group.VerifiedAt = time.Now().UTC()
-	return group, chat.LinkedChatID, nil
+	return group, chat, nil
 }
 
 func groupError(code int) error {
@@ -273,7 +297,10 @@ func groupError(code int) error {
 
 // Decode chat metadata only. Never return or persist update contents or sender information.
 type chatEvent struct {
-	Chat groupChat `json:"chat"`
+	ID    int64     `json:"message_id"`
+	Date  int64     `json:"date"`
+	Album string    `json:"media_group_id"`
+	Chat  groupChat `json:"chat"`
 }
 type pendingUpdate struct {
 	ChannelPost   chatEvent `json:"channel_post"`

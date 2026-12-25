@@ -24,6 +24,8 @@ func Api(tx *gorm.DB) error {
 	endpoints := []struct {
 		method, path, previous, description string
 	}{
+		{"GET", "/tgBot/getTgDashboard", "", "查询本人 Telegram 运营看板"},
+		{"POST", "/tgBot/syncTgDashboardChannel", "", "更新本人 Bot 的频道订阅人数和主帖指标"},
 		{"GET", "/tgBot/getTgPublishResourceList", "", "分页查询本人 Bot 的可发布合集"},
 		{"GET", "/tgBot/getTgPublishCategoryList", "", "分页查询本人 Bot 的资源分类"},
 		{"PUT", "/tgBot/saveTgPublishCategory", "", "新增或编辑资源分类"},

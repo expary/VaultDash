@@ -33,3 +33,32 @@ sudo ./deploy/telegram/install.sh /absolute/path/to/telegram-bot-api
 
 - 个人账号私聊目标 Bot，依次发送 `/new 标题`、这一组文件、`/preview`，核对后用 `/done` 保存。已有账号程序可接入 [account_upload.py](account_upload.py)。
 - 电脑或服务器上的文件用 [upload_queue.py](upload_queue.py) 和 [JSON 清单](jobs.example.json) 按仓库分流。每个仓库单独授权，在脚本目录执行 `python3 upload_queue.py jobs.json --wait` 查看入库结果。已有任务可用 `python3 upload_queue.py --status 仓库编号 任务编号` 查询。
+
+## 频道统计服务
+
+[运营看板](../../aiDoc/frontend-backend/telegram-dashboard.md)通过本地 Bot API 的 `getChatMemberCount` 读取人数。已知主帖的浏览量、转发、评论和反应需要单独的本机统计服务。该服务使用 Bot 身份调用 [channels.getMessages](https://core.telegram.org/method/channels.getMessages)，只提取 [message](https://core.telegram.org/constructor/message) 中存在的计数字段。查询不会请求增加浏览量，也不会启动第二个收件器。
+
+安装前确认统计服务单元中的 Telegram 应用 ID 与本机 Bot API 所用的加密凭据匹配。两个服务需共用相同的应用配置。统计服务与 VaultDash API 使用同一系统用户，仅通过 `/run/vaultdash-telegram-stats/stats.sock` 通信。统计服务需要能访问 Telegram，VaultDash API 的回环网络限制保持不变。请勿将该套接字公开转发。Bot 会话仅保存在内存中。
+
+统计服务最多同时处理 4 个不同 Bot 的请求。每个 Bot 同时只处理一次请求，忙时返回 503，看板保留原快照。内存最多缓存 128 个会话，分配会话时清理空闲超过 6 小时的记录，容量不足时淘汰最久未使用的空闲会话。
+
+使用符合 `stats/go.mod` 的 Go 版本，从仓库根目录执行以下命令。
+
+```sh
+deploy/with-build-temp.sh bash -ec '
+  cd deploy/telegram/stats
+  go test -mod=readonly ./...
+  go build -mod=readonly -ldflags="-s -w" -o "$TMPDIR/stats" .
+  sudo install -Dm755 "$TMPDIR/stats" /usr/local/libexec/vaultdash-telegram-stats.new
+  sudo mv -f /usr/local/libexec/vaultdash-telegram-stats.new /usr/local/libexec/vaultdash-telegram-stats
+'
+sudo install -Dm644 deploy/telegram/vaultdash-telegram-stats.service /etc/systemd/system/vaultdash-telegram-stats.service
+sudo systemctl daemon-reload
+sudo systemctl enable vaultdash-telegram-stats
+sudo systemctl restart vaultdash-telegram-stats
+sudo systemctl is-active vaultdash-telegram-stats
+```
+
+打开首页，展开有已知主帖的频道，检查每条帖子同步时间及覆盖数量。暂无主帖的频道只能更新人数。出现「部分主帖未更新」时，请先核对 Bot 是否仍可访问该频道、帖子是否仍存在和统计服务是否运行，间隔 30 秒后再刷新。请避免在日志中输出请求体、令牌或本地 Bot API 的媒体路径。
+
+公开频道会通过 [contacts.resolveUsername](https://core.telegram.org/method/contacts.resolveUsername) 获取当前 Bot 可用的频道引用，且只使用与已核验数字 ID 一致的广播频道。日志中的 `channel_changed` 表示资料已不匹配或不完整，可重新核验该频道。若使用 SQLite 且收件器和看板同时出现持续的 `SQLITE_BUSY`，可先备份配置，检查写锁，再将本机 `sqlite.max-open-conns` 和 `sqlite.max-idle-conns` 调为 1。重启 API 后同时检查收件器活动时间和看板快照的更新时间。
