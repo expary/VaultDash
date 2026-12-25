@@ -59,6 +59,15 @@ func (f *publishFixture) commentBatch(updates ...fileUpdate) {
 	require.NoError(f.t, f.s.processFileBatch(f.t.Context(), f.bot, &f.cfg, mockToken, batch))
 }
 
+// 专属码的随机部分也能包含 R_。固定一条这样的记录，覆盖私信和按钮两条路径。
+func (f *publishFixture) setCommentCodeWithEmbeddedPrefix() {
+	f.t.Helper()
+	result := f.s.db.Model(&model.TgCommentLink{}).Where("bot_record_id = ? AND comment_id = ?", f.bot.ID, 801).
+		UpdateColumn("code", "C_abcdefghR_klmnopqrstuvwx")
+	require.NoError(f.t, result.Error)
+	require.EqualValues(f.t, 1, result.RowsAffected)
+}
+
 func TestCommentPrivateRecipient(t *testing.T) {
 	f, task := commentPublisher(t)
 	ctx, db := t.Context(), f.s.db
@@ -78,6 +87,8 @@ func TestCommentPrivateRecipient(t *testing.T) {
 	require.NoError(t, db.Order("id").Find(&links).Error)
 	require.Len(t, links, 3)
 	require.NotEqual(t, links[0].Code, links[1].Code)
+	f.setCommentCodeWithEmbeddedPrefix()
+	require.NoError(t, db.First(&links[0], links[0].ID).Error)
 	require.Empty(t, f.calls)
 	for range 4 {
 		f.s.sendCommentLink(ctx, f.bot, f.cfg, mockToken, make(fileDeliveryPace))
@@ -88,8 +99,10 @@ func TestCommentPrivateRecipient(t *testing.T) {
 		require.Equal(t, []string{"900", "900", "901"}[i], link.UserID)
 		require.Equal(t, link.UserID, f.payloads[i]["chat_id"])
 		text := f.payloads[i]["text"].(string)
-		require.Contains(t, text, shareURL(f.bot.Username, link.Code))
-		require.NotContains(t, text, "R_")
+		require.True(t, strings.HasPrefix(link.Code, "C_"))
+		require.Equal(t, 1, strings.Count(text, "?start="))
+		require.Contains(t, strings.Split(text, "\n"), shareURL(f.bot.Username, link.Code))
+		require.NotContains(t, text, task.ShareURL)
 		keys := f.payloads[i]["reply_markup"].(map[string]any)["inline_keyboard"].([]any)
 		button := keys[0].([]any)[0].(map[string]any)
 		require.Equal(t, shareURL(f.bot.Username, link.Code), button["copy_text"].(map[string]any)["text"])
@@ -280,6 +293,7 @@ func TestCommentRecipientButtons(t *testing.T) {
 			require.Equal(t, "success", f.step(task.TargetID).Status)
 			require.NoError(t, db.Model(&model.TgShare{}).Where("id = ?", task.ShareID).Update("mode", mode).Error)
 			f.commentBatch(f.comment(801, 900, "领取"))
+			f.setCommentCodeWithEmbeddedPrefix()
 			f.s.sendCommentLink(ctx, f.bot, f.cfg, mockToken, make(fileDeliveryPace))
 			var link model.TgCommentLink
 			require.NoError(t, db.First(&link).Error)
@@ -294,8 +308,11 @@ func TestCommentRecipientButtons(t *testing.T) {
 			}
 			keys := f.payloads[len(f.calls)-1]["reply_markup"].(map[string]any)["inline_keyboard"].([]any)
 			action := keys[0].([]any)[0].(map[string]any)["callback_data"].(string)
-			require.Contains(t, action, link.Code)
-			require.NotContains(t, action, "R_")
+			parts := strings.Split(action, ":")
+			require.Len(t, parts, 4)
+			require.Equal(t, "out", parts[0])
+			require.Equal(t, map[string]string{"catalog": "pick", "page": "next"}[mode], parts[1])
+			require.Equal(t, link.Code, parts[2])
 			f.callback(803, 901, notice, action)
 			require.Equal(t, errShareUnavailable.Error(), f.payloads[len(f.calls)-1]["text"])
 			f.callback(804, 900, notice, action)
