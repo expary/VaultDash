@@ -6,10 +6,11 @@ import vuePlugin from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import VueFilePathPlugin from './vitePlugin/componentName/index.js'
 import { svgBuilder } from './vitePlugin/svgBuilder/index.js'
+import { createTempCache } from './vitePlugin/tempCache.js'
 import UnoCSS from '@unocss/vite'
 
 // @see https://cn.vitejs.dev/config/
-export default ({ mode }) => {
+export default ({ mode, command }) => {
   const env = loadEnv(mode, process.cwd())
   viteLogo(env)
 
@@ -25,6 +26,7 @@ export default ({ mode }) => {
   const outDir = 'dist'
 
   const config = {
+    cacheDir: command === 'build' ? createTempCache() : undefined,
     base: base, // 编译后js导入的资源路径
     root: root, // index.html文件所在位置
     publicDir: 'public', // 静态资源文件夹

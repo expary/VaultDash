@@ -5,6 +5,7 @@ import path from 'node:path'
 import { readFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
+import { createTempCache } from '../../vitePlugin/tempCache.js'
 import { scheduleError, dailyPosts, scheduleDescription } from '../../src/plugin/tgbot/utils/publish-schedule.js'
 
 assert.equal(scheduleError([{ time: '09:00', count: 2 }, { time: '17:30', count: 3 }]), '')
@@ -20,6 +21,7 @@ const alias = ['request', 'btnAuth', 'format'].map(name => ({
 }))
 alias.push({ find: '@', replacement: path.resolve('src') })
 const server = await createServer({
+  cacheDir: createTempCache(),
   configFile: false, plugins: [vue(), UnoCSS()], resolve: { alias }, logLevel: 'error',
   server: { host: '127.0.0.1', port: 0, open: false }
 })

@@ -45,14 +45,14 @@ build-local:
 
 #本地环境打包前端
 build-web-local:
-	@cd web/ && npm ci --ignore-scripts --no-audit --no-fund && npm run build
+	@cd web/ && ../deploy/with-build-temp.sh bash -c 'npm ci --ignore-scripts --no-audit --no-fund && npm run build'
 
 #本地环境打包后端
 build-server-local:
 	@cd server/ && if [ -f "server" ];then rm -rf server; else echo "OK!"; fi \
 	&& go env -w GO111MODULE=on && go env -w GOPROXY=https://goproxy.cn,direct \
-	&& go env -w CGO_ENABLED=0 && go env  && go mod tidy \
-	&& go build -ldflags "-B 0x$(shell head -c20 /dev/urandom|od -An -tx1|tr -d ' \n') -X main.Version=${TAGS_OPT}" -v
+	&& go env -w CGO_ENABLED=0 && go env && ../deploy/with-build-temp.sh go mod tidy \
+	&& ../deploy/with-build-temp.sh go build -ldflags "-B 0x$(shell head -c20 /dev/urandom|od -An -tx1|tr -d ' \n') -X main.Version=${TAGS_OPT}" -v
 
 #打包前后端二合一镜像
 image: build
@@ -64,11 +64,22 @@ images: build build-image-web build-image-server
 
 #swagger 文档生成
 doc:
-	@cd server && swag init
+	@cd server && ../deploy/with-build-temp.sh swag init
+
+.PHONY: test-build-cleanup
+test-build-cleanup:
+	@python3 -B deploy/test_build_cleanup.py
 
 #插件快捷打包： make plugin PLUGIN="这里是插件文件夹名称,默认为email"
+plugin: export PLUGIN := $(PLUGIN)
 plugin:
-	if [ -d ".plugin" ];then rm -rf .plugin ; else echo "OK!"; fi && mkdir -p .plugin/${PLUGIN}/{server/plugin,web/plugin} \
-	&& if [ -d "server/plugin/${PLUGIN}" ];then cp -r server/plugin/${PLUGIN} .plugin/${PLUGIN}/server/plugin/ ; else echo "OK!"; fi \
-	&& if [ -d "web/src/plugin/${PLUGIN}" ];then cp -r web/src/plugin/${PLUGIN} .plugin/${PLUGIN}/web/plugin/ ; else echo "OK!"; fi \
-	&& cd .plugin && zip -r ${PLUGIN}.zip ${PLUGIN} && mv ${PLUGIN}.zip ../ && cd ..
+	@TMPDIR="$$PWD" deploy/with-build-temp.sh bash -ec '\
+		case "$$PLUGIN" in ""|.|..|*/*|-*) echo "请指定插件目录名" >&2; exit 2;; esac; \
+		server="server/plugin/$$PLUGIN"; web="web/src/plugin/$$PLUGIN"; \
+		if [[ ! -d "$$server" && ! -d "$$web" ]]; then echo "未找到插件 $$PLUGIN" >&2; exit 1; fi; \
+		stage="$$TMPDIR/$$PLUGIN"; \
+		mkdir -p "$$stage"/{server/plugin,web/plugin}; \
+		if [[ -d "$$server" ]]; then cp -r "$$server" "$$stage/server/plugin/"; fi; \
+		if [[ -d "$$web" ]]; then cp -r "$$web" "$$stage/web/plugin/"; fi; \
+		(cd "$$TMPDIR" && zip -r "$$PLUGIN.zip" "$$PLUGIN"); \
+		mv -- "$$TMPDIR/$$PLUGIN.zip" .'

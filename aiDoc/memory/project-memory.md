@@ -24,6 +24,10 @@
 
 - [后台管理页排版](long-term/management-layout.md)
 
+### 2026-12-23
+
+- [构建临时目录](long-term/build-cleanup.md)
+
 ## 读取建议
 
 1. 先看 `long-term/` 中与用户偏好、协作方式相关的内容
