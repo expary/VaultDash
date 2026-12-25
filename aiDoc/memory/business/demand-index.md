@@ -4,6 +4,7 @@
 
 ## Done
 
+- [Telegram Bot 审计修复](done/telegram-audit-recovery.md)（2026-12-25）修复分页续领、回执结算、预约导入、频道统计、私聊转存和上传限流的恢复问题。
 - [Telegram 运营看板](done/telegram-dashboard.md)（2026-12-23）首页移除演示内容，按账号和 Bot 展示频道人数、已知主帖表现和业务趋势。
 
 - [Telegram 评论领取与上传可靠性修复](done/telegram-reliability.md)（2026-12-23）补发待确认主帖的有效评论，支持同帖续领、换码释放名额、导入回执核对与断点清理、发布详情同步。

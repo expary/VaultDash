@@ -53,6 +53,43 @@ func TestDeliveryQueueMigrationAndCommentOwner(t *testing.T) {
 	require.Zero(t, insert(1))
 }
 
+func TestBotRecoveryMigration(t *testing.T) {
+	db := installTestDB(t)
+	// 旧 Bot 没有上传限流时间。升级不能阻塞其原有任务。
+	require.NoError(t, db.AutoMigrate(&model.TgBot{}))
+	require.NoError(t, db.Exec("ALTER TABLE telegram_bots DROP COLUMN upload_retry_at").Error)
+	require.NoError(t, db.Exec("INSERT INTO telegram_bots (id, owner_id, bot_id, name, sealed_token) VALUES (1, 10, '123', 'demo', X'00')").Error)
+	require.NoError(t, Gorm(db))
+	var bots int64
+	require.NoError(t, db.Model(&model.TgBot{}).Where("id = 1 AND upload_retry_at IS NULL").Count(&bots).Error)
+	require.EqualValues(t, 1, bots)
+
+	resume := func(bot, epoch uint, update int64) int64 {
+		row := model.TgDeliveryResume{OwnerID: 10, BotRecordID: bot, QueueEpoch: epoch, UpdateID: update, DeliveryID: 5}
+		q := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
+		require.NoError(t, q.Error)
+		return q.RowsAffected
+	}
+	copySource := func(bot uint, chat string, message int64) int64 {
+		row := model.TgFileCopy{OwnerID: 10, BotRecordID: bot, SourceChatID: chat, SourceMessageID: message, WarehouseID: 2, ChatID: "-123"}
+		q := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&row)
+		require.NoError(t, q.Error)
+		return q.RowsAffected
+	}
+	require.EqualValues(t, 1, resume(1, 0, 101))
+	require.EqualValues(t, 1, copySource(1, "900", 42))
+	// 重启后仍拦截相同更新或来源，不影响另一代队列、聊天、消息或 Bot。
+	require.NoError(t, Gorm(db))
+	require.Zero(t, resume(1, 0, 101))
+	require.EqualValues(t, 1, resume(1, 1, 101))
+	require.EqualValues(t, 1, resume(1, 0, 102))
+	require.EqualValues(t, 1, resume(2, 0, 101))
+	require.Zero(t, copySource(1, "900", 42))
+	require.EqualValues(t, 1, copySource(1, "901", 42))
+	require.EqualValues(t, 1, copySource(1, "900", 43))
+	require.EqualValues(t, 1, copySource(2, "900", 42))
+}
+
 func TestInternalUploadRoutes(t *testing.T) {
 	engine := gin.New()
 	router.RouterGroupApp.InitInternalUploads(engine.Group("/tgBot"))

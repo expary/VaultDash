@@ -234,6 +234,10 @@ func (s *TgBotService) DeleteTgWarehouse(ctx context.Context, owner, id uint) er
 		if err := checkWarehouseUploads(tx, w); err != nil {
 			return err
 		}
+		// 自动收录尚未创建草稿时也可能留下待核对记录，随原仓库解绑清理。
+		if err := tx.Where("owner_id = ? AND bot_record_id = ? AND warehouse_id = ?", owner, w.BotRecordID, w.ID).Delete(&model.TgFileCopy{}).Error; err != nil {
+			return errStorage
+		}
 		return mutationResult(tx.Delete(&w))
 	})
 }
@@ -301,10 +305,22 @@ func (s *TgBotService) UpdateTgResource(ctx context.Context, owner uint, in requ
 
 func deleteResourceIndex(tx *gorm.DB, owner, id uint) error {
 	var resource model.TgResource
-	if err := tx.Select("bot_record_id", "uploader_id").Where("owner_id = ? AND id = ?", owner, id).Take(&resource).Error; err != nil {
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("bot_record_id", "uploader_id", "status").Where("owner_id = ? AND id = ?", owner, id).Take(&resource).Error; err != nil {
 		return fileResult(err)
 	}
-	for _, table := range []any{&model.TgResourceItem{}, &model.TgShare{}, &model.TgFileDraft{}, &model.TgPublishSelection{}} {
+	if resource.Status == "draft" {
+		// 只拦截接收器尚未处理完的转存。跳过并已推进轮询位置的记录可随草稿清理。
+		var pending int64
+		if err := tx.Table("telegram_file_copies p").Joins("JOIN telegram_file_configs c ON c.bot_record_id = p.bot_record_id AND c.owner_id = p.owner_id").
+			Where("p.owner_id = ? AND p.resource_id = ? AND c.enabled = ?", owner, id, true).
+			Where("c.queue_epoch < p.queue_epoch OR (c.queue_epoch = p.queue_epoch AND c.next_update <= p.update_id)").Count(&pending).Error; err != nil {
+			return errStorage
+		}
+		if pending > 0 {
+			return errors.New("私聊转存还未完成，请稍后再删除草稿")
+		}
+	}
+	for _, table := range []any{&model.TgResourceItem{}, &model.TgShare{}, &model.TgFileDraft{}, &model.TgFileCopy{}, &model.TgPublishSelection{}} {
 		if tx.Where("owner_id = ? AND resource_id = ?", owner, id).Delete(table).Error != nil {
 			return errStorage
 		}

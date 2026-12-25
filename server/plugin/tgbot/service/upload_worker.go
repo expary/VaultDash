@@ -49,17 +49,23 @@ func (s *TgBotService) RunUploadTasks(ctx context.Context) {
 	}
 }
 
-// 按 Bot 取队首后再判断时间。正在发送或限流等待中的队首会阻止本 Bot 的后续任务插队。
+func readyUploadBots(db *gorm.DB, now time.Time) *gorm.DB {
+	return db.Model(&model.TgBot{}).Select("id").Where("(upload_retry_at IS NULL OR upload_retry_at <= ?)", now)
+}
+
+// 同一 Bot 优先处理发送中的任务。限制候选数量前先排除限流中的 Bot，以免占用其他 Bot 的名额。
 func (s *TgBotService) pendingUploads(ctx context.Context, limit int) []model.TgUploadTask {
 	if limit <= 0 {
 		return nil
 	}
 	db := s.db.WithContext(ctx)
+	now := time.Now().UTC()
+	ready := readyUploadBots(db, now).Where("id = telegram_upload_tasks.bot_record_id AND owner_id = telegram_upload_tasks.owner_id")
 	heads := db.Model(&model.TgUploadTask{}).
 		Select("COALESCE(MIN(CASE WHEN status = 'sending' THEN id END), MIN(id))").
 		Where("status IN ?", []string{"queued", "sending"}).Group("bot_record_id")
 	var tasks []model.TgUploadTask
-	if db.Where("id IN (?) AND next_at <= ?", heads, time.Now().UTC()).Order("next_at,id").Limit(limit).Find(&tasks).Error != nil {
+	if db.Where("id IN (?) AND next_at <= ? AND EXISTS (?)", heads, now, ready).Order("next_at,id").Limit(limit).Find(&tasks).Error != nil {
 		return nil
 	}
 	return tasks
@@ -70,7 +76,8 @@ func (s *TgBotService) claimUpload(ctx context.Context, task *model.TgUploadTask
 	lease := randomFileCode()
 	err := fileTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
 		var bot model.TgBot
-		if tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id = ? AND owner_id = ?", task.BotRecordID, task.OwnerID).Take(&bot).Error != nil {
+		if readyUploadBots(tx, time.Now().UTC()).Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ? AND owner_id = ?", task.BotRecordID, task.OwnerID).Take(&bot).Error != nil {
 			return errStorage
 		}
 		var head model.TgUploadTask
@@ -105,7 +112,26 @@ func (s *TgBotService) processUploadTask(ctx context.Context, task model.TgUploa
 		}
 	}(task)
 	saveState := func(status, msg string, delay int) {
-		uploadLease(s.db, task).Updates(map[string]any{"status": status, "last_error": msg, "lease": "", "next_at": time.Now().UTC().Add(time.Duration(delay) * time.Second), "pending_receipt": status == "uncertain"})
+		next := time.Now().UTC().Add(time.Duration(delay) * time.Second)
+		err := fileTransaction(s.db, func(tx *gorm.DB) error {
+			// 429 的等待时间属于整个 Bot。与释放租约一起提交，不能缩短已有的等待时间。
+			if delay > 0 {
+				if err := tx.Model(&model.TgBot{}).Where("id = ? AND owner_id = ?", task.BotRecordID, task.OwnerID).
+					Where("(upload_retry_at IS NULL OR upload_retry_at < ?)", next).UpdateColumn("upload_retry_at", next).Error; err != nil {
+					return errStorage
+				}
+			}
+			return mutationResult(uploadLease(tx, task).Updates(map[string]any{
+				"status": status, "last_error": msg, "lease": "", "next_at": next, "pending_receipt": status == "uncertain",
+			}))
+		})
+		if err != nil && delay > 0 {
+			// Bot 表写入失败时，让原任务保持 sending 占住队首直到限流结束。
+			// 清掉租约以停止续期，明确的 429 不应在恢复时被当成回执不明。
+			uploadLease(s.db, task).Updates(map[string]any{
+				"last_error": msg, "lease": "", "next_at": next, "pending_receipt": false,
+			})
+		}
 	}
 	uncertain := func() {
 		saveState("uncertain", "Telegram 回执未确认，请核对仓库后再决定是否重试", 0)

@@ -147,6 +147,47 @@ func TestImportCleanupRateLimit(t *testing.T) {
 	})
 }
 
+func TestImportResumeAfterScheduledTime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, actor, in := importFixture(t)
+		ctx, db := t.Context(), f.s.db
+		require.NoError(t, db.Create(&model.TgPublishCategory{OwnerID: actor.OwnerID, BotRecordID: f.bot.ID, Name: "旅行"}).Error)
+		in.Categories, in.AutoPublish = []string{"旅行"}, true
+		at := time.Now().UTC().Add(30 * time.Second)
+		in.ScheduledAt = &at
+		normal := f.reply
+		f.reply = func(method string, p map[string]any) (int, string) {
+			if method == "deleteMessage" {
+				return 429, retryIn45
+			}
+			return normal(method, p)
+		}
+		_, err := f.s.ImportTgMessages(ctx, actor, in)
+		require.ErrorIs(t, err, telegramRateLimit(45))
+		f.reply = normal
+		time.Sleep(46 * time.Second)
+		f.s.cleanupImportCopy(ctx)
+
+		other := in
+		other.RequestID = "new-expired"
+		_, err = f.s.ImportTgMessages(ctx, actor, other)
+		require.ErrorContains(t, err, "未来时间")
+		changed := in
+		later := at.Add(time.Hour)
+		changed.ScheduledAt = &later
+		_, err = f.s.ImportTgMessages(ctx, actor, changed)
+		require.ErrorContains(t, err, "清单")
+
+		res, err := f.s.ImportTgMessages(ctx, actor, in)
+		require.NoError(t, err)
+		require.NotZero(t, res.ResourceID)
+		again, err := f.s.ImportTgMessages(ctx, actor, in)
+		require.NoError(t, err)
+		require.Equal(t, res, again)
+		require.Equal(t, []string{"getChat", "getChatMember", "forwardMessage", "deleteMessage", "deleteMessages", "getChat", "getChatMember"}, f.calls)
+	})
+}
+
 func TestImportCleanupAfterRestartAndConcurrentRetry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f, a, in := importFixture(t)

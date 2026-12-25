@@ -12,6 +12,99 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestDeliveryResumeReplayAndRollback(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFileFixture(t)
+		f.cfg.Mode, f.cfg.MaxClaims = "page", 2
+		share := f.makeSet(30)
+		f.start(50, 900, share.Code)
+		f.tick()
+		first := f.job()
+		require.True(t, first.Waiting)
+		time.Sleep(5 * time.Second)
+
+		// 续领状态提交失败时，更新号也要回滚，原消息能重试。
+		db := f.s.db
+		require.NoError(t, db.Exec("CREATE TRIGGER fail_resume BEFORE UPDATE OF page_start ON telegram_deliveries BEGIN SELECT RAISE(ABORT, 'resume failed'); END").Error)
+		u := f.privateMessage(51, 900, "/start "+share.Code)
+		_, err := f.s.handleFileDelivery(t.Context(), f.bot, f.cfg, mockToken, u)
+		require.ErrorIs(t, err, errStorage)
+		require.NoError(t, db.Exec("DROP TRIGGER fail_resume").Error)
+		require.True(t, f.job().Waiting)
+		f.start(51, 900, share.Code)
+		f.tick()
+		require.Equal(t, 20, f.job().SentCount)
+		f.start(51, 900, share.Code)
+		require.True(t, f.job().Waiting, "上一页的续领重放不能自动发下一页")
+
+		f.start(52, 900, share.Code)
+		f.tick()
+		require.Equal(t, "success", f.job().Status)
+		before := len(f.calls)
+		for _, update := range []int64{50, 51, 52} {
+			f.start(update, 900, share.Code)
+		}
+		require.Len(t, f.calls, before)
+		require.Equal(t, first.ID, f.job().ID)
+		require.NoError(t, db.First(&share, share.ID).Error)
+		require.Equal(t, 1, share.Claims)
+		require.Zero(t, share.Reserved)
+
+		// 本地 Bot API 重建后的新队列允许复用原更新编号。
+		f.cfg.QueueEpoch++
+		f.start(51, 900, share.Code)
+		require.NotEqual(t, first.ID, f.job().ID)
+		f.tick()
+		f.start(52, 900, share.Code)
+		f.tick()
+		require.Equal(t, 20, f.job().SentCount)
+	})
+}
+
+func TestDeliverySingleReceiptVerification(t *testing.T) {
+	f := newFileFixture(t)
+	f.cfg.MaxClaims = 1
+	share := f.makeSet(1)
+	for i, tc := range []struct {
+		method string
+		result string
+	}{
+		{"copyMessage", `{}`},
+		{"copyMessage", `{"message_id":0}`},
+		{"copyMessage", `{"message_id":101,"chat":{"id":901}}`},
+		{"sendVideo", `{"message_id":101}`},
+		{"sendVideo", `{"message_id":101,"chat":{"id":901}}`},
+	} {
+		f.start(int64(50+i), 900, share.Code)
+		f.reply = func(method string, _ map[string]any) (int, string) {
+			if method == tc.method {
+				return 200, `{"ok":true,"result":` + tc.result + "}"
+			}
+			if method == "copyMessage" {
+				return 400, `{"ok":false,"error_code":400}`
+			}
+			return 0, ""
+		}
+		f.tick()
+		job := f.job()
+		require.True(t, job.Waiting && job.Reserved, "%s %s", tc.method, tc.result)
+		require.Zero(t, job.SentCount)
+		require.NoError(t, f.s.db.First(&share, share.ID).Error)
+		require.Zero(t, share.Claims)
+		require.Equal(t, 1, share.Reserved)
+		before := len(f.calls)
+		f.tick()
+		require.Len(t, f.calls, before, "回执不明不自动重发")
+	}
+	f.reply = nil
+	f.start(55, 900, share.Code)
+	f.tick()
+	require.Equal(t, "success", f.job().Status)
+	require.NoError(t, f.s.db.First(&share, share.ID).Error)
+	require.Equal(t, 1, share.Claims)
+	require.Zero(t, share.Reserved)
+}
+
 func TestDeliveryResetWhileCheckingOrSending(t *testing.T) {
 	for _, tc := range []struct {
 		name, method            string

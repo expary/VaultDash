@@ -189,5 +189,9 @@ type TgFileDraft struct {
 func (TgFileDraft) TableName() string { return "telegram_file_drafts" }
 
 func FileModels() []any {
-	return append([]any{&TgFileConfig{}, &TgUploadApplication{}, &TgUploadInvite{}, &TgWarehouse{}, &TgFileUploader{}, &TgResource{}, &TgResourceItem{}, &TgFileDraft{}, &TgShare{}, &TgDelivery{}, &TgUploadTask{}, &TgUploadFile{}, &TgUploadKey{}, &TgUploadCall{}, &TgImportTask{}, &TgImportItem{}}, publishModels()...)
+	return append([]any{
+		&TgFileConfig{}, &TgUploadApplication{}, &TgUploadInvite{}, &TgWarehouse{}, &TgFileUploader{},
+		&TgResource{}, &TgResourceItem{}, &TgFileDraft{}, &TgFileCopy{}, &TgShare{}, &TgDelivery{}, &TgDeliveryResume{},
+		&TgUploadTask{}, &TgUploadFile{}, &TgUploadKey{}, &TgUploadCall{}, &TgImportTask{}, &TgImportItem{},
+	}, publishModels()...)
 }

@@ -305,6 +305,18 @@ func fileContent(item model.TgResourceItem) map[string]any {
 	return fields
 }
 
+// copyMessage 只承诺返回 MessageId。如果响应还包含目标聊天，也必须匹配。
+type copyReceipt struct {
+	ID   int64 `json:"message_id"`
+	Chat *struct {
+		ID int64 `json:"id"`
+	} `json:"chat"`
+}
+
+func (r copyReceipt) valid(chat string) bool {
+	return r.ID > 0 && (r.Chat == nil || strconv.FormatInt(r.Chat.ID, 10) == chat)
+}
+
 func (s *TgBotService) sendFileBatch(ctx context.Context, token, user string, batch []model.TgResourceItem, protect bool) (int, int) {
 	target, _ := strconv.ParseInt(user, 10, 64)
 	if len(batch) > 1 {
@@ -323,7 +335,10 @@ func (s *TgBotService) sendFileBatch(ctx context.Context, token, user string, ba
 	}
 	item := batch[0]
 	if item.MessageID > 0 {
-		_, code, retry := fileCall[json.RawMessage](ctx, s.client, token, "copyMessage", map[string]any{"chat_id": target, "from_chat_id": item.ChatID, "message_id": item.MessageID, "protect_content": protect})
+		receipt, code, retry := fileCall[copyReceipt](ctx, s.client, token, "copyMessage", map[string]any{"chat_id": target, "from_chat_id": item.ChatID, "message_id": item.MessageID, "protect_content": protect})
+		if code == http.StatusOK && !receipt.valid(user) {
+			return 0, 0
+		}
 		if code != 400 {
 			return code, retry
 		}
@@ -338,6 +353,9 @@ func (s *TgBotService) sendFileBatch(ctx context.Context, token, user string, ba
 	if item.Kind != "text" {
 		fields[item.Kind] = item.FileID
 	}
-	_, code, retry := fileCall[json.RawMessage](ctx, s.client, token, method, fields)
+	receipt, code, retry := fileCall[publishReceipt](ctx, s.client, token, method, fields)
+	if code == http.StatusOK && !validMessageReceipts([]publishReceipt{receipt}, 1, user) {
+		return 0, 0
+	}
 	return code, retry
 }

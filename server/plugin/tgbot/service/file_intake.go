@@ -209,7 +209,9 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 			say("请检查标题，避免包含 Bot Token。")
 			return nil
 		}
-		if err := createDraft(db, warehouse, chat, m.From, "", arg, appendTarget.Share, &draft); err != nil {
+		if err := fileTransaction(db, func(tx *gorm.DB) error {
+			return createDraft(tx, warehouse, chat, m.From, "", arg, appendTarget.Share, &draft)
+		}); err != nil {
 			return err
 		}
 		return s.showDraft(ctx, token, draft, false)
@@ -268,54 +270,42 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 	if duplicate > 0 {
 		return nil
 	}
-	if private {
-		// 私聊资料转存前重新判断目的群是否仍为私密，避免旧授权造成误发。
-		if err := s.checkIntakeTarget(ctx, bot, token, warehouse); err != nil {
-			if errors.Is(err, errWarehouse) {
-				say("仓库权限或可见性已变化，已停止转存。请重新核验。")
-				return nil
-			}
-			return err
-		}
-	}
+	var album string
 	if draft.ID == 0 {
-		album := "single-" + strconv.FormatInt(m.ID, 10)
+		album = "single-" + strconv.FormatInt(m.ID, 10)
 		if item.MediaGroupID != "" {
 			album = "group-" + item.MediaGroupID
 		}
 		if err := session(album); err != nil {
 			return errStorage
 		}
+		if draft.ID != 0 && draft.WarehouseID != warehouse.ID {
+			return nil
+		}
+	}
+	item.OwnerID, item.BotRecordID = bot.OwnerID, bot.ID
+	item.ChatID, item.MessageID = warehouse.ChatID, m.ID
+	var receipt model.TgFileCopy
+	if private {
+		var err error
+		receipt, err = s.copyPrivateFile(ctx, bot, token, warehouse, draft.ResourceID, cfg.QueueEpoch, u)
+		if err != nil || receipt.ID == 0 {
+			return err
+		}
+		item.MessageID = receipt.MessageID
+	}
+	err := fileTransaction(db, func(tx *gorm.DB) error {
+		// 自动收录的草稿和第一条目录一起提交，转存失败时不留下空合集。
 		if draft.ID == 0 {
 			title := fileLabel(item)
 			if item.MediaGroupID != "" && item.Caption == "" {
 				title = "媒体合集"
 			}
-			if err := createDraft(db, warehouse, chat, m.From, album, title, model.TgShare{}, &draft); err != nil {
+			if err := createDraft(tx, warehouse, chat, m.From, album, title, model.TgShare{}, &draft); err != nil {
 				return err
 			}
 		}
-	}
-	item.OwnerID, item.BotRecordID, item.ResourceID = bot.OwnerID, bot.ID, draft.ResourceID
-	item.ChatID, item.MessageID = warehouse.ChatID, m.ID
-	if private {
-		copied, code, retry := fileCall[struct {
-			ID int64 `json:"message_id"`
-		}](ctx, s.client, token, "copyMessage", map[string]any{"from_chat_id": m.Chat.ID, "chat_id": warehouse.ChatID, "message_id": m.ID})
-		if code == 429 {
-			waitFile(ctx, time.Duration(max(retry, 1))*time.Second)
-			return errGroupBusy
-		}
-		if code == 0 || code >= 500 {
-			return errGroupBusy
-		}
-		if code != 200 || copied.ID == 0 {
-			say("这条消息未能转存，已跳过。请确认仓库权限后重新发送。")
-			return nil
-		}
-		item.MessageID = copied.ID
-	}
-	err := fileTransaction(db, func(tx *gorm.DB) error {
+		item.ResourceID = draft.ResourceID
 		var r model.TgResource
 		if e := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("owner_id = ? AND id = ? AND status = 'draft'", bot.OwnerID, draft.ResourceID).Take(&r).Error; e != nil {
 			return fileResult(e)
@@ -335,6 +325,11 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 		if tx.Model(&r).Select("FileCount", "TotalSize", "UpdatedAt").Updates(&r).Error != nil {
 			return errStorage
 		}
+		if receipt.ID != 0 {
+			if err := mutationResult(tx.Where("message_id = ?", receipt.MessageID).Delete(&receipt)); err != nil {
+				return err
+			}
+		}
 		return mutationResult(tx.Model(&draft).Update("updated_at", time.Now().UTC()))
 	})
 	if err != nil {
@@ -346,23 +341,26 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 	return nil
 }
 
-func createDraft(db *gorm.DB, w model.TgWarehouse, chat string, from fileUser, album, title string, target model.TgShare, d *model.TgFileDraft) error {
-	return fileTransaction(db, func(tx *gorm.DB) error {
-		var existing model.TgWarehouse
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND enabled = ?", w.ID, w.OwnerID, true).Take(&existing).Error; err != nil {
-			return fileResult(err)
-		}
-		user := strconv.FormatInt(from.ID, 10)
-		if err := saveFileUploader(tx, w.OwnerID, w.BotRecordID, from); err != nil {
-			return errStorage
-		}
-		r := model.TgResource{UploaderID: user, OwnerID: w.OwnerID, BotRecordID: w.BotRecordID, WarehouseID: w.ID, Title: fileShort(title, 128), Status: "draft"}
-		if tx.Create(&r).Error != nil {
-			return errStorage
-		}
-		*d = model.TgFileDraft{OwnerID: w.OwnerID, BotRecordID: w.BotRecordID, WarehouseID: w.ID, ResourceID: r.ID, SourceChatID: chat, UserID: user, Album: album, AppendTo: target.ResourceID, AppendCode: target.Code}
-		return fileResult(tx.Create(d).Error)
-	})
+func lockIntakeWarehouse(tx *gorm.DB, w model.TgWarehouse) error {
+	var existing model.TgWarehouse
+	return fileResult(tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").
+		Where("id = ? AND owner_id = ? AND bot_record_id = ? AND chat_id = ? AND enabled = ?", w.ID, w.OwnerID, w.BotRecordID, w.ChatID, true).Take(&existing).Error)
+}
+
+func createDraft(tx *gorm.DB, w model.TgWarehouse, chat string, from fileUser, album, title string, target model.TgShare, d *model.TgFileDraft) error {
+	if err := lockIntakeWarehouse(tx, w); err != nil {
+		return err
+	}
+	user := strconv.FormatInt(from.ID, 10)
+	if err := saveFileUploader(tx, w.OwnerID, w.BotRecordID, from); err != nil {
+		return errStorage
+	}
+	r := model.TgResource{UploaderID: user, OwnerID: w.OwnerID, BotRecordID: w.BotRecordID, WarehouseID: w.ID, Title: fileShort(title, 128), Status: "draft"}
+	if tx.Create(&r).Error != nil {
+		return errStorage
+	}
+	*d = model.TgFileDraft{OwnerID: w.OwnerID, BotRecordID: w.BotRecordID, WarehouseID: w.ID, ResourceID: r.ID, SourceChatID: chat, UserID: user, Album: album, AppendTo: target.ResourceID, AppendCode: target.Code}
+	return fileResult(tx.Create(d).Error)
 }
 
 func (s *TgBotService) checkIntakeTarget(ctx context.Context, bot model.TgBot, token string, w model.TgWarehouse) error {

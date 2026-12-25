@@ -38,3 +38,14 @@ type TgDelivery struct {
 }
 
 func (TgDelivery) TableName() string { return "telegram_deliveries" }
+
+// 首次领取的更新编号保留在 TgDelivery。每次续领单独记录，避免重放时再次推进或新建任务。
+type TgDeliveryResume struct {
+	BotRecordID uint  `gorm:"primaryKey;autoIncrement:false" json:"-"`
+	QueueEpoch  uint  `gorm:"primaryKey;autoIncrement:false" json:"-"`
+	UpdateID    int64 `gorm:"primaryKey;autoIncrement:false" json:"-"`
+	OwnerID     uint  `gorm:"not null" json:"-"`
+	DeliveryID  uint  `gorm:"not null" json:"-"`
+}
+
+func (TgDeliveryResume) TableName() string { return "telegram_delivery_resumes" }

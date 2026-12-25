@@ -69,7 +69,9 @@ func newFileFixture(t *testing.T) *fileFixture {
 			value = map[string]any{"message_id": data["message_id"]}
 		case "answerCallbackQuery":
 			value = true
-		case "sendMessage", "copyMessage", "sendDocument", "sendVideo", "sendPhoto", "sendAudio":
+		case "copyMessage": // 只返回 MessageId。
+		case "sendMessage", "sendDocument", "sendVideo", "sendPhoto", "sendAudio", "sendVoice", "sendAnimation", "sendVideoNote":
+			value = map[string]any{"message_id": 1000 + len(f.calls), "chat": map[string]any{"id": data["chat_id"]}}
 		default:
 			t.Fatalf("unexpected method %s", method)
 		}

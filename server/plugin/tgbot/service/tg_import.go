@@ -71,7 +71,8 @@ func (s *TgBotService) ImportTgMessages(ctx context.Context, a UploadActor, in r
 	} else if confirm != 0 {
 		return out, errors.New("当前没有待核对的转发，请移除 confirmForward 后重试")
 	}
-	tags, err := validateImportPublish(db, a.OwnerID, bot.ID, in)
+	// 已核对过原清单的任务可跨过预约时刻续跑。入队时会取入库和预约时间中较晚者。
+	tags, err := validateImportPublish(db, a.OwnerID, bot.ID, in, task.ID != 0)
 	if err != nil {
 		return out, err
 	}
@@ -117,7 +118,7 @@ func (s *TgBotService) ImportTgMessages(ctx context.Context, a UploadActor, in r
 	return importInfo(db, task, bot.Username)
 }
 
-func validateImportPublish(db *gorm.DB, owner, bot uint, in request.TgImportMessagesReq) ([]uint, error) {
+func validateImportPublish(db *gorm.DB, owner, bot uint, in request.TgImportMessagesReq, resuming bool) ([]uint, error) {
 	if in.TargetIDs != nil {
 		if len(in.TargetIDs) == 0 || len(in.TargetIDs) > 100 {
 			return nil, errors.New("请指定 1 至 100 个发布目标，按分类匹配时请省略 targetIds")
@@ -133,7 +134,7 @@ func validateImportPublish(db *gorm.DB, owner, bot uint, in request.TgImportMess
 	if in.AutoPublish && len(in.Categories) == 0 && len(in.TargetIDs) == 0 {
 		return nil, errors.New("自动发布需要明确指定分类或发布目标")
 	}
-	if in.ScheduledAt != nil && (!in.AutoPublish || !in.ScheduledAt.After(time.Now())) {
+	if in.ScheduledAt != nil && (!in.AutoPublish || !resuming && !in.ScheduledAt.After(time.Now())) {
 		return nil, errors.New("定时发布需要开启自动发布并选择未来时间")
 	}
 	if len(in.Categories) == 0 {

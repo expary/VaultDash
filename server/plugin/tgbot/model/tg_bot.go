@@ -36,6 +36,9 @@ type TgBot struct {
 	Occupied    bool   `gorm:"-" json:"occupied"`
 	SealedToken []byte `gorm:"not null" json:"-"`
 	TgBotHealth `gorm:"embedded"`
+
+	// 独立于任务的上传限流截止时间，取消原任务也不能提前恢复。
+	UploadRetryAt *time.Time `json:"-"`
 }
 
 func (TgBot) TableName() string { return "telegram_bots" }

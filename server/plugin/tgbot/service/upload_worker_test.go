@@ -9,6 +9,7 @@ import (
 	"path"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/flipped-aurora/gin-vue-admin/server/plugin/tgbot/model"
@@ -28,6 +29,18 @@ func queueDocument(t *testing.T, s *TgBotService, actor UploadActor, name string
 	return task.ID
 }
 
+const secondUploadToken = "987654321:TEST_ONLY_abcdefghijklmnop"
+
+func secondUploadWarehouse(t *testing.T, s *TgBotService) model.TgWarehouse {
+	t.Helper()
+	require.NoError(t, s.CreateTgBot(t.Context(), 10, request.TgBotInfo{SealedToken: seal(t, s, secondUploadToken)}))
+	var second model.TgBot
+	require.NoError(t, s.db.Where("bot_id = ?", "987654321").Take(&second).Error)
+	target := model.TgWarehouse{OwnerID: 10, BotRecordID: second.ID, Name: "B", ChatID: "-456", Enabled: true}
+	require.NoError(t, s.db.Create(&target).Error)
+	return target
+}
+
 func TestParallelUploadsByBot(t *testing.T) {
 	f := enableUploadFixture(t)
 	s := f.s
@@ -35,12 +48,7 @@ func TestParallelUploadsByBot(t *testing.T) {
 	require.NoError(t, err)
 	// SQLite 只允许一个并发写入者。网络请求期间数据库连接必须可供另一个 Bot 使用。
 	conn.SetMaxOpenConns(1)
-	const secondToken = "987654321:TEST_ONLY_abcdefghijklmnop"
-	require.NoError(t, s.CreateTgBot(t.Context(), 10, request.TgBotInfo{SealedToken: seal(t, s, secondToken)}))
-	var second model.TgBot
-	require.NoError(t, s.db.Where("bot_id = ?", "987654321").Take(&second).Error)
-	target := model.TgWarehouse{OwnerID: 10, BotRecordID: second.ID, Name: "B", ChatID: "-456", Enabled: true}
-	require.NoError(t, s.db.Create(&target).Error)
+	target := secondUploadWarehouse(t, s)
 	actorFor := func(w model.TgWarehouse) UploadActor {
 		key := model.TgUploadKey{OwnerID: w.OwnerID, BotRecordID: w.BotRecordID, WarehouseID: w.ID, Name: w.Name, Digest: randomFileCode()}
 		require.NoError(t, s.db.Create(&key).Error)
@@ -68,7 +76,7 @@ func TestParallelUploadsByBot(t *testing.T) {
 		switch path.Dir(r.URL.Path) {
 		case "/bot" + mockToken:
 			chat, user = -123, 123456789
-		case "/bot" + secondToken:
+		case "/bot" + secondUploadToken:
 			chat, user = -456, 987654321
 		default:
 			return nil, fmt.Errorf("unexpected bot")
@@ -149,6 +157,141 @@ func TestParallelUploadsByBot(t *testing.T) {
 		require.Contains(t, info.ShareURL, "/demo_files_bot?start=R_")
 	}
 	require.Empty(t, started)
+}
+
+func TestUploadCooldownSurvivesHeadChange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := enableUploadFixture(t)
+		s, ctx := f.s, t.Context()
+		a := UploadActor{OwnerID: f.bot.OwnerID, WarehouseID: f.warehouse.ID}
+		older, err := s.CreateTgUploadTask(ctx, a, request.TgUploadReq{WarehouseID: a.WarehouseID, Items: uploadItems("a.txt", []byte("a"))})
+		require.NoError(t, err)
+		limited := queueDocument(t, s, a, "ready", true)
+		require.Less(t, older.ID, limited)
+		jobs := s.pendingUploads(ctx, 1)
+		require.Len(t, jobs, 1)
+		require.Equal(t, limited, jobs[0].ID)
+		require.True(t, s.claimUpload(ctx, &jobs[0]))
+		f.reply = func(method string, _ map[string]any) (int, string) {
+			require.Equal(t, "getChat", method)
+			return 429, retryIn45
+		}
+		s.processUploadTask(ctx, jobs[0])
+
+		// 重启后，较小编号的任务才收齐分片。即使绕过候选查询也不能提前领取。
+		time.Sleep(time.Second)
+		s, err = NewTgBotService(s.db)
+		require.NoError(t, err)
+		s.client = f.s.client
+		_, err = s.UploadTgFileChunk(ctx, a, request.TgUploadChunkReq{ID: older.ID, Position: 1}, strings.NewReader("a"))
+		require.NoError(t, err)
+		require.NoError(t, s.ChangeTgUploadTask(ctx, a, request.TgUploadAction{ID: older.ID}, "complete"))
+		require.Empty(t, s.pendingUploads(ctx, 1))
+		head := model.TgUploadTask{ID: older.ID, OwnerID: a.OwnerID, BotRecordID: f.bot.ID}
+		require.False(t, s.claimUpload(ctx, &head))
+
+		// 只有一个名额时，等待中的 Bot 不能占用另一个 Bot 的名额。
+		w := secondUploadWarehouse(t, s)
+		other := queueDocument(t, s, UploadActor{OwnerID: w.OwnerID, WarehouseID: w.ID}, "other", false)
+		jobs = s.pendingUploads(ctx, 1)
+		require.Len(t, jobs, 1)
+		require.Equal(t, other, jobs[0].ID)
+		require.True(t, s.claimUpload(ctx, &jobs[0]))
+
+		require.NoError(t, s.ChangeTgUploadTask(ctx, a, request.TgUploadAction{ID: limited}, "cancel"))
+		time.Sleep(43 * time.Second)
+		require.Empty(t, s.pendingUploads(ctx, 1))
+		require.False(t, s.claimUpload(ctx, &head))
+		require.Equal(t, []string{"getChat"}, f.calls)
+		time.Sleep(time.Second)
+		jobs = s.pendingUploads(ctx, 1)
+		require.Len(t, jobs, 1)
+		require.Equal(t, older.ID, jobs[0].ID)
+		require.True(t, s.claimUpload(ctx, &jobs[0]))
+		s.processUploadTask(ctx, jobs[0])
+		require.Equal(t, []string{"getChat", "getChat"}, f.calls)
+	})
+}
+
+func TestUploadDocumentCooldownKeepsLatestDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := enableUploadFixture(t)
+		s, ctx := f.s, t.Context()
+		a := UploadActor{OwnerID: f.bot.OwnerID, WarehouseID: f.warehouse.ID}
+		id := queueDocument(t, s, a, "limited", true)
+		transport := s.client.Transport
+		s.client.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
+			if path.Base(r.URL.Path) == "sendDocument" {
+				return testTelegramReply(429, retryIn45)
+			}
+			return transport.RoundTrip(r)
+		})
+		for _, wait := range []time.Duration{45 * time.Second, time.Minute} {
+			jobs := s.pendingUploads(ctx, 1)
+			require.Len(t, jobs, 1)
+			require.True(t, s.claimUpload(ctx, &jobs[0]))
+			if wait == time.Minute {
+				// 模拟领取后已有一个更晚的截止时间。
+				require.NoError(t, s.db.Model(&f.bot).UpdateColumn("upload_retry_at", time.Now().UTC().Add(wait)).Error)
+			}
+			s.processUploadTask(ctx, jobs[0])
+			var bot model.TgBot
+			require.NoError(t, s.db.First(&bot, f.bot.ID).Error)
+			require.NotNil(t, bot.UploadRetryAt)
+			require.Equal(t, wait, time.Until(*bot.UploadRetryAt))
+			var task model.TgUploadTask
+			require.NoError(t, s.db.First(&task, id).Error)
+			require.Equal(t, "queued", task.Status)
+			require.False(t, task.PendingReceipt)
+			time.Sleep(wait - time.Second)
+			require.Empty(t, s.pendingUploads(ctx, 1))
+			time.Sleep(time.Second)
+			require.Len(t, s.pendingUploads(ctx, 1), 1)
+		}
+	})
+}
+
+func TestUploadCooldownWhenBotUpdateFails(t *testing.T) {
+	for _, method := range []string{"getChat", "sendDocument"} {
+		t.Run(method, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := enableUploadFixture(t)
+				s, ctx := f.s, t.Context()
+				id := queueDocument(t, s, UploadActor{OwnerID: f.bot.OwnerID, WarehouseID: f.warehouse.ID}, "a", false)
+				transport := s.client.Transport
+				limited := false
+				s.client.Transport = testTransport(func(r *http.Request) (*http.Response, error) {
+					name := path.Base(r.URL.Path)
+					if name == method && !limited {
+						limited = true
+						return testTelegramReply(429, `{"ok":false,"error_code":429,"parameters":{"retry_after":300}}`)
+					}
+					if name == "sendDocument" {
+						return testTelegramReply(200, `{"ok":true,"result":{"message_id":81,"chat":{"id":-123},"document":{"file_id":"doc","file_size":1}}}`)
+					}
+					return transport.RoundTrip(r)
+				})
+				run := func() {
+					jobs := s.pendingUploads(ctx, 1)
+					require.Len(t, jobs, 1)
+					require.True(t, s.claimUpload(ctx, &jobs[0]))
+					s.processUploadTask(ctx, jobs[0])
+				}
+				require.NoError(t, s.db.Exec(`CREATE TRIGGER reject_cooldown BEFORE UPDATE OF upload_retry_at ON telegram_bots BEGIN SELECT RAISE(ABORT, 'write failure'); END`).Error)
+				run()
+				require.True(t, limited)
+				require.NoError(t, s.db.Exec("DROP TRIGGER reject_cooldown").Error)
+				time.Sleep(299 * time.Second)
+				require.Empty(t, s.pendingUploads(ctx, 1))
+				time.Sleep(time.Second)
+				run()
+				var task model.TgUploadTask
+				require.NoError(t, s.db.First(&task, id).Error)
+				require.Equal(t, "success", task.Status)
+				require.False(t, task.PendingReceipt)
+			})
+		})
+	}
 }
 
 func TestUploadQueueRespectsRetryAndUnconfirmedReceipts(t *testing.T) {

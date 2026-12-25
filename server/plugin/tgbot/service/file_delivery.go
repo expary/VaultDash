@@ -173,15 +173,18 @@ func (s *TgBotService) handleFileDelivery(ctx context.Context, bot model.TgBot, 
 		if share.ID == 0 || !canReceiveShare(share) || share.RequiredChatID != a.Share.RequiredChatID || share.Mode != a.Share.Mode {
 			return errShareUnavailable
 		}
+		// 初领和每次续领都可能先于轮询位置提交。队列重建后允许复用历史更新号。
+		for _, table := range []any{&model.TgDelivery{}, &model.TgDeliveryResume{}} {
+			var seen int64
+			if tx.Model(table).Where("bot_record_id = ? AND queue_epoch = ? AND update_id = ?", bot.ID, cfg.QueueEpoch, u.UpdateID).Count(&seen).Error != nil {
+				return errStorage
+			}
+			if seen != 0 {
+				repeat = true
+				return nil
+			}
+		}
 		var old model.TgDelivery
-		// 本地 Bot API 重建队列后可以复用历史 update_id。
-		if tx.Where("bot_record_id = ? AND queue_epoch = ? AND update_id = ?", bot.ID, cfg.QueueEpoch, u.UpdateID).Limit(1).Find(&old).Error != nil {
-			return errStorage
-		}
-		if old.ID != 0 {
-			repeat = true
-			return nil
-		}
 		lookup := tx.Where("owner_id = ? AND bot_record_id = ? AND user_id = ? AND share_id = ? AND link_code = ?", bot.OwnerID, bot.ID, user, share.ID, code)
 		if action == "next" {
 			lookup = lookup.Where("id = ?", selection)
@@ -196,6 +199,10 @@ func (s *TgBotService) handleFileDelivery(ctx context.Context, bot model.TgBot, 
 				}
 				if old.Mode != share.Mode || action == "next" && old.NoticeID != m.ID || action == "pick" && (len(old.ItemIDs) != 1 || uint64(old.ItemIDs[0]) != selection) {
 					return errShareUnavailable
+				}
+				resume := model.TgDeliveryResume{OwnerID: bot.OwnerID, BotRecordID: bot.ID, QueueEpoch: cfg.QueueEpoch, UpdateID: u.UpdateID, DeliveryID: old.ID}
+				if tx.Create(&resume).Error != nil {
+					return errStorage
 				}
 				job = old
 				job.EntryCode = entry
