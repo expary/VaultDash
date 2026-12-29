@@ -60,5 +60,7 @@ jobs:
         run: npm run lint:tgbot
       - name: Check responsive management pages in Chrome
         run: CHROME_BIN="$(command -v google-chrome)" npm run test:management
+      - name: Check Telegram dashboard in Chrome
+        run: CHROME_BIN="$(command -v google-chrome)" node tests/dashboard/layout.mjs
       - name: Build the web app
         run: npm run build

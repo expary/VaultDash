@@ -167,7 +167,7 @@ func (s *TgBotService) saveDraft(ctx context.Context, bot model.TgBot, cfg model
 		}
 		if d.AppendTo != 0 {
 			var target model.TgResource
-			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND warehouse_id = ? AND bot_record_id = ? AND status <> 'draft'", d.AppendTo, bot.OwnerID, d.WarehouseID, bot.ID).Take(&target).Error; err != nil {
+			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ? AND owner_id = ? AND warehouse_id = ? AND bot_record_id = ? AND status IN ('ready', 'paused')", d.AppendTo, bot.OwnerID, d.WarehouseID, bot.ID).Take(&target).Error; err != nil {
 				return fileResult(err)
 			}
 			// 追加草稿绑定最初使用的分享 ID，重置和删除后不可借用同合集的其他链接提交。

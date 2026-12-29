@@ -21,6 +21,10 @@ func Api(tx *gorm.DB) error {
 		return err
 	}
 
+	if err := tx.Model(&system.SysApi{}).Where("path = ? AND method = ? AND description = ?", "/tgBot/deleteTgResource", "DELETE", "删除资源、分享及 Telegram 仓库消息").Update("description", "删除本地合集与分享，保留 Telegram 原件").Error; err != nil {
+		return err
+	}
+
 	endpoints := []struct {
 		method, path, previous, description string
 	}{
@@ -89,6 +93,7 @@ func Api(tx *gorm.DB) error {
 		{"DELETE", "/tgBot/revokeTgUploadKey", "", "撤销上传密钥"},
 		{"GET", "/tgBot/getTgBotEndpoint", "", localStatusDescription},
 		{"GET", "/tgBot/getTgDeliveryList", "", "按用户和分享链接分页查询最新领取进度"},
+		{"DELETE", "/tgBot/deleteTgDelivery", "", "删除已结束的领取记录，保留领取凭据与统计"},
 	}
 	for _, endpoint := range endpoints {
 		api := system.SysApi{ApiGroup: "Telegram Bot", Method: endpoint.method, Path: endpoint.path, Description: endpoint.description}

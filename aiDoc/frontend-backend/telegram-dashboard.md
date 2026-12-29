@@ -17,7 +17,7 @@
 两个接口均使用现有登录身份和权限校验。首次注册新接口时授予角色 888。列表、明细、指标按当前后台账号隔离。
 
 - `GET /tgBot/getTgDashboard?botRecordId=0` 读取本地快照。省略编号或传 0 获取全部 Bot，其他值只统计本人选择的 Bot。筛选选项仍返回本账号全部 Bot。响应包含 `asOf`、汇总计数、`bots`、`trend` 和 `channels[].posts`。快照读取时间、频道人数成功同步时间 `countAt` 和帖子成功同步时间 `syncedAt` 各自独立。
-- `POST /tgBot/syncTgDashboardChannel` 接收本地 `botRecordId` 和字符串 `chatId`。服务端校验 Bot 归属与频道绑定，再确定帖子编号。人数和帖子分别读取，失败时保留上次成功数据。响应中 `countCurrent` 表示人数是否读取成功，`requested` 和 `updated` 为本次请求和更新的帖子数。状态为 `ok`、`no_posts`、`partial`、`unavailable` 或 `cached`。同一 Bot 与频道在 30 秒内重复同步会返回缓存状态。
+- `POST /tgBot/syncTgDashboardChannel` 接收本地 `botRecordId` 和字符串 `chatId`。服务端校验 Bot 归属与频道绑定，再确定帖子编号。人数和帖子分别读取，失败时保留上次成功数据。响应中 `countCurrent` 表示人数是否读取成功，`requested` 和 `updated` 为本次请求和更新的帖子数。状态为 `ok`、`no_posts`、`partial`、`unavailable` 或 `cached`。同一 Bot 与频道在 30 秒内重复同步会返回缓存状态。单频道同步和整页刷新都按本轮结果显示提示。该频道所有 Bot 均命中缓存时，显示「30 秒内使用上次同步结果」，保留原有数据。
 
 同一频道有多个 Bot 时，页面按本轮各 Bot 的结果区分全部成功、部分成功、全部失败和使用缓存。若先通过发布回执同步到浏览量，后收到相册消息，接收器会补齐相册编号，保留原指标并只计一帖。
 

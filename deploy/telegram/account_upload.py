@@ -18,19 +18,17 @@ async def upload_collection(client, bot, title, paths, *, timeout=120):
         raise ValueError("目标必须是文件 Bot")
 
     async def wait_for_reply(after_id, notice_id=None, saved=False):
-        # Bot 通常编辑进度消息。保存时若原消息不可编辑，也可能另发一条。
+        # 优先检查本条命令之后的新回复和错误，再检查原进度消息的编辑。
         async with asyncio.timeout(timeout):
             while True:
-                messages = []
+                messages = list(await client.get_messages(peer, min_id=after_id, limit=5))
                 if notice_id is not None:
                     messages.append(await client.get_messages(peer, ids=notice_id))
-                if notice_id is None or saved:
-                    messages.extend(await client.get_messages(peer, min_id=after_id, limit=5))
                 for msg in messages:
                     if not msg or msg.out:
                         continue
                     text = msg.raw_text or ""
-                    if text.startswith(("已有收录中的合集", "你没有上传管理权限", "没有正在收录的合集")):
+                    if "\n" not in text and text.startswith(("已有收录中的合集", "你没有上传管理权限", "没有正在收录的合集")):
                         raise RuntimeError(text)
                     if not text.startswith(title + "\n"):
                         continue
@@ -51,8 +49,8 @@ async def upload_collection(client, bot, title, paths, *, timeout=120):
         if index:
             await asyncio.sleep(1)
         await client.send_file(peer, str(path), force_document=True)
-    await client.send_message(peer, "/preview")
-    await wait_for_reply(start.id, notice.id)
+    preview = await client.send_message(peer, "/preview")
+    notice = await wait_for_reply(preview.id, notice.id)
     done = await client.send_message(peer, "/done")
     result = await wait_for_reply(done.id, notice.id, saved=True)
     code = re.search(r"^分享 ID (R_[A-Za-z0-9_-]+)$", result.raw_text, re.M)

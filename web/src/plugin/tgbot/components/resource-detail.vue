@@ -4,15 +4,15 @@
     <el-skeleton v-if="loading" animated :rows="8" />
     <div v-else-if="!resource" class="tg-file-hint">无法读取资源信息 <el-button link type="primary" @click="reload">重试</el-button></div>
     <div v-else class="resource-detail">
-      <header class="mg-summary" :class="{ editing: tab === 'info' && !draft }">
+      <header class="mg-summary" :class="{ editing: tab === 'info' && !readOnly }">
         <div class="mg-summary-main">
-          <h3 class="mg-summary-title" v-if="tab !== 'info' || draft">{{ form.title || '资源 #' + resource.ID }}</h3>
+          <h3 class="mg-summary-title" v-if="tab !== 'info' || readOnly">{{ form.title || '资源 #' + resource.ID }}</h3>
           <p class="mg-caption stats">
-            <span class="mg-status" :data-type="draft ? 'warning' : resource.status === 'ready' ? 'success' : 'info'">{{ RESOURCE_STATUS[resource.status] }}</span>
+            <span class="mg-status" :data-type="readOnly ? 'warning' : resource.status === 'ready' ? 'success' : 'info'">{{ RESOURCE_STATUS[resource.status] }}</span>
             <span>{{ count }} 个文件 · {{ fileSize(size) }}</span><span>成功领取 {{ resource.claims }} 次</span>
           </p>
         </div>
-        <div v-if="!draft && tab === 'catalog'" class="catalog-tools">
+        <div v-if="!readOnly && tab === 'catalog'" class="catalog-tools">
           <el-button v-if="shares.length" link type="primary" aria-label="复制追加命令" title="复制追加命令" @click="copyAppendCommand(shares[0].code)"><el-icon><CopyDocument /></el-icon><span class="copy-label">复制追加命令</span></el-button>
           <el-popover trigger="click" placement="bottom-end" :width="248">
             <template #reference><el-button text circle :icon="QuestionFilled" aria-label="目录操作说明" /></template>
@@ -26,13 +26,14 @@
         <el-tab-pane name="catalog">
           <template #label>内容目录<span class="mg-count">{{ items.length }}</span></template>
           <p v-if="draft" class="mg-caption">请在 Telegram 中继续收录或完成保存。</p>
+          <p v-if="deleting" class="mg-caption">此前删除未完成。可返回列表清理后台记录，Telegram 消息会保留。</p>
           <div v-if="items.length" class="catalog">
             <div class="file-grid file-header" aria-hidden="true">
               <span>#</span><span>文件名 / 内容</span><span>类型</span><span class="bytes">大小</span>
-              <span v-if="albums.size" class="album">相册</span><span v-if="!draft" class="item-actions">操作</span>
+              <span v-if="albums.size" class="album">相册</span><span v-if="!readOnly" class="item-actions">操作</span>
             </div>
             <ol class="item-list">
-              <li v-for="(item, i) in items" :key="item.ID" :draggable="!draft && !saving" :class="{ over: dragOver === i }"
+              <li v-for="(item, i) in items" :key="item.ID" :draggable="!readOnly && !saving" :class="{ over: dragOver === i }"
                 @dragstart="begin($event, i)" @dragover.prevent="drag != null && (dragOver = i)" @drop.prevent="move(drag, i)" @dragend="end">
                 <div class="file-grid">
                   <span class="item-number">{{ i + 1 }}</span>
@@ -43,7 +44,7 @@
                   <FileKind :kinds="[item.kind]" />
                   <span class="bytes">{{ item.kind === 'text' ? '—' : fileSize(item.fileSize) }}</span>
                   <span v-if="albums.size" class="album">{{ albums.get(item.mediaGroupId) || '—' }}</span>
-                  <div v-if="!draft" class="item-actions">
+                  <div v-if="!readOnly" class="item-actions">
                     <el-button :icon="ArrowUp" text size="small" title="上移" :disabled="!i || saving" aria-label="上移" @click="move(i, i-1)" />
                     <el-button :icon="ArrowDown" text size="small" title="下移" :disabled="i === items.length-1 || saving" aria-label="下移" @click="move(i, i+1)" />
                     <el-button :icon="Delete" text size="small" title="移除内容" type="danger" :disabled="items.length < 2 || saving" aria-label="移除内容" @click="items.splice(i, 1)" />
@@ -59,7 +60,7 @@
           </div>
           <p v-else class="mg-caption">等待管理员发送文件。</p>
         </el-tab-pane>
-        <el-tab-pane v-if="!draft" name="shares">
+        <el-tab-pane v-if="!readOnly" name="shares">
           <template #label>分享链接<span class="mg-count">{{ shares.length }}</span></template>
           <div class="share-heading">
             <span class="mg-caption">{{ dirty ? '请先保存修改，再新建分享。' : shares.length ? '预览领取会计入领取次数。' : '此合集尚无分享链接。' }}</span>
@@ -73,7 +74,7 @@
           </div>
         </el-tab-pane>
         <el-tab-pane label="合集资料" name="info">
-          <el-form v-if="!draft" label-position="top" :disabled="saving" @submit.prevent="save">
+          <el-form v-if="!readOnly" label-position="top" :disabled="saving" @submit.prevent="save">
             <el-form-item label="合集名称" required><el-input v-model="form.title" maxlength="128" show-word-limit /></el-form-item>
             <el-form-item label="资源描述"><el-input v-model="form.description" :rows="3" type="textarea" maxlength="1000" show-word-limit placeholder="选填，领取时随合集信息展示" /></el-form-item>
           </el-form>
@@ -90,7 +91,7 @@
     <template #footer>
       <span v-if="dirty" class="dirty" role="status">{{ form.title?.trim() ? '有未保存的修改' : '请填写合集名称' }}</span>
       <el-button :disabled="saving" @click="beforeClose(() => visible = false)">关闭</el-button>
-      <el-button v-if="resource && !draft" type="primary" :loading="saving" :disabled="!dirty || !form.title.trim()" @click="save">保存修改</el-button>
+      <el-button v-if="resource && !readOnly" type="primary" :loading="saving" :disabled="!dirty || !form.title.trim()" @click="save">保存修改</el-button>
     </template>
   </el-drawer>
   <ShareEditor ref="editor" @saved="reload" />
@@ -114,6 +115,8 @@
   const warehouse = computed(() => props.warehouses?.find(w => w.ID === resource.value?.warehouseId))
   const drag = ref(), dragOver = ref()
   const draft = computed(() => resource.value?.status === 'draft')
+  const deleting = computed(() => resource.value?.status === 'deleting')
+  const readOnly = computed(() => draft.value || deleting.value)
   const count = computed(() => items.value.filter(item => item.kind !== 'text').length)
   const size = computed(() => items.value.reduce((sum, item) => sum + (item.fileSize || 0), 0))
   const albums = computed(() => {
@@ -143,7 +146,7 @@
     loading.value = false
     if (res?.code !== 0) return
     resource.value = res.data.resource
-    if (draft.value && tab.value === 'shares') tab.value = 'catalog'
+    if (readOnly.value && tab.value === 'shares') tab.value = 'catalog'
     items.value = res.data.items || []
     shares.value = res.data.shares || []
     original.value = items.value.map(item => item.ID)
@@ -156,7 +159,7 @@
   }
   function end() { drag.value = dragOver.value = undefined }
   function move(from, to) {
-    if (Number.isInteger(from) && from !== to && !draft.value && !saving.value) items.value.splice(to, 0, items.value.splice(from, 1)[0])
+    if (Number.isInteger(from) && from !== to && !readOnly.value && !saving.value) items.value.splice(to, 0, items.value.splice(from, 1)[0])
     end()
   }
   async function preview(share) {
@@ -169,7 +172,7 @@
     done()
   }
   async function save() {
-    if (saving.value || draft.value || !dirty.value || !form.value.title.trim()) return
+    if (saving.value || readOnly.value || !dirty.value || !form.value.title.trim()) return
     const removed = original.value.length - items.value.length
     if (removed && !await confirmFileAction('移除内容', '将从合集中移除 ' + removed + ' 项，保留仓库原件。')) return
     const data = { ...form.value, title: form.value.title.trim(), id: id.value, status: resource.value.status, updatedAt: resource.value.updatedAt }

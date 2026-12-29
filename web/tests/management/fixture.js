@@ -51,7 +51,7 @@ const lists = {
     { ...publishTask, ID: 16, version: 5, status: 'uncertain', mode: 'media', postId: 521, replyId: 707, replyPhotoIds: [4, 5, 7], sentPhotos: 1, videoIds: [3, 6, 8], sentVideos: 1, replyBatches: [[3, 4], [5, 6, 7], [8]], lastError: '请核对相册' }
   ],
   getTgBotList: bots, getTgWarehouseList: warehouses, getTgResourceList: items, getTgShareList: items,
-  getTgDeliveryList: items.map((r, i) => ({ ...r, status: i === 2 ? 'failed' : i === 3 ? 'partial' : 'success' })),
+  getTgDeliveryList: items.map((r, i) => ({ ...r, waiting: i === 9, status: i === 7 ? 'queued' : i === 8 ? 'sending' : i === 3 || i === 9 ? 'partial' : i === 2 ? 'failed' : 'success' })),
   getTgUploadKeyList: keys, getTgUploadCallList: keys, getTgUploadApplicationList: [{ ID: 99, name: "用户示例", username: "demo", userId: "1234567890", createdAt: now }]
 }
 // 隔离测试用的两张 JPEG，供勾选、排序和目标预览共用。
@@ -98,6 +98,16 @@ window.setQueuePost = postId => {
 const selections = new Map()
 export default async function request({ url, params, data }) {
   const method = url.split('/').pop()
+  const deleteLists = { deleteTgResource: 'getTgResourceList', deleteTgShare: 'getTgShareList', deleteTgDelivery: 'getTgDeliveryList' }
+  if (deleteLists[method]) {
+    window.batchDeleteCalls ||= []
+    window.batchDeleteCalls.push({ method, ids: params.ids || [params.id] })
+    if (window.failBatchDelete) return { code: 7, msg: '测试删除失败' }
+    window.deletedFileRecords ||= {}
+    const list = deleteLists[method]
+    window.deletedFileRecords[list] = [...(window.deletedFileRecords[list] || []), ...(params.ids || [params.id])]
+    return { code: 0 }
+  }
   if (method === 'previewTgPublish') {
     const direct = data.resourceId !== 26
     const content = data.content || selections.get(data.resourceId) || {
@@ -153,6 +163,9 @@ export default async function request({ url, params, data }) {
     return { code: 0, data: { resource, items: draft ? draftItems : contents, shares: draft ? [] : items.slice(0, 3) } }
   }
   if (!Object.hasOwn(lists, method)) throw new Error('未模拟接口 ' + method)
-  const list = params?.keyword === '无结果' || (window.emptyInterfaces && lists[method] === keys) ? [] : lists[method]
+  window.fileQueries ||= {}
+  window.fileQueries[method] = params
+  let list = params?.keyword === '无结果' || (window.emptyInterfaces && lists[method] === keys) ? [] : lists[method]
+  if (window.deletedFileRecords?.[method]) list = list.filter(row => !window.deletedFileRecords[method].includes(row.ID))
   return { code: 0, data: { list: structuredClone(list), page: 1, pageSize: 10, total: list === items && params?.pageSize === 10 ? 23 : list.length } }
 }

@@ -16,6 +16,16 @@
 
 新页面路由为 `TelegramFiles`，路径为 `/layout/telegram/files`。在角色管理中勾选「TG 文件管理」，通过「分配按钮」选择标签权限 `warehouses`、`resources`、`shares`、`deliveries`、`interfaces`，再授予对应的 API 权限。升级时按旧菜单逐项迁移角色授权，原来指向旧页面的默认首页改为「TG 文件管理」。后续启动保留管理员的授权调整。旧的 `uploads` 标签及对应按钮授权在升级时清理，旧书签优先打开「接口管理」，无此权限则进入已授权的首个标签。后台上传接口与队列保留。
 
+## 批量删除
+
+资源、分享和领取记录提供「批量操作」，可逐项勾选或本页全选，再点「批量删除」确认。翻页、搜索、刷新或筛选时清空勾选。
+
+资源的单条和批量删除仅清理本地资源目录、全部关联分享、收录草稿及本地转存记录，保留 Telegram 仓库、频道和私聊中的消息。删除过程不读取 Bot Token、不核对仓库消息位置，也不调用 Telegram API。旧版联动删除失败后处于 deleting 的资源显示「待清理」，可直接删除本地记录，不再受旧租约、删除权限或消息时限影响。
+
+后台鉴权入口的 `DELETE /tgBot/deleteTgResource`、`DELETE /tgBot/deleteTgShare` 和 `DELETE /tgBot/deleteTgDelivery` 共用参数约定：单条传 `?id=1`，批量传 `?ids=1&ids=2`，两种参数不能同时传。每批 1 至 100 个不重复的正整数编号，按账号校验归属并在同一事务内完成；任一条缺失、无权操作或仍有未完成的追加时整批回滚。失败时保留勾选，可重试。
+
+领取记录删除只隐藏列表，保留发放凭据、领取统计与额度，旧记录不会重新出现，新一次领取仍会显示。正在处理或等待续领的记录拒绝删除。资源与分享沿用已有删除 API 权限；领取记录需授予 `DELETE /tgBot/deleteTgDelivery` 权限。
+
 ## 群组与频道资料
 
 仓库绑定、默认仓库、资源筛选与详情、接口授权使用同一 Bot 下的群组头像。仓库保留自定义名称，群组改名后可按新群名搜索仓库。`getTgUploadKeyList` 用 `group` 返回授权仓库的群组资料。`getTgShareList` 用 `requiredGroup` 返回领取前需加入的群组或频道。两者都只包含聊天 ID、名称、类型、头像和头像状态，查不到时返回 null。
@@ -88,7 +98,7 @@
 - 接收器保留已确认的轮询位置。发现整批更新号回退时，省略偏移再核对队首，两次一致才切换队列代次。代次与下一更新号同时提交。初领和每次续领都按 Bot、代次、更新号去重。续领记录和任务进度同时提交，重放同一更新不会推进下一页或占用新名额。历史数据从第 0 代开始。升级时仅为仍有本人入口记录的预留任务补齐原帖归属。
 - 插件启动时自动创建私聊转存表 `telegram_file_copies`、续领记录表 `telegram_delivery_resumes`，并在 `telegram_bots` 增加可空的上传限流截止时间 `upload_retry_at`。这些内部字段不对外返回。
 - 插件启动时迁移 `telegram_file_configs`、`telegram_upload_applications`、`telegram_upload_invites`、`telegram_warehouses`、`telegram_resources`、`telegram_resource_items`、`telegram_file_drafts`、`telegram_shares` 和 `telegram_deliveries`。角色 `888` 获得新建菜单与接口的初始授权。其他角色需授予相应菜单及 API。登录身份由 JWT 与 Casbin 校验，业务数据按登录账号隔离。
-- 删除合集只清理本地索引与关联分享，保留历史领取记录和群消息。先处理未完成的追加，再删除合集。只有空仓库可解绑，启用中的默认仓库应先切换或关闭接收。移除 Bot 前需解绑所有仓库，移除时会清理其本地配置和领取记录。
+- 删除合集只清理本地索引与关联分享，保留历史领取记录和所有 Telegram 消息。先处理未完成的追加，再删除合集。只有空仓库可解绑，启用中的默认仓库应先切换或关闭接收。移除 Bot 前需解绑所有仓库，移除时会清理其本地配置和领取记录。
 
 ## 前后端契约
 
@@ -108,7 +118,7 @@
 | POST / DELETE | `verifyTgWarehouse` / `deleteTgWarehouse` | 核验使用 JSON 正文 `id`，解绑使用查询参数 `id` |
 | GET | `getTgResourceList` / `getTgResource` | 列表支持 `warehouseId`、`resourceId`、`kind`。详情按 `id` 返回 `resource`、`items`、`shares`。列表行及详情中的 `resource` 包含 `kinds`、`uploaderId`（字符串）、`uploaderName`、`uploaderUsername` 和 `uploaderAvatar`（Base64 JPEG 或空值） |
 | PUT | `updateTgResource` | 提交 `id`、`title`、`description`、`status` 和 `updatedAt`。重排时传完整有序 `itemIds`，遗漏的项目会从索引移除。版本冲突需先刷新 |
-| DELETE | `deleteTgResource` | 查询参数 `id` |
+| DELETE | `deleteTgResource` | 单条传 `id`，批量重复传 `ids`；仅删除本地目录及全部分享，保留 Telegram 消息，批量失败时整批回滚 |
 | GET | `getTgShareList` / `getTgDeliveryList` | 可按 `resourceId` 筛选，分别返回分享链接（含 `kinds`、`recipientCount`）和最近领取进度 |
 | POST / PUT | `createTgShare` / `updateTgShare` | 提交 `resourceId`、`mode`、`enabled`、`protect`、`requiredChatId`、`maxClaims`、可空的 `expiresAt`。更新另传 `id` |
 | POST / DELETE | `resetTgShare` / `deleteTgShare` | 重置使用 JSON 正文 `id`，删除使用查询参数 `id` |
@@ -128,9 +138,9 @@
 「接口管理」以紧凑列表展示可用的仓库密钥和历史调用。撤销后从密钥列表和筛选项中移除，保留调用记录。开发文档通过弹窗提供账号私聊、批量脚本和 HTTP 三种用法，详见[批量上传开发文档](../../deploy/telegram/BATCH_UPLOAD.md)。
 
 - [个人账号示例](../../deploy/telegram/account_upload.py) 由已登录的个人客户端调用，按目标 Bot 分流。私聊新建草稿使用默认仓库，检查同一条进度消息的更新，文件数符合预期才保存。
-- [仓库脚本](../../deploy/telegram/upload_queue.py) 支持 `--wait` 等待、`--status 仓库编号 任务编号` 单独查询和 `--show-link` 显式输出链接。使用原密钥及相同清单可以续传。
+- [仓库脚本](../../deploy/telegram/upload_queue.py) 支持 `--base-url` 指定 HTTP/HTTPS 基址、`--wait` 等待、`--status 仓库编号 任务编号` 单独查询和 `--show-link` 显式输出链接。使用原密钥及相同清单可以续传。
 
-管理端通过 `web/src/plugin/tgbot/api/tg-upload.js` 调用密钥、调用记录和服务状态接口。独立监听器只开放下表前七项，路径前缀同为 `/tgBot/`，按直连来源 IP 与 `X-Upload-Key` 鉴权。每个密钥只能操作自己在授权仓库中创建的任务。网页使用 JWT 和 Casbin，无需上传密钥。
+管理端通过 `web/src/plugin/tgbot/api/tg-upload.js` 调用密钥、调用记录和服务状态接口。独立监听器只开放下表前七项，路径前缀同为 `/tgBot/`，按来源 IP 与 `X-Upload-Key` 鉴权。公网可通过站点 /tg-upload/tgBot/ 入口访问，密钥白名单支持公网和内网 IPv4/IPv6、CIDR。只有显式启用 VAULTDASH_TG_UPLOAD_TRUST_LOOPBACK_PROXY=1 时，回环代理的单值 X-VaultDash-Upload-IP 才作为来源；Nginx 必须覆盖该头为连接地址，普通转发头及非回环来源的伪造头不参与授权。每个密钥只能操作自己在授权仓库中创建的任务。网页使用 JWT 和 Casbin，无需上传密钥。
 
 | 方法 | 操作 | 参数与结果 |
 | --- | --- | --- |

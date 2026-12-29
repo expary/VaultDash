@@ -6,6 +6,7 @@ export function fileRequest(method, action, payload) {
     url: '/tgBot/' + action,
     method,
     [method === 'get' || method === 'delete' ? 'params' : 'data']: payload,
+    paramsSerializer: { indexes: null },
     timeout: 30000,
     donNotShowLoading: true
   })
@@ -142,3 +143,9 @@ export const deleteTgShare = (params) => fileRequest('delete', 'deleteTgShare', 
 // @Security ApiKeyAuth
 // @Router /tgBot/getTgDeliveryList [get]
 export const getTgDeliveryList = (params) => fileRequest('get', 'getTgDeliveryList', params)
+
+// @Tags TgBot
+// @Summary 删除已结束的领取记录，保留领取凭据与统计
+// @Security ApiKeyAuth
+// @Router /tgBot/deleteTgDelivery [delete]
+export const deleteTgDelivery = (params) => fileRequest('delete', 'deleteTgDelivery', params)

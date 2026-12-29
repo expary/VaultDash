@@ -15,6 +15,9 @@ export default async function service({ url, data, params }) {
   window.dashboardCalls.push({ url, data, params })
   if (url === '/tgBot/syncTgDashboardChannel') {
     if (window.holdSync) await new Promise((resolve) => { window.releaseSync = resolve })
+    if (window.cachedSync && data.chatId === channels[0].chatId) {
+      return { code: 0, data: { status: 'cached', countCurrent: false, requested: 0, updated: 0 } }
+    }
     if (window.sharedSync && data.chatId === channels[1].chatId) {
       const status = window.sharedSync[data.botRecordId - 1]
       if (status === 'error') throw new Error('同步请求失败')

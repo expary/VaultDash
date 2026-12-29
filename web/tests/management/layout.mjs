@@ -33,6 +33,7 @@ try {
   const context = await browser.newContext({ reducedMotion: 'reduce' })
   const page = await context.newPage()
   page.setDefaultTimeout(12000)
+  page.setDefaultNavigationTimeout(60000)
   const errors = []
   page.on('pageerror', error => { console.error(error.message); errors.push(error.message) })
   page.on('console', msg => { if (msg.type() === 'error') console.error(msg.text().slice(0, 250)) })
@@ -141,7 +142,7 @@ try {
   }
   const tabs = { bots: 'Bot 管理', warehouses: '文件仓库', resources: '资源管理', shares: '分享管理', deliveries: '领取记录', interfaces: '上传接口密钥' }
   const publishing = { pending: '待发布', targets: '发布目标', categories: '资源分类', templates: '发布模板', rules: '分发规则', queue: '发布队列', history: '发布记录' }
-  for (const [tab, label] of Object.entries({ ...tabs, ...publishing })) {
+  for (const [tab, label] of Object.entries(process.env.MANAGEMENT_INTERFACES_ONLY ? { interfaces: tabs.interfaces } : process.env.MANAGEMENT_BATCH_ONLY ? {} : { ...tabs, ...publishing })) {
     const publish = Object.hasOwn(publishing, tab)
     await page.goto(root + (tab === 'bots' ? 'bots' : (publish ? 'publishing#' : 'files#') + tab))
     const list = page.locator('.mg-list[aria-label="' + label + '"]')
@@ -619,11 +620,15 @@ try {
       await closeDialog()
       await list.getByText('创建接口密钥').click()
       await checkDialog('create-key', true)
+      assert.match(await dialog.innerText(), /支持公网、内网 IPv4 \/ IPv6/)
+      await dialog.locator('textarea').fill('203.0.113.8\n2001:db8:1::/48')
+      assert.equal(await dialog.locator('textarea').inputValue(), '203.0.113.8\n2001:db8:1::/48')
       await closeDialog()
       await list.getByText('开发文档').click()
       await checkDialog('guide', true)
       await dialog.getByRole('tab', { name: '批量脚本' }).click()
       await checkDialog('guide-script')
+      assert.match(await dialog.innerText(), /--base-url.*tg-upload\/tgBot\//)
       const [script] = await Promise.all([
         page.waitForEvent('download'),
         dialog.getByRole('link', { name: 'upload_queue.py' }).click()
@@ -641,6 +646,60 @@ try {
       await preview('interfaces-empty', page.locator('.mg-page'))
     }
     console.log(label, sizes.length + ' 个宽度和交互检查通过')
+  }
+  for (const [tab, action] of Object.entries(process.env.MANAGEMENT_INTERFACES_ONLY ? {} : { resources: 'deleteTgResource', shares: 'deleteTgShare', deliveries: 'deleteTgDelivery' })) {
+    await page.goto(root + 'files#' + tab)
+    await page.evaluate(() => { window.batchDeleteCalls = [] })
+    const list = page.locator('.mg-list').first()
+    const rows = list.locator('.mg-row')
+    await rows.first().waitFor()
+    await list.getByRole('button', { name: '批量操作', exact: true }).click()
+    const batch = list.locator('.tg-batch-tools')
+    const remove = batch.getByRole('button', { name: '批量删除', exact: true })
+    const confirm = page.locator('.el-message-box:visible')
+    assert.equal(await remove.isDisabled(), true)
+    if (tab === 'deliveries') assert.equal(await rows.getByRole('checkbox').evaluateAll(els => els.filter(el => el.disabled).length), 3)
+    await rows.first().locator('.el-checkbox').click()
+    await batch.getByText('已选 1 项').waitFor()
+    await batch.getByText('本页全选', { exact: true }).click()
+    await batch.getByText('已选 ' + (tab === 'deliveries' ? 7 : 10) + ' 项').waitFor()
+    for (const width of [320, 755, 1164]) {
+      await page.setViewportSize({ width, height: 805 })
+      await page.evaluate(width => { document.getElementById('app').style.width = width + 'px' }, width)
+      assert.ok(await list.evaluate(el => el.scrollWidth <= el.clientWidth + 1), tab + ' batch layout ' + width)
+      assert.ok(await batch.evaluate(el => el.scrollWidth <= el.clientWidth + 1))
+      await preview(tab + '-batch-' + width, list)
+    }
+    await remove.click()
+    if (tab === 'resources') {
+      assert.match(await confirm.innerText(), /Telegram 仓库及私聊中的消息会保留/)
+      assert.doesNotMatch(await confirm.innerText(), /同步删除|部分完成|删除 Telegram/)
+    }
+    await confirm.getByRole('button', { name: '取消', exact: true }).click()
+    assert.equal(await page.evaluate(() => window.batchDeleteCalls?.length || 0), 0)
+    await batch.getByText('本页全选', { exact: true }).click()
+    await rows.first().locator('.el-checkbox').click()
+    await list.locator('.mg-search input').fill('课程')
+    await batch.getByText('已选 0 项').waitFor()
+    await page.waitForFunction(method => window.fileQueries?.[method]?.keyword === '课程', action.replace('delete', 'get') + 'List')
+    await list.locator('.el-loading-mask').waitFor({ state: 'detached' })
+    await rows.first().locator('.el-checkbox').click()
+    await page.evaluate(() => { window.failBatchDelete = true })
+    await remove.click()
+    await confirm.getByRole('button', { name: '确认删除', exact: true }).click()
+    await confirm.waitFor({ state: 'hidden' })
+    await batch.getByText('已选 1 项').waitFor()
+    await page.waitForFunction(() => window.batchDeleteCalls?.length === 1)
+    await page.evaluate(() => { window.failBatchDelete = false })
+    await remove.click()
+    await confirm.getByRole('button', { name: '确认删除', exact: true }).click()
+    await batch.getByText('已选 0 项').waitFor()
+    await list.locator('.el-loading-mask').waitFor({ state: 'detached' })
+    assert.equal(await rows.count(), 9)
+    assert.deepEqual(await page.evaluate(() => window.batchDeleteCalls), [{ method: action, ids: [26] }, { method: action, ids: [26] }])
+    await list.getByRole('button', { name: '取消批量', exact: true }).click()
+    assert.equal(await rows.getByRole('checkbox').count(), 0)
+    console.log(tab + ' 批量勾选、窄屏、取消、失败重试及删除刷新通过')
   }
   assert.deepEqual(errors, [])
 } finally {

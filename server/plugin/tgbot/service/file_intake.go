@@ -163,7 +163,7 @@ func (s *TgBotService) handleFileIntake(ctx context.Context, bot model.TgBot, cf
 		if private {
 			fields += ", (SELECT s.code FROM telegram_shares s WHERE s.resource_id = r.id AND s.owner_id = r.owner_id AND s.bot_record_id = r.bot_record_id ORDER BY s.id DESC LIMIT 1) AS code"
 		}
-		if db.Table("telegram_resources r").Select(fields).Where("r.owner_id = ? AND r.bot_record_id = ? AND r.warehouse_id = ? AND r.status <> 'draft'", bot.OwnerID, bot.ID, warehouse.ID).Order("r.updated_at DESC, r.id DESC").Limit(10).Scan(&entries).Error != nil {
+		if db.Table("telegram_resources r").Select(fields).Where("r.owner_id = ? AND r.bot_record_id = ? AND r.warehouse_id = ? AND r.status IN ('ready', 'paused')", bot.OwnerID, bot.ID, warehouse.ID).Order("r.updated_at DESC, r.id DESC").Limit(10).Scan(&entries).Error != nil {
 			return errStorage
 		}
 		lines := []string{"<b>最近保存的合集</b>"}

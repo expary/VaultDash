@@ -1,5 +1,6 @@
 <template>
-  <FileList ref="list" follow-chats :columns="columns" title="分享管理" description="同一链接，每位成功领取的用户只计一次。" placeholder="搜索合集或链接标识" :request="getTgShareList" :states="states" :icon="Link" empty="还没有分享链接">
+  <FileList ref="list" follow-chats :columns="columns" title="分享管理" description="同一链接，每位成功领取的用户只计一次。" placeholder="搜索合集或链接标识" :request="getTgShareList" :states="states" :icon="Link" empty="还没有分享链接"
+    :batch-delete="deleteTgShare" :busy="!!pending" delete-message="选中的分享链接将永久失效，资源及其他分享会保留。">
     <template #action><el-button type="primary" :icon="Plus" @click="editor.open()">创建分享</el-button></template>
     <template #empty><p>收录合集后，可在此创建新链接或管理 Bot 生成的链接。</p></template>
     <template #name="{ row, bot }">
@@ -12,7 +13,7 @@
     <template #status="{ row }"><span class="mg-status" :data-type="shareState(row).type">{{ shareState(row).label }}</span></template>
     <template #count="{ row }">{{ row.recipientCount ?? '—' }} 人领取</template>
     <template #actions="{ row, bot }">
-      <RecordActions :name="'分享 ' + row.ID" :disabled="!!pending" @detail="showDetails(row, bot)" @command="operate(row, $event)">
+      <RecordActions :name="'分享 ' + row.ID" :disabled="!!pending || list?.deleting" @detail="showDetails(row, bot)" @command="operate(row, $event)">
         <el-dropdown-item command="copy" :disabled="!row.url">复制链接</el-dropdown-item>
         <el-dropdown-item command="append">复制追加命令</el-dropdown-item>
         <el-dropdown-item command="edit" divided>编辑分享</el-dropdown-item>
@@ -60,7 +61,7 @@
   }
   const states = { enabled: '已启用', disabled: '已暂停', expired: '已过期', exhausted: '已领完' }
   async function operate(row, action) {
-    if (pending.value) return
+    if (pending.value || list.value?.deleting) return
     if (action === 'copy') return copyFileText(row.url)
     if (action === 'edit') return editor.value.open(null, row)
     if (action === 'append') return copyAppendCommand(row.code)

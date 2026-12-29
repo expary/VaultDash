@@ -67,7 +67,7 @@ func newFileFixture(t *testing.T) *fileFixture {
 			value = album
 		case "editMessageText":
 			value = map[string]any{"message_id": data["message_id"]}
-		case "answerCallbackQuery":
+		case "answerCallbackQuery", "deleteMessages":
 			value = true
 		case "copyMessage": // 只返回 MessageId。
 		case "sendMessage", "sendDocument", "sendVideo", "sendPhoto", "sendAudio", "sendVoice", "sendAnimation", "sendVideoNote":

@@ -37,7 +37,7 @@ result = await upload_collection(
         <div class="guide-body">
           <p class="intro">文件在电脑或服务器上时，用 Python 3.11+ 和仓库密钥即可批量入库，无需登录 Telegram。脚本只用标准库。</p>
           <h3>1. 设置每个仓库的密钥</h3>
-          <p>在「接口管理」创建密钥，允许脚本的内网来源 IP。本机运行填 <code>127.0.0.1</code>。在 Bash 中逐个输入密钥，明文只在创建时显示一次。</p>
+          <p>在「接口管理」创建密钥，允许脚本的公网或内网来源 IP。本机运行填 <code>127.0.0.1</code>。在 Bash 中逐个输入密钥，明文只在创建时显示一次。</p>
           <p>{{ hasKeys ? '示例取自当前可用密钥对应的仓库，运行前请核对仓库编号。' : '下方用 23 和 45 举例，请替换为实际仓库编号和文件路径。' }}</p>
           <div class="snippet">
             <el-button link type="primary" @click="copyFileText(setup, '环境变量命令')">复制命令</el-button>
@@ -62,12 +62,13 @@ result = await upload_collection(
           <p>去掉 <code>--wait</code> 可在排队后退出。<code>--show-link</code> 会把分享链接打印到终端，公共日志中请省略。单独查询时将 123 改为返回的任务编号。</p>
           <pre>python3 upload_queue.py --status {{ ids[0] }} 123</pre>
           <h3>脚本在另一台电脑上</h3>
-          <p>默认地址只在 VaultDash 服务器上可用。也可通过 VPN 或受信内网，让管理员将 <code>VAULTDASH_TG_UPLOAD_LISTEN</code> 绑定到私网 IP 并授权来源，再给命令加 <code>--host 私网IP --port 9034</code>。不要开放公网端口。</p>
+          <p>在密钥白名单填写这台电脑或服务器的公网出口 IP，多个 IP 或 CIDR 网段可分行填写。远程调用使用下方基址；本机仍可使用默认 9034 入口。</p>
+          <pre>python3 upload_queue.py jobs.json --wait --base-url '{{ remoteBase }}'</pre>
         </div>
       </el-tab-pane>
       <el-tab-pane label="HTTP 接口" name="http">
         <div class="guide-body">
-          <p class="intro">默认入口为 <code>http://127.0.0.1:9034/tgBot/</code>。以下请求均携带 <code>X-Upload-Key</code>，同一任务始终用创建它的密钥。8081 仅供服务端连接 Bot。</p>
+          <p class="intro">远程入口为 <code>{{ remoteBase }}</code>，服务器本机可用 <code>http://127.0.0.1:9034/tgBot/</code>。以下请求均携带 <code>X-Upload-Key</code>，同一任务始终用创建它的密钥。8081 仅供服务端连接 Bot。</p>
           <h3>1. 创建任务</h3>
           <pre>POST createTgUploadTask
 Content-Type: application/json
@@ -122,6 +123,7 @@ Content-Type: application/json
     paths: i ? ['b/01.mp4'] : ['a/01.mp4', 'a/02.mp4']
   })))
   const manifest = computed(() => JSON.stringify(jobs.value, null, 2))
+  const remoteBase = window.location.origin + '/tg-upload/tgBot/'
   const command = 'python3 upload_queue.py jobs.json --wait --show-link'
   const httpExample = computed(() => JSON.stringify({
     warehouseId: ids.value[0], requestId: 'demo-001', title: '资料', autoShare: false,

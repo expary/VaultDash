@@ -99,6 +99,11 @@ try {
   assert.deepEqual(await page.evaluate(() => window.dashboardCalls.map((c) => c.url)), [
     '/tgBot/getTgDashboard', '/tgBot/syncTgDashboardChannel', '/tgBot/getTgDashboard'
   ])
+  // 整页刷新命中缓存时也要告知用户没有重新采集。
+  await page.evaluate(() => { window.holdSync = false; window.cachedSync = true })
+  await page.getByRole('button', { name: '刷新' }).click()
+  await page.getByText('30 秒内使用上次同步结果', { exact: true }).waitFor()
+  assert.equal(await page.locator('.stat strong').nth(1).textContent(), '340')
   // 重新打开页面，模拟服务端仍有上次快照、Telegram 本次不可用。
   await page.evaluate(() => sessionStorage.removeItem('dashboard-case'))
   await page.reload()
@@ -110,6 +115,12 @@ try {
   assert.match(await cachedPost.locator('.count').first().innerText(), /340$/)
   assert.match(await cachedPost.locator('.synced').innerText(), /09:10/)
   assert.match(await page.locator('.post').nth(2).locator('.synced').innerText(), /未同步/)
+  // 单 Bot 上轮失败后再次点击同步，缓存命中应显示本轮状态并保留原有数据。
+  const single = page.locator('.channels article').first()
+  await page.evaluate(() => { window.cachedSync = true })
+  await single.getByTitle('同步此频道').click()
+  assert.equal(await single.locator('.issue').innerText(), '30 秒内使用上次同步结果')
+  assert.match(await cachedPost.locator('.count').first().innerText(), /340$/)
   // 同一频道连续刷新，以本轮两个 Bot 的结果为准，缓存命中不能保留旧失败提示。
   const shared = page.locator('.channels article').nth(1)
   assert.equal(await shared.locator('.issue').innerText(), '同步未成功，已保留原数据')

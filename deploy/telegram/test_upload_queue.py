@@ -64,3 +64,29 @@ class UploadPublishTest(unittest.TestCase):
                     with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                         upload_queue.main()
                     run.assert_not_called()
+
+
+class UploadEndpointTest(unittest.TestCase):
+    def test_https_proxy_preserves_path_and_key(self):
+        with patch("upload_queue.http.client.HTTPSConnection") as factory:
+            conn = factory.return_value
+            conn.getresponse.return_value.status = 200
+            conn.getresponse.return_value.read.return_value = b'{"code":0,"data":{"ID":7}}'
+            got = upload_queue.request("127.0.0.1",9034,"test-key","getTgUploadTask?id=7",
+                                       base_url="https://uploads.example.com/tg-upload/tgBot/")
+            self.assertEqual({"ID":7},got)
+            factory.assert_called_once_with("uploads.example.com",None,timeout=300)
+            args=conn.request.call_args.args
+            self.assertEqual("/tg-upload/tgBot/getTgUploadTask?id=7",args[1])
+            self.assertEqual("test-key",args[3]["X-Upload-Key"])
+            conn.close.assert_called_once()
+
+    def test_reject_invalid_endpoint(self):
+        for value in ["ftp://example.com/", "http:///tgBot/", "http://u:p@example.com/", "http://example.com/?key=secret", "http://example.com/#x", "http://example.com:70000/", "http://example.com/a b"]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                upload_queue.parse_base_url(value)
+
+    def test_remote_status_accepts_public_endpoint(self):
+        with patch("sys.argv",["upload_queue.py","--status","23","7","--base-url","http://203.0.113.8:9033/tg-upload/tgBot/"]), patch("upload_queue.run_queue",return_value=True) as run:
+            self.assertEqual(0,upload_queue.main())
+            self.assertEqual("http://203.0.113.8:9033/tg-upload/tgBot/",run.call_args.args[0].base_url)

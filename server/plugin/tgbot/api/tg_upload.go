@@ -10,18 +10,41 @@ import (
 	"github.com/gin-gonic/gin"
 	"net/http"
 	"net/netip"
+	"os"
 	"path"
 )
 
-// UploadAuth 只挂载在独立的内网监听器，不信任转发头，密钥仅可操作自身创建的任务。
-func (a *TgBotApi) UploadAuth(c *gin.Context) {
-	peer, err := netip.ParseAddrPort(c.Request.RemoteAddr)
+// uploadSourceIP 默认只认直连地址。显式启用本机代理时，仅回环来源可使用
+// X-VaultDash-Upload-IP；反向代理必须覆盖该头，不能透传客户端提供的值。
+func uploadSourceIP(r *http.Request) (netip.Addr, bool) {
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
+		return netip.Addr{}, false
+	}
+	ip := peer.Addr().Unmap()
+	if os.Getenv("VAULTDASH_TG_UPLOAD_TRUST_LOOPBACK_PROXY") == "1" && ip.IsLoopback() {
+		if forwarded := r.Header.Values("X-VaultDash-Upload-IP"); len(forwarded) > 0 {
+			if len(forwarded) != 1 {
+				return netip.Addr{}, false
+			}
+			parsed, err := netip.ParseAddr(forwarded[0])
+			if err != nil || parsed.Zone() != "" {
+				return netip.Addr{}, false
+			}
+			ip = parsed.Unmap()
+		}
+	}
+	return ip, ip.IsValid() && ip.Zone() == ""
+}
+
+// UploadAuth 挂载于独立上传入口，密钥仅可操作自身创建的任务。
+func (a *TgBotApi) UploadAuth(c *gin.Context) {
+	ip, valid := uploadSourceIP(c.Request)
+	if !valid {
 		c.Abort()
 		response.FailWithMessage("无效的调用地址", c)
 		return
 	}
-	ip := peer.Addr().Unmap()
 	key, ok := tgBotService.AuthorizeUpload(c.Request.Context(), c.GetHeader("X-Upload-Key"), ip)
 	defer func() {
 		tgBotService.RecordUploadCall(key, ip.String(), path.Base(c.FullPath()), c.GetBool("tgUploadOK"))

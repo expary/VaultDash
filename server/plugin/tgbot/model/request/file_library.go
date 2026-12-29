@@ -2,6 +2,19 @@ package request
 
 import "time"
 
+// 单条与批量删除共用入口，id 和 ids 只能选一种。
+type TgFileDeleteReq struct {
+	ID  uint   `form:"id" binding:"excluded_with=IDs"`
+	IDs []uint `form:"ids" binding:"excluded_with=ID,max=100,dive,gt=0"`
+}
+
+func (r TgFileDeleteReq) RecordIDs() []uint {
+	if r.ID != 0 {
+		return []uint{r.ID}
+	}
+	return r.IDs
+}
+
 type TgFileSearch struct {
 	TgBotSearch
 	KeyID          uint       `form:"keyId" json:"keyId"`

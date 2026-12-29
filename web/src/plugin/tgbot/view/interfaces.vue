@@ -88,15 +88,15 @@
         <el-form-item label="授权仓库" required>
           <ChatSelect v-model="form.warehouseId" class="w-full" kind="warehouse" :items="warehouses" placeholder="选择已启用的仓库" :loading="optionsLoading" />
         </el-form-item>
-        <el-form-item label="允许调用的内网 IP 或 CIDR" required>
+        <el-form-item label="允许调用的 IP 或 CIDR" required>
           <el-input
             v-model="form.allowedIPs"
             type="textarea"
             :rows="3"
-            placeholder="127.0.0.1&#10;10.20.0.0/16"
+            placeholder="203.0.113.8&#10;203.0.113.0/24&#10;127.0.0.1"
           />
           <div class="tg-file-hint mt-1">
-            每行一个地址或网段，只接受回环地址、私有 IPv4 和 ULA IPv6。
+            每行一个地址或网段，支持公网、内网 IPv4 / IPv6。填写调用电脑或服务器的出口 IP。
           </div>
         </el-form-item>
       </el-form>
@@ -284,7 +284,7 @@
       )
     ]
     if (!name || !form.warehouseId || !allowedIps.length) {
-      ElMessage.warning('请填写接口名称、授权仓库和允许调用的内网 IP')
+      ElMessage.warning('请填写接口名称、授权仓库和允许调用的 IP')
       return
     }
     if (name.length > 64 || allowedIps.some((ip) => ip.length > 64)) {

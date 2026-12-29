@@ -69,8 +69,8 @@ async def upload_courses(client):
 ### 连接和分流
 
 1. 打开「TG 文件管理 → 接口管理 → 创建接口密钥」。仓库 A 绑定 Bot A，仓库 B 绑定 Bot B，分别创建密钥。明文只显示一次，保存到安全位置。撤销后密钥从列表和筛选项中移除，历史调用记录保留。
-2. 本机执行指在 VaultDash 服务器上执行。默认地址是 `http://127.0.0.1:9034`，允许来源填 `127.0.0.1`。个人电脑上的 `127.0.0.1` 指向电脑自己。可以将文件和脚本放到服务器，或按[部署说明](README.md)通过受信内网或 VPN 接入。
-3. 异机模式下管理员将 `VAULTDASH_TG_UPLOAD_LISTEN` 设成服务器私网地址，如 `10.20.0.5:9034`，重启 VaultDash 并限制防火墙和密钥允许的直连来源 IP。调用时追加 `--host 10.20.0.5 --port 9034`。独立入口使用 HTTP，只在受信网络使用。不要在公网开放 8081 或 9034。
+2. 本机执行指在 VaultDash 服务器上执行。默认地址是 `http://127.0.0.1:9034`，允许来源填 `127.0.0.1`。个人电脑上的 `127.0.0.1` 指向电脑自己。远程调用可在密钥白名单填写调用端的公网出口 IP，使用站点的 /tg-upload/tgBot/ 上传基址。
+3. 异机模式下管理员将 `VAULTDASH_TG_UPLOAD_LISTEN` 设成服务器私网地址，如 `10.20.0.5:9034`，重启 VaultDash 并限制防火墙和密钥允许的直连来源 IP。调用时追加 `--host 10.20.0.5 --port 9034`。公网可使用 `--base-url https://你的站点/tg-upload/tgBot/`，自动支持 HTTPS 和路径前缀；当前未配置 HTTPS 时可使用与管理页面相同的 HTTP 地址。8081 和 9034 保持本机监听。
 
 ### 准备清单
 
@@ -169,7 +169,7 @@ python3 upload_queue.py --status 23 123 --wait --show-link
 
 ## 三、自己的程序直接调用 HTTP
 
-默认基址为 `http://127.0.0.1:9034/tgBot/`，路径不加 `/api`。以下请求都带 `X-Upload-Key: <对应仓库密钥>`。服务端校验直连 IP，同一任务只能用创建它的密钥操作。JSON 请求使用 `Content-Type: application/json`。检查 HTTP 状态和响应的 `code`，只有 `code == 0` 才读取 `data`，否则查看 `msg`。不要记录请求头或完整的含链接响应。
+默认基址为 `http://127.0.0.1:9034/tgBot/`，路径不加 `/api`。以下请求都带 `X-Upload-Key: <对应仓库密钥>`。服务端校验来源 IP，同一任务只能用创建它的密钥操作。公网经已配置的站点 `/tg-upload/tgBot/` 入口调用，白名单填写调用端公网出口 IP 或 CIDR；支持 IPv4 和 IPv6。JSON 请求使用 `Content-Type: application/json`。检查 HTTP 状态和响应的 `code`，只有 `code == 0` 才读取 `data`，否则查看 `msg`。不要记录请求头或完整的含链接响应。
 
 ### 可复现的 3 字节示例
 
@@ -216,7 +216,7 @@ Bot 先核验私密仓库和管理员身份，随后在同一仓库用 `forwardM
 
 | 现象或状态 | 处理方法 |
 | --- | --- |
-| 无法连接 | 检查脚本运行位置、监听地址及内网连接。未配置 `VAULTDASH_TG_UPLOAD_LISTEN` 时独立入口关闭 |
+| 无法连接 | 检查脚本运行位置、基址、监听地址及网络连接。未配置 `VAULTDASH_TG_UPLOAD_LISTEN` 时独立入口关闭 |
 | 密钥或来源 IP 未获授权 | 检查密钥是否已撤销、所属仓库和实际来源 IP。新密钥无法接管旧密钥的任务 |
 | `receiving` | 继续分片或重跑原清单，传完再提交 |
 | `queued`、`sending` | 等待或稍后再次查询，发送多个文件时可能重新进入队列 |
@@ -224,3 +224,22 @@ Bot 先核验私密仓库和管理员身份，随后在同一仓库用 `forwardM
 | `uncertain` | Telegram 回执不明，先人工检查仓库。只有确认需要重发且接受可能重复时，才向重试接口传 `{"id":123,"confirm":true}` |
 | 取消 | `POST cancelTgUploadTask`，正文 `{"id":123}`。发送中和已成功的任务不能取消。取消只清理本地暂存，已发出的群消息仍保留 |
 | `cancelled` | 任务已取消。确需重新导入时核对仓库并用新请求编号创建 |
+
+
+## 公网来源与反向代理
+
+创建接口密钥时，允许 IP 可填写单个公网或内网 IPv4/IPv6，也可填写 CIDR，每行一项。填写调用电脑或服务器对外的出口 IP；不是 VaultDash 服务器 IP。示例 `203.0.113.8` 或 `203.0.113.0/24` 仅用于说明格式，需要换成实际地址。旧密钥权限不变；要改白名单时创建新密钥并撤销旧密钥。
+
+本机默认基址仍为 `http://127.0.0.1:9034/tgBot/`，远程入口使用站点同一协议、主机和端口，加上 `/tg-upload/tgBot/`。例如管理站点在 `http://103.7.139.87:9033` 时：
+
+```sh
+python3 upload_queue.py jobs.json --wait --base-url http://103.7.139.87:9033/tg-upload/tgBot/
+```
+
+HTTP 请求可使用该基址加上 `importTgMessages` 或其他上传动作，并携带 `X-Upload-Key`。HTTPS 站点使用对应 HTTPS 基址，脚本会正常验证证书。
+
+部署时将 `upload-proxy.nginx.conf` 放入 Nginx 站点的 server 块，并为 VaultDash API 安装 `upload-proxy.service.conf` systemd drop-in。独立上传监听器保留 `127.0.0.1:9034`。代理覆盖 `X-VaultDash-Upload-IP` 为真实连接来源；只有显式启用 `VAULTDASH_TG_UPLOAD_TRUST_LOOPBACK_PROXY=1` 且请求从回环地址到达时，后端才读取该头。不要透传客户端提供的同名头；`X-Forwarded-For`、`X-Real-IP` 不参与白名单鉴权。
+
+通过 IPv6 连接时，站点还需配置 IPv6 监听，例如 `listen [::]:9033;`，端口与实际站点保持一致。
+
+`/tg-upload/` 仅代理独立上传监听器，后台管理 API 仍使用原登录鉴权，8081 不对外开放。

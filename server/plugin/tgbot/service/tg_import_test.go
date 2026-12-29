@@ -77,10 +77,25 @@ func TestImportTgMessagesKeepsAlbumAndIsIdempotent(t *testing.T) {
 	second, err = f.s.ImportTgMessages(t.Context(), actor, input)
 	require.NoError(t, err)
 	require.Equal(t, reset.URL, second.ShareURL)
-	require.NoError(t, f.s.db.Model(&model.TgShare{}).Where("id = ?", task.ShareID).Update("enabled", false).Error)
-	second, err = f.s.ImportTgMessages(t.Context(), actor, input)
-	require.NoError(t, err)
-	require.Empty(t, second.ShareURL)
+	checkLink := func(want string) {
+		t.Helper()
+		again, err := f.s.ImportTgMessages(t.Context(), actor, input)
+		require.NoError(t, err)
+		require.Equal(t, result.ResourceID, again.ResourceID)
+		require.Equal(t, want, again.ShareURL)
+	}
+	share := model.TgShare{ID: task.ShareID}
+	require.NoError(t, f.s.db.Model(&share).Updates(map[string]any{"max_claims": 1, "claims": 1}).Error)
+	checkLink("")
+	require.NoError(t, f.s.db.Model(&share).Update("max_claims", 0).Error)
+	checkLink(reset.URL)
+	resource := model.TgResource{ID: result.ResourceID}
+	require.NoError(t, f.s.db.Model(&resource).Update("status", "paused").Error)
+	checkLink("")
+	require.NoError(t, f.s.db.Model(&resource).Update("status", "ready").Error)
+	checkLink(reset.URL)
+	require.NoError(t, f.s.db.Model(&share).Update("enabled", false).Error)
+	checkLink("")
 	input.Messages[0].MessageID = 703
 	_, err = f.s.ImportTgMessages(t.Context(), actor, input)
 	require.ErrorContains(t, err, "清单")

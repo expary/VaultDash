@@ -39,6 +39,7 @@ func (r *TgBotRouter) InitTgBotRouter(private *gin.RouterGroup) {
 	private.POST("resetTgShare", tgBotApi.ResetTgShare)
 	private.DELETE("deleteTgShare", tgBotApi.DeleteTgShare)
 	private.GET("getTgDeliveryList", tgBotApi.GetTgDeliveryList)
+	private.DELETE("deleteTgDelivery", tgBotApi.DeleteTgDelivery)
 	r.InitPublishRouter(private)
 	r.InitUploadRouter(private)
 	private.GET("getTgUploadTaskList", tgBotApi.GetTgUploadTaskList)

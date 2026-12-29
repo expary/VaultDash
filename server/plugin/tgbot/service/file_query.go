@@ -252,6 +252,7 @@ func (s *TgBotService) GetTgShareList(ctx context.Context, owner uint, q request
 
 func (s *TgBotService) GetTgDeliveryList(ctx context.Context, owner uint, q request.TgFileSearch) ([]res.TgDeliveryInfo, int64, error) {
 	db := fileQuery(s.db.WithContext(ctx), "telegram_deliveries", owner, q, "r.title", "telegram_deliveries.user_id", "telegram_deliveries.link_code").Joins("LEFT JOIN telegram_resources r ON r.id = telegram_deliveries.resource_id AND r.owner_id = telegram_deliveries.owner_id")
+	db = db.Where("telegram_deliveries.hidden_at IS NULL")
 	// 先取每个用户在同一分享码下的最新任务，再筛选、计数和分页。重置链接后新旧码分开。
 	db = db.Where(`NOT EXISTS (SELECT 1 FROM telegram_deliveries newer
 		WHERE newer.owner_id = telegram_deliveries.owner_id

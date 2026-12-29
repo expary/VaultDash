@@ -36,10 +36,15 @@ func dashboardPosts(db *gorm.DB, owner, bot uint, chat string) ([]dashboardPost,
 		return query
 	}
 	tasks := source("telegram_publish_tasks").Select("p.chat_id,p.post_id,p.title,p.posted_at,DENSE_RANK() OVER (PARTITION BY p.chat_id ORDER BY p.post_id DESC) AS position_no")
-	// 同一相册只统计编号最小的一条，重复输入和编辑不会增加计数。
-	snapshots := source("telegram_channel_posts").Select(`p.chat_id,p.post_id,p.album,p.posted_at,p.synced_at,p.views,p.forwards,p.comments,p.reactions,
-        CASE WHEN p.album <> '' THEN MIN(p.post_id) OVER (PARTITION BY p.chat_id,p.album) ELSE p.post_id END AS main_id`)
-	ranked := db.Table("(?) AS known", snapshots).Select("known.*, DENSE_RANK() OVER (PARTITION BY chat_id ORDER BY main_id DESC) AS position_no")
+	// 同一条消息在不同 Bot 下可能只有一份快照带相册编号。先统一分组，再取最近 100 个主帖。
+	album := "p.album"
+	if bot == 0 {
+		album = "MAX(p.album) OVER (PARTITION BY p.chat_id,p.post_id)"
+	}
+	snapshots := source("telegram_channel_posts").Select("p.chat_id,p.post_id," + album + " AS album,p.posted_at,p.synced_at,p.views,p.forwards,p.comments,p.reactions")
+	grouped := db.Table("(?) AS posts", snapshots).Select(`posts.*,
+        CASE WHEN album <> '' THEN MIN(post_id) OVER (PARTITION BY chat_id,album) ELSE post_id END AS main_id`)
+	ranked := db.Table("(?) AS known", grouped).Select("known.*, DENSE_RANK() OVER (PARTITION BY chat_id ORDER BY main_id DESC) AS position_no")
 	var receipts, known []dashboardPost
 	if db.Table("(?) AS receipts", tasks).Where("position_no<=?", dashboardPostLimit).Scan(&receipts).Error != nil ||
 		db.Table("(?) AS ranked", ranked).Where("position_no<=?", dashboardPostLimit).Scan(&known).Error != nil {
@@ -55,13 +60,7 @@ func dashboardPosts(db *gorm.DB, owner, bot uint, chat string) ([]dashboardPost,
 		k := key{p.ChatID, p.PostID}
 		old, exists := byID[k]
 		if !exists || (p.SyncedAt != nil && (old.SyncedAt == nil || p.SyncedAt.After(*old.SyncedAt))) {
-			if p.Album == "" {
-				p.Album = old.Album
-			}
 			byID[k] = p
-		} else if old.Album == "" && p.Album != "" {
-			old.Album = p.Album
-			byID[k] = old
 		}
 		if p.Album != "" {
 			a := p.ChatID + ":" + p.Album

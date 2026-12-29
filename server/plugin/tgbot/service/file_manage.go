@@ -261,7 +261,7 @@ func (s *TgBotService) UpdateTgResource(ctx context.Context, owner uint, in requ
 	}
 	return fileTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
 		var r model.TgResource
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("owner_id = ? AND id = ? AND status <> 'draft'", owner, in.ID).Take(&r).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("owner_id = ? AND id = ? AND status IN ('ready', 'paused')", owner, in.ID).Take(&r).Error; err != nil {
 			return fileResult(err)
 		}
 		if in.UpdatedAt != nil && !r.UpdatedAt.Equal(*in.UpdatedAt) {
@@ -332,19 +332,6 @@ func deleteResourceIndex(tx *gorm.DB, owner, id uint) error {
 	return fileResult(tx.Where("owner_id = ? AND bot_record_id = ? AND user_id = ?", owner, resource.BotRecordID, resource.UploaderID).Where("NOT EXISTS (?)", remaining).Delete(&model.TgFileUploader{}).Error)
 }
 
-func (s *TgBotService) DeleteTgResource(ctx context.Context, owner, id uint) error {
-	return fileTransaction(s.db.WithContext(ctx), func(tx *gorm.DB) error {
-		var count int64
-		if tx.Model(&model.TgFileDraft{}).Where("owner_id = ? AND append_to = ?", owner, id).Count(&count).Error != nil {
-			return errStorage
-		}
-		if count > 0 {
-			return errors.New("有未完成的追加，请先完成或取消收录")
-		}
-		return deleteResourceIndex(tx, owner, id)
-	})
-}
-
 func (s *TgBotService) CreateTgShare(ctx context.Context, owner uint, in request.TgShareReq) (res.TgShareInfo, error) {
 	if in.ID != 0 {
 		return res.TgShareInfo{}, errPolicy
@@ -369,7 +356,7 @@ func (s *TgBotService) saveShare(ctx context.Context, owner uint, in request.TgS
 			return err
 		}
 		var resource model.TgResource
-		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("owner_id = ? AND id = ? AND status <> 'draft'", owner, in.ResourceID).Take(&resource).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("owner_id = ? AND id = ? AND status IN ('ready', 'paused')", owner, in.ResourceID).Take(&resource).Error; err != nil {
 			return fileResult(err)
 		}
 		var bot model.TgBot
@@ -423,6 +410,8 @@ func (s *TgBotService) ResetTgShare(ctx context.Context, owner, id uint) (res.Tg
 	return row, err
 }
 
-func (s *TgBotService) DeleteTgShare(ctx context.Context, owner, id uint) error {
-	return mutationResult(s.db.WithContext(ctx).Where("owner_id = ? AND id = ?", owner, id).Delete(&model.TgShare{}))
+func (s *TgBotService) DeleteTgShare(ctx context.Context, owner uint, ids ...uint) error {
+	return deleteFileRecords(s.db.WithContext(ctx), ids, func(tx *gorm.DB, id uint) error {
+		return mutationResult(tx.Where("owner_id = ? AND id = ?", owner, id).Delete(&model.TgShare{}))
+	})
 }

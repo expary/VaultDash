@@ -31,8 +31,8 @@ class AccountUploadTest(unittest.IsolatedAsyncioTestCase):
                 self.client.reset_mock()
                 self.client.send_message.side_effect = [SimpleNamespace(id=i) for i in (5, 9, 10)]
                 self.client.get_messages.side_effect = [
-                    [self.draft], self.draft, self.preview,
-                    self.preview if fallback else self.result, [self.result] if fallback else []]
+                    [self.draft], [], self.draft, [], self.preview,
+                    [self.result] if fallback else [], self.preview if fallback else self.result]
                 result = await upload_collection(self.client, "@test_bot", "课程 A", self.files)
                 self.assertEqual(result["shareUrl"], "https://t.me/test_bot?start=R_demo")
                 self.assertEqual(result["shareId"], "R_demo")
@@ -42,11 +42,28 @@ class AccountUploadTest(unittest.IsolatedAsyncioTestCase):
                                  [str(p) for p in self.files])
 
     async def test_incomplete_draft_never_saved(self):
-        self.client.get_messages.side_effect = [[self.draft], self.draft]
+        self.client.get_messages.side_effect = [[self.draft], [], self.draft]
         with self.assertRaises(TimeoutError):
             await upload_collection(self.client, "@test_bot", "课程 A", self.files[:1], timeout=0.05)
         self.assertEqual(self.client.send_message.await_count, 2)
         self.assertEqual(self.client.send_message.await_args.args[1], "/preview")
+
+    async def test_replacement_preview_is_tracked_through_save(self):
+        self.preview.id = self.result.id = 11
+        self.client.send_message.side_effect = [SimpleNamespace(id=i) for i in (5, 9, 12)]
+        self.client.get_messages.side_effect = [[self.draft], [self.preview], self.draft, [], self.result]
+        result = await upload_collection(self.client, "@test_bot", "课程 A", self.files, timeout=0.1)
+        self.assertEqual(result["shareId"], "R_demo")
+        reads = self.client.get_messages.await_args_list
+        self.assertEqual(reads[1].kwargs["min_id"], 9)
+        self.assertEqual(reads[4].kwargs["ids"], 11)
+
+    async def test_preview_error_stops_before_done(self):
+        error = SimpleNamespace(id=11, out=False, raw_text="没有正在收录的合集，请先发送 /new。")
+        self.client.get_messages.side_effect = [[self.draft], [error], None]
+        with self.assertRaisesRegex(RuntimeError, "没有正在收录的合集"):
+            await upload_collection(self.client, "@test_bot", "课程 A", self.files[:1], timeout=0.1)
+        self.assertEqual(self.client.send_message.await_count, 2)
 
     async def test_reject_non_bot(self):
         self.client.get_entity.return_value = SimpleNamespace(bot=False)

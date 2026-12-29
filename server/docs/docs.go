@@ -6408,6 +6408,55 @@ const docTemplate = `{
                 }
             }
         },
+        "/tgBot/deleteTgDelivery": {
+            "delete": {
+                "security": [
+                    {
+                        "ApiKeyAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "TgBot"
+                ],
+                "summary": "删除已结束的领取记录，保留领取凭据与统计",
+                "parameters": [
+                    {
+                        "minimum": 1,
+                        "type": "integer",
+                        "description": "单条记录 ID，与 ids 二选一",
+                        "name": "id",
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "批量记录 ID，最多 100 条，与 id 二选一",
+                        "name": "ids",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    },
+                    "401": {
+                        "description": "未登录或登录已过期",
+                        "schema": {
+                            "$ref": "#/definitions/response.Response"
+                        }
+                    }
+                }
+            }
+        },
         "/tgBot/deleteTgPublishCategory": {
             "delete": {
                 "security": [
@@ -6575,6 +6624,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
+                "description": "仅删除本地资源目录及全部关联分享，保留 Telegram 仓库和私聊消息。批量在同一事务内完成，任一条无权操作、缺失或仍有未完成的追加时整批回滚。兼容清理旧版待删除记录。",
                 "produces": [
                     "application/json"
                 ],
@@ -6586,10 +6636,19 @@ const docTemplate = `{
                     {
                         "minimum": 1,
                         "type": "integer",
-                        "description": "本地记录 ID",
+                        "description": "单条记录 ID，与 ids 二选一",
                         "name": "id",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "批量记录 ID，最多 100 条，与 id 二选一",
+                        "name": "ids",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -6626,10 +6685,19 @@ const docTemplate = `{
                     {
                         "minimum": 1,
                         "type": "integer",
-                        "description": "本地记录 ID",
+                        "description": "单条记录 ID，与 ids 二选一",
                         "name": "id",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
+                    },
+                    {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "collectionFormat": "multi",
+                        "description": "批量记录 ID，最多 100 条，与 id 二选一",
+                        "name": "ids",
+                        "in": "query"
                     }
                 ],
                 "responses": {

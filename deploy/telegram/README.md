@@ -24,7 +24,7 @@ sudo ./deploy/telegram/install.sh /absolute/path/to/telegram-bot-api
 安装脚本校验加密凭据，安装并启动本地 Bot API 服务，为 VaultDash 安装 systemd 配置，在本地端口就绪后重启 VaultDash。脚本不会代为退出原服务。
 
 - Bot API 只监听回环地址。保持 `--local` 和 `--files-dir`，确保 VaultDash 可读取对应的 `VAULTDASH_TG_FILES_DIR`。目录路径和日志可能包含 Bot 信息，不对外提供。
-- 安装配置将 `VAULTDASH_TG_UPLOAD_LISTEN` 设为 `127.0.0.1:9034`，未设置环境变量时独立上传入口关闭。异机脚本请使用 VPN 或受信内网，将监听地址改为对应私网 IP，并在接口密钥中限制来源 IP。该入口直接使用 HTTP，禁止公网转发。不要将 8081 对外开放。
+- 安装配置将 `VAULTDASH_TG_UPLOAD_LISTEN` 设为 `127.0.0.1:9034`，未设置环境变量时独立上传入口关闭。异机脚本请使用 VPN 或受信内网，将监听地址改为对应私网 IP，并在接口密钥中限制来源 IP。公网访问使用本站点 /tg-upload/tgBot/ 路径，安装 upload-proxy.nginx.conf 站点片段和 upload-proxy.service.conf drop-in，由本机代理传递真实来源 IP；密钥白名单可填写公网 IP 或 CIDR。不要将 8081 对外开放。
 - 保留原有 `VAULTDASH_BOT_KEY_FILE` 与上传暂存目录。多个业务客户端可以共用一个 VaultDash 上传入口。持久化任务所用文件必须在处理该任务的机器上可读。
 
 ## 个人账号和批量上传

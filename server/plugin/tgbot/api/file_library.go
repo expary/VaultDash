@@ -259,17 +259,19 @@ func (a *TgBotApi) UpdateTgResource(c *gin.Context) {
 // @Summary 删除本地合集与分享，保留 Telegram 原件
 // @Security ApiKeyAuth
 // @Produce application/json
-// @Param id query int true "本地记录 ID" minimum(1)
+// @Param id query int false "单条记录 ID，与 ids 二选一" minimum(1)
+// @Param ids query []int false "批量记录 ID，最多 100 条，与 id 二选一" collectionFormat(multi)
 // @Success 200 {object} response.Response
 // @Failure 401 {object} response.Response "未登录或登录已过期"
+// @Description 仅删除本地资源目录及全部关联分享，保留 Telegram 仓库和私聊消息。批量在同一事务内完成，任一条无权操作、缺失或仍有未完成的追加时整批回滚。兼容清理旧版待删除记录。
 // @Router /tgBot/deleteTgResource [delete]
 func (a *TgBotApi) DeleteTgResource(c *gin.Context) {
-	var in common.GetById
-	if c.ShouldBindQuery(&in) != nil || in.ID <= 0 {
+	var in request.TgFileDeleteReq
+	if c.ShouldBindQuery(&in) != nil {
 		response.FailWithMessage("请检查请求参数", c)
 		return
 	}
-	finish(c, tgBotService.DeleteTgResource(c.Request.Context(), utils.GetUserID(c), in.Uint()))
+	finish(c, tgBotService.DeleteTgResource(c.Request.Context(), utils.GetUserID(c), in.RecordIDs()...))
 }
 
 // GetTgShareList 分页查询本人的分享链接
@@ -357,17 +359,37 @@ func (a *TgBotApi) ResetTgShare(c *gin.Context) {
 // @Summary 移除指定分享链接
 // @Security ApiKeyAuth
 // @Produce application/json
-// @Param id query int true "本地记录 ID" minimum(1)
+// @Param id query int false "单条记录 ID，与 ids 二选一" minimum(1)
+// @Param ids query []int false "批量记录 ID，最多 100 条，与 id 二选一" collectionFormat(multi)
 // @Success 200 {object} response.Response
 // @Failure 401 {object} response.Response "未登录或登录已过期"
 // @Router /tgBot/deleteTgShare [delete]
 func (a *TgBotApi) DeleteTgShare(c *gin.Context) {
-	var in common.GetById
-	if c.ShouldBindQuery(&in) != nil || in.ID <= 0 {
+	var in request.TgFileDeleteReq
+	if c.ShouldBindQuery(&in) != nil {
 		response.FailWithMessage("请检查请求参数", c)
 		return
 	}
-	finish(c, tgBotService.DeleteTgShare(c.Request.Context(), utils.GetUserID(c), in.Uint()))
+	finish(c, tgBotService.DeleteTgShare(c.Request.Context(), utils.GetUserID(c), in.RecordIDs()...))
+}
+
+// DeleteTgDelivery 删除已结束的领取记录，保留领取凭据与统计
+// @Tags TgBot
+// @Summary 删除已结束的领取记录，保留领取凭据与统计
+// @Security ApiKeyAuth
+// @Produce application/json
+// @Param id query int false "单条记录 ID，与 ids 二选一" minimum(1)
+// @Param ids query []int false "批量记录 ID，最多 100 条，与 id 二选一" collectionFormat(multi)
+// @Success 200 {object} response.Response
+// @Failure 401 {object} response.Response "未登录或登录已过期"
+// @Router /tgBot/deleteTgDelivery [delete]
+func (a *TgBotApi) DeleteTgDelivery(c *gin.Context) {
+	var in request.TgFileDeleteReq
+	if c.ShouldBindQuery(&in) != nil {
+		response.FailWithMessage("请检查请求参数", c)
+		return
+	}
+	finish(c, tgBotService.DeleteTgDelivery(c.Request.Context(), utils.GetUserID(c), in.RecordIDs()...))
 }
 
 // GetTgDeliveryList 按用户和分享链接分页查询最新领取进度

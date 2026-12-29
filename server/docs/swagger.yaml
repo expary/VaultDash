@@ -7209,6 +7209,37 @@ paths:
       summary: 移除当前用户的 Bot 记录及密文
       tags:
       - TgBot
+  /tgBot/deleteTgDelivery:
+    delete:
+      parameters:
+      - description: 单条记录 ID，与 ids 二选一
+        in: query
+        minimum: 1
+        name: id
+        type: integer
+      - collectionFormat: multi
+        description: 批量记录 ID，最多 100 条，与 id 二选一
+        in: query
+        items:
+          type: integer
+        name: ids
+        type: array
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/response.Response'
+        "401":
+          description: 未登录或登录已过期
+          schema:
+            $ref: '#/definitions/response.Response'
+      security:
+      - ApiKeyAuth: []
+      summary: 删除已结束的领取记录，保留领取凭据与统计
+      tags:
+      - TgBot
   /tgBot/deleteTgPublishCategory:
     delete:
       parameters:
@@ -7311,13 +7342,20 @@ paths:
       - TgBot
   /tgBot/deleteTgResource:
     delete:
+      description: 仅删除本地资源目录及全部关联分享，保留 Telegram 仓库和私聊消息。批量在同一事务内完成，任一条无权操作、缺失或仍有未完成的追加时整批回滚。兼容清理旧版待删除记录。
       parameters:
-      - description: 本地记录 ID
+      - description: 单条记录 ID，与 ids 二选一
         in: query
         minimum: 1
         name: id
-        required: true
         type: integer
+      - collectionFormat: multi
+        description: 批量记录 ID，最多 100 条，与 id 二选一
+        in: query
+        items:
+          type: integer
+        name: ids
+        type: array
       produces:
       - application/json
       responses:
@@ -7337,12 +7375,18 @@ paths:
   /tgBot/deleteTgShare:
     delete:
       parameters:
-      - description: 本地记录 ID
+      - description: 单条记录 ID，与 ids 二选一
         in: query
         minimum: 1
         name: id
-        required: true
         type: integer
+      - collectionFormat: multi
+        description: 批量记录 ID，最多 100 条，与 id 二选一
+        in: query
+        items:
+          type: integer
+        name: ids
+        type: array
       produces:
       - application/json
       responses:

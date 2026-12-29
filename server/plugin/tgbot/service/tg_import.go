@@ -201,12 +201,12 @@ func importInfo(db *gorm.DB, task model.TgImportTask, username string) (res.TgIm
 		return res.TgImportInfo{}, fileResult(err)
 	}
 	out := res.TgImportInfo{ResourceID: r.ID, Title: r.Title, FileCount: r.FileCount, TotalSize: r.TotalSize}
-	if task.ShareID != 0 {
+	if task.ShareID != 0 && r.Status == "ready" {
 		var sh model.TgShare
 		if db.Where("id = ? AND resource_id = ? AND owner_id = ? AND bot_record_id = ? AND enabled = ?", task.ShareID, r.ID, task.OwnerID, task.BotRecordID, true).Limit(1).Find(&sh).Error != nil {
 			return res.TgImportInfo{}, errStorage
 		}
-		if sh.ExpiresAt == nil || time.Now().Before(*sh.ExpiresAt) {
+		if canReceiveShare(sh) && (sh.MaxClaims == 0 || sh.Claims < sh.MaxClaims) {
 			out.ShareURL = shareURL(username, sh.Code)
 		}
 	}

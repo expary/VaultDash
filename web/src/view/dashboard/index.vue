@@ -119,12 +119,12 @@
     return true
   }
 
-  function syncIssue(results, manual, previous) {
+  function syncIssue(results) {
     const failed = '同步未成功，已保留原数据'
     const cached = '30 秒内使用上次同步结果'
     if (results.length === 1) {
       const { status, countCurrent, updated, requested } = results[0]
-      if (status === 'cached') return previous || (manual ? cached : '')
+      if (status === 'cached') return cached
       if (!countCurrent && !updated) return failed
       if (!countCurrent) return '订阅人数未更新'
       if (updated < requested) return updated ? '部分主帖未更新' : '暂时无法读取主帖指标'
@@ -164,7 +164,7 @@
           }
           if (generation !== id) return
         }
-        issues.value[ch.chatId] = syncIssue(results, !!chatId, issues.value[ch.chatId])
+        issues.value[ch.chatId] = syncIssue(results)
       }
       if (channels.length) await readSnapshot(id)
     } catch {

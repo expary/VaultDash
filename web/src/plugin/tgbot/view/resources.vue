@@ -1,7 +1,8 @@
 <template>
   <FileList ref="list" class="tg-resources" :columns="columns" title="资源管理" description="点击名称查看目录、调整顺序或管理分享。"
     placeholder="标题、描述或资源编号" :icon="Files" :states="RESOURCE_STATUS" :request="getTgResourceList"
-    :filters="filters" empty="还没有资源合集" @reset="reset" @change-bot="loadWarehouses">
+    :filters="filters" empty="还没有资源合集" :batch-delete="deleteTgResource" :busy="pending"
+    delete-message="将删除资源目录及所有分享链接，无法恢复。Telegram 仓库及私聊中的消息会保留。" @reset="reset" @change-bot="loadWarehouses">
     <template #action><el-button :icon="QuestionFilled" @click="guide = true">如何收录</el-button></template>
     <template #advanced>
       <ChatSelect v-model="warehouseId" kind="warehouse" :items="warehouses" placeholder="全部仓库" aria-label="仓库筛选" clearable />
@@ -23,14 +24,14 @@
       </ShortName>
     </template>
     <template #kind="{ row }"><FileKind :kinds="row.kinds" /></template>
-    <template #status="{ row }"><span class="mg-status" :data-type="row.status === 'ready' ? 'success' : row.status === 'draft' ? 'warning' : 'info'">{{ RESOURCE_STATUS[row.status] }}</span></template>
+    <template #status="{ row }"><span class="mg-status" :data-type="row.status === 'ready' ? 'success' : ['draft', 'deleting'].includes(row.status) ? 'warning' : 'info'">{{ RESOURCE_STATUS[row.status] }}</span></template>
     <template #count="{ row }">{{ row.fileCount }} 个文件</template>
     <template #actions="{ row, bot }">
-      <RecordActions :name="'资源 ' + row.ID" :disabled="pending" @detail="detail.open(row, bot)" @command="operate(row, $event)">
+      <RecordActions :name="'资源 ' + row.ID" :disabled="pending || list?.deleting" @detail="detail.open(row, bot)" @command="operate(row, $event)">
         <el-dropdown-item v-if="row.status === 'ready'" command="share">创建分享</el-dropdown-item>
-        <el-dropdown-item v-if="row.status !== 'draft'" command="append">复制追加命令</el-dropdown-item>
-        <el-dropdown-item v-if="row.status !== 'draft'" command="toggle">{{ row.status === 'ready' ? '暂停发放' : '恢复发放' }}</el-dropdown-item>
-        <el-dropdown-item command="delete" :divided="row.status !== 'draft'"><span class="tg-file-danger">删除索引</span></el-dropdown-item>
+        <el-dropdown-item v-if="['ready', 'paused'].includes(row.status)" command="append">复制追加命令</el-dropdown-item>
+        <el-dropdown-item v-if="['ready', 'paused'].includes(row.status)" command="toggle">{{ row.status === 'ready' ? '暂停发放' : '恢复发放' }}</el-dropdown-item>
+        <el-dropdown-item command="delete" :divided="['ready', 'paused'].includes(row.status)"><span class="tg-file-danger">删除资源</span></el-dropdown-item>
       </RecordActions>
     </template>
     <template #note><p v-if="loadFailed" class="mg-note">仓库筛选项加载失败，请刷新重试。</p></template>
@@ -89,7 +90,7 @@
     } catch { if (seq === current) loadFailed.value = true }
   }
   async function operate(row, action) {
-    if (pending.value) return
+    if (pending.value || list.value?.deleting) return
     if (action === 'share') return editor.value.open(row)
     const { ID: id, title, description, updatedAt } = row
     if (action === 'append') {
@@ -101,13 +102,13 @@
       return
     }
     const removing = action === 'delete'
-    if (removing && !await confirmFileAction('删除资源索引', '删除「' + title + '」的本地目录和所有分享链接。Telegram 群组中的原始消息会保留。')) return
+    if (removing && !await confirmFileAction('删除资源', '将删除「' + title + '」的资源目录和全部分享链接，无法恢复。Telegram 仓库及私聊中的消息会保留。', '确认删除')) return
     pending.value = true
     try {
       const save = removing ? deleteTgResource({ id }) : updateTgResource({ id, title, description, updatedAt, status: row.status === 'ready' ? 'paused' : 'ready' })
       const res = await save.catch(() => null)
       if (res?.code === 0) {
-        ElMessage.success(removing ? '资源索引已删除' : '发放状态已更新')
+        ElMessage.success(removing ? '资源目录及分享已删除' : '发放状态已更新')
         await list.value?.load()
       }
     } finally { pending.value = false }

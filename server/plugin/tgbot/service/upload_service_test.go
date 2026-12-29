@@ -28,14 +28,14 @@ func uploadItems(name string, contents []byte) []request.TgUploadFileReq {
 	return []request.TgUploadFileReq{{FileName: name, FileSize: int64(len(contents)), SHA256: hex.EncodeToString(digest[:])}}
 }
 
-func TestUploadPrivatePrefixAndKeyAuthorization(t *testing.T) {
-	for _, address := range []string{"127.0.0.1", "10.0.0.0/8", "172.16.4.0/24", "192.168.1.8", "::1", "fd12:3456::/48"} {
-		_, ok := privatePrefix(address)
-		require.Truef(t, ok, "%s should be a permitted private prefix", address)
+func TestUploadPrefixAndKeyAuthorization(t *testing.T) {
+	for _, address := range []string{"127.0.0.1", "10.0.0.0/8", "172.16.4.0/24", "192.168.1.8", "::1", "fd12:3456::/48", "203.0.113.7", "203.0.113.128/25", "2001:db8::/32", "::ffff:203.0.113.7", "::ffff:203.0.113.0/120", "0.0.0.0/0", "::/0"} {
+		_, ok := uploadPrefix(address)
+		require.Truef(t, ok, "%s should be a permitted upload prefix", address)
 	}
-	for _, address := range []string{"8.8.8.8", "10.0.0.0/7", "172.15.0.0/16", "192.168.0.0/15", "2001:4860:4860::8888", "fe80::/10", "not-an-ip"} {
-		_, ok := privatePrefix(address)
-		require.Falsef(t, ok, "%s should not be a permitted private prefix", address)
+	for _, address := range []string{"0.0.0.0", "::", "ff00::/8", "224.0.0.1", "fe80::1", "fe80::1%eth0", "example.com", "http://203.0.113.1", "203.0.113.1:9033", "203.0.113.0/33", "not-an-ip"} {
+		_, ok := uploadPrefix(address)
+		require.Falsef(t, ok, "%s should not be a permitted upload prefix", address)
 	}
 
 	f := enableUploadFixture(t)
@@ -44,11 +44,14 @@ func TestUploadPrivatePrefixAndKeyAuthorization(t *testing.T) {
 	key := model.TgUploadKey{
 		OwnerID: f.bot.OwnerID, BotRecordID: f.bot.ID, WarehouseID: f.warehouse.ID,
 		Name: "ingest", Digest: hex.EncodeToString(digest[:]),
-		AllowedIPs: []string{"10.20.0.0/16", "127.0.0.1/32"},
+		AllowedIPs: []string{"10.20.0.0/16", "127.0.0.1/32", "203.0.113.128/25", "2001:db8:1::/48"},
 	}
-	require.NoError(t, f.s.db.Create(&key).Error)
+	require.NoError(t, f.s.CreateTgUploadKey(t.Context(), f.bot.OwnerID, request.TgUploadKeyReq{
+		WarehouseID: key.WarehouseID, Name: key.Name, Digest: key.Digest, AllowedIPs: key.AllowedIPs,
+	}))
+	require.NoError(t, f.s.db.First(&key).Error)
 
-	for _, address := range []string{"10.20.1.9", "127.0.0.1"} {
+	for _, address := range []string{"10.20.1.9", "127.0.0.1", "203.0.113.129", "::ffff:203.0.113.129", "2001:db8:1::9"} {
 		got, ok := f.s.AuthorizeUpload(t.Context(), secret, netip.MustParseAddr(address))
 		require.True(t, ok, address)
 		require.Equal(t, key.ID, got.ID)
@@ -58,7 +61,9 @@ func TestUploadPrivatePrefixAndKeyAuthorization(t *testing.T) {
 		ip     string
 	}{
 		{secret, "10.21.0.1"},
-		{secret, "8.8.8.8"},
+		{secret, "203.0.113.127"},
+		{secret, "2001:db8:2::9"},
+		{secret, "0.0.0.0"},
 		{"vd_" + strings.Repeat("b", 64), "10.20.1.9"},
 		{"", "10.20.1.9"},
 		{"vd_" + strings.Repeat("a", 63), "10.20.1.9"},
@@ -199,4 +204,51 @@ func TestUploadTgFileChunkResumeAndOffsetValidation(t *testing.T) {
 	readBack, err := io.ReadAll(file)
 	require.NoError(t, err)
 	require.Equal(t, contents, readBack)
+}
+
+func TestUploadQueriesHideUnavailableLink(t *testing.T) {
+	f := enableUploadFixture(t)
+	ctx, db := t.Context(), f.s.db
+	share := f.makeSet(1)
+	actor := UploadActor{OwnerID: f.bot.OwnerID, WarehouseID: f.warehouse.ID}
+	task := model.TgUploadTask{OwnerID: actor.OwnerID, BotRecordID: f.bot.ID, WarehouseID: f.warehouse.ID, RequestID: "link", Status: "success", AutoShare: true, ResourceID: share.ResourceID, ShareID: share.ID}
+	require.NoError(t, db.Create(&task).Error)
+	// 同一合集的其他可用分享不能替代本次上传创建的分享。
+	_, err := createDefaultShare(db, f.cfg, share.ResourceID)
+	require.NoError(t, err)
+	check := func(want string) {
+		t.Helper()
+		got, err := f.s.GetTgUploadTask(ctx, actor, task.ID)
+		require.NoError(t, err)
+		require.Equal(t, task.ResourceID, got.ResourceID)
+		require.Equal(t, want, got.ShareURL)
+		q := request.TgFileSearch{WarehouseID: f.warehouse.ID}
+		q.Page, q.PageSize = 1, 10
+		rows, total, err := f.s.GetTgUploadTaskList(ctx, actor.OwnerID, q)
+		require.NoError(t, err)
+		require.EqualValues(t, 1, total)
+		require.Len(t, rows, 1)
+		require.Equal(t, want, rows[0].ShareURL)
+	}
+	check(shareURL(f.bot.Username, share.Code))
+	reset, err := f.s.ResetTgShare(ctx, actor.OwnerID, share.ID)
+	require.NoError(t, err)
+	check(reset.URL)
+	require.NoError(t, db.Model(&share).Update("expires_at", time.Now().UTC().Add(-time.Minute)).Error)
+	check("")
+	require.NoError(t, db.Model(&share).Updates(map[string]any{"expires_at": nil, "max_claims": 1, "claims": 1}).Error)
+	check("")
+	require.NoError(t, db.Model(&share).Update("max_claims", 2).Error)
+	check(reset.URL)
+	resource := db.Model(&model.TgResource{}).Where("id = ?", share.ResourceID)
+	require.NoError(t, resource.Update("status", "paused").Error)
+	check("")
+	require.NoError(t, resource.Update("status", "ready").Error)
+	check(reset.URL)
+	require.NoError(t, db.Model(&f.warehouse).Update("enabled", false).Error)
+	check("")
+	require.NoError(t, db.Model(&f.warehouse).Update("enabled", true).Error)
+	check(reset.URL)
+	require.NoError(t, db.Model(&share).Update("enabled", false).Error)
+	check("")
 }

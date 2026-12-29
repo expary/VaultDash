@@ -20,6 +20,8 @@ type TgDelivery struct {
 	SentFiles   int       `json:"sentFiles"`
 	TotalFiles  int       `json:"totalFiles"`
 	LastError   string    `gorm:"size:200" json:"lastError"`
+	// 清理列表时保留发放凭据，避免旧记录重新出现或影响领取配额与去重。
+	HiddenAt *time.Time `json:"-"`
 
 	// LinkCode 用于使重置前的旧任务失效。NextAt 也是发送中的租约到期时间。
 	EntryCode      string    `gorm:"size:64" json:"-"` // 继续领取按钮沿用评论人的入口，避免公开原分享码。

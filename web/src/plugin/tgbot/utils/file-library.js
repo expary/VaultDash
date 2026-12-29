@@ -6,7 +6,7 @@ export const FILE_KINDS = {
   voice: '语音', animation: '动画', video_note: '视频留言', text: '文字'
 }
 export const SEND_MODES = { all: '全部发送', page: '分页发送', catalog: '按目录领取' }
-export const RESOURCE_STATUS = { draft: '收录中', ready: '已保存', paused: '已暂停' }
+export const RESOURCE_STATUS = { draft: '收录中', deleting: '待清理', ready: '已保存', paused: '已暂停' }
 export const DELIVERY_STATUS = { queued: '等待发送', sending: '发送中', partial: '部分成功', success: '全部成功', failed: '发送失败' }
 export const ENABLED_STATUS = { enabled: '已启用', disabled: '已停用' }
 export const RECEIVER_STATUS = { stopped: '未启动', starting: '启动中', running: '正在接收', error: '运行异常', conflict: '服务冲突' }

@@ -241,11 +241,20 @@ func (s *TgBotService) CreateTgUploadTask(ctx context.Context, a UploadActor, in
 	return s.GetTgUploadTask(ctx, a, task.ID)
 }
 
-const uploadFields = "telegram_upload_tasks.*, w.name AS warehouse_name, b.username AS username, s.code AS share_code"
+// 分享码仍可用于管理员追加。仅在仓库、合集和原分享仍允许发放时提供领取链接。
+const uploadFields = `telegram_upload_tasks.*, w.name AS warehouse_name, s.code AS share_code,
+ CASE WHEN r.id IS NOT NULL THEN b.username ELSE '' END AS username`
 
 func uploadJoin(q *gorm.DB) *gorm.DB {
-	return q.Joins("LEFT JOIN telegram_warehouses w ON w.id = telegram_upload_tasks.warehouse_id AND w.owner_id = telegram_upload_tasks.owner_id").Joins("JOIN telegram_bots b ON b.id = telegram_upload_tasks.bot_record_id AND b.owner_id = telegram_upload_tasks.owner_id").Joins("LEFT JOIN telegram_shares s ON s.id = telegram_upload_tasks.share_id AND s.owner_id = telegram_upload_tasks.owner_id AND s.resource_id = telegram_upload_tasks.resource_id AND s.enabled = ?", true)
+	return q.Joins("LEFT JOIN telegram_warehouses w ON w.id = telegram_upload_tasks.warehouse_id AND w.owner_id = telegram_upload_tasks.owner_id").
+		Joins("JOIN telegram_bots b ON b.id = telegram_upload_tasks.bot_record_id AND b.owner_id = telegram_upload_tasks.owner_id").
+		Joins(`LEFT JOIN telegram_shares s ON s.id = telegram_upload_tasks.share_id AND s.owner_id = b.owner_id
+			AND s.bot_record_id = b.id AND s.resource_id = telegram_upload_tasks.resource_id AND s.enabled = ?`, true).
+		Joins(`LEFT JOIN telegram_resources r ON r.id = s.resource_id AND r.owner_id = b.owner_id AND r.bot_record_id = b.id
+			AND r.warehouse_id = w.id AND w.enabled = ? AND r.status = 'ready'
+			AND (s.expires_at IS NULL OR s.expires_at > ?) AND (s.max_claims = 0 OR s.claims < s.max_claims)`, true, time.Now().UTC())
 }
+
 func (s *TgBotService) GetTgUploadTask(ctx context.Context, a UploadActor, id uint) (res.TgUploadInfo, error) {
 	var row res.TgUploadInfo
 	db := s.db.WithContext(ctx)

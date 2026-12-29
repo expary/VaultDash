@@ -13,10 +13,11 @@ import (
 // 使用真实路由和独立数据库，仅替换登录身份。所有测试都保持接收器关闭。
 func TestFileHTTP(t *testing.T) {
 	db, bot, owner, request := botHTTPFixture(t)
+	rejectResourceDeleteRequests(t)
 	warehouse := model.TgWarehouse{OwnerID: 1, BotRecordID: bot.ID, Enabled: true, Name: "课程", ChatID: "-123"}
 	group := model.TgBotGroup{BotRecordID: bot.ID, ChatID: warehouse.ChatID, Title: "测试群", Type: "supergroup", Role: "administrator", Avatar: []byte("test-avatar"), AvatarStatus: "ready", AvatarKey: "private-key"}
 	resource := model.TgResource{OwnerID: 1, BotRecordID: bot.ID, WarehouseID: 1, Title: "合集", Status: "ready", FileCount: 1}
-	item := model.TgResourceItem{OwnerID: 1, BotRecordID: bot.ID, ResourceID: 1, Kind: "document", FileName: "示例.pdf", FileID: "internal-fid", SourceChatID: "-123", SourceMessageID: 78, MessageID: 12, Position: 1}
+	item := model.TgResourceItem{OwnerID: 1, BotRecordID: bot.ID, ResourceID: 1, Kind: "document", FileName: "示例.pdf", FileID: "internal-fid", SourceChatID: "-123", SourceMessageID: 78, ChatID: "-123", MessageID: 12, Position: 1}
 	job := model.TgDelivery{OwnerID: 1, BotRecordID: bot.ID, ResourceID: 1, ShareID: 1, UserID: "700", Mode: "all", Status: "success", ItemIDs: []uint{1}, TotalFiles: 1, SentFiles: 1}
 	for _, record := range []any{&warehouse, &group, &resource, &item, &job} {
 		require.NoError(t, db.Create(record).Error)

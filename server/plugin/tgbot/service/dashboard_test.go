@@ -177,3 +177,34 @@ func TestDashboardChannelDedupAndLimit(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got.Channels[0].Posts, 1)
 }
+
+func TestDashboardSharedAlbumCountsOnceBeforeLimit(t *testing.T) {
+	s, id := groupStore(t)
+	other := model.TgBot{OwnerID: 10, BotID: "98765", SealedToken: []byte("test")}
+	require.NoError(t, s.db.Create(&other).Error)
+	for _, bot := range []uint{id, other.ID} {
+		require.NoError(t, s.db.Create(&model.TgBotGroup{BotRecordID: bot, ChatID: testChannel, Type: "channel"}).Error)
+	}
+	// 一个 Bot 已收到完整相册，另一个只记录了相册内一条消息，尚无分组编号。
+	now := time.Now().UTC()
+	var rows []model.TgChannelPost
+	for i := 1; i <= dashboardPostLimit+2; i++ {
+		row := model.TgChannelPost{OwnerID: 10, BotRecordID: id, ChatID: testChannel, PostID: int64(i), PostedAt: now}
+		if i > dashboardPostLimit {
+			row.Album = "album"
+		}
+		rows = append(rows, row)
+	}
+	last := rows[len(rows)-1]
+	last.BotRecordID, last.Album = other.ID, ""
+	require.NoError(t, s.db.CreateInBatches(append(rows, last), 50).Error)
+	posts, err := dashboardPosts(s.db, 10, 0, testChannel)
+	require.NoError(t, err)
+	require.Len(t, posts, dashboardPostLimit)
+	require.EqualValues(t, dashboardPostLimit+1, posts[0].PostID)
+	require.EqualValues(t, 2, posts[len(posts)-1].PostID)
+	filtered, err := dashboardPosts(s.db, 10, other.ID, testChannel)
+	require.NoError(t, err)
+	require.Len(t, filtered, 1)
+	require.Equal(t, last.PostID, filtered[0].PostID)
+}

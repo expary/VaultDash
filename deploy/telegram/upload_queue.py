@@ -1,4 +1,4 @@
-"""将 JSON 清单按仓库并行提交到 VaultDash 内网上传接口，重复执行可续传。"""
+"""将 JSON 清单按仓库并行提交到 VaultDash 上传接口，重复执行可续传。"""
 
 import argparse
 import hashlib
@@ -12,22 +12,41 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 
 CHUNK_SIZE = 16 * 1024 * 1024
 MAX_FILE_SIZE = 2000 * 1024 * 1024
 
 
-def request(host, port, key, action, body=None):
+def parse_base_url(value):
+    endpoint = urlsplit(value)
+    if (endpoint.scheme not in ("http", "https") or not endpoint.hostname
+            or endpoint.username is not None or endpoint.password is not None
+            or endpoint.query or endpoint.fragment or any(c.isspace() for c in value)
+            or (endpoint.port is not None and not 1 <= endpoint.port <= 65535)):
+        raise ValueError("请填写有效的 HTTP 或 HTTPS 上传基址，不含密钥、查询参数和片段")
+    return endpoint
+
+
+def request(host, port, key, action, body=None, *, base_url=None):
     binary = isinstance(body, bytes)
     headers = {
         "X-Upload-Key": key,
         "Content-Type": "application/octet-stream" if binary else "application/json",
     }
-    conn = http.client.HTTPConnection(host, port, timeout=300)
+    prefix = "/tgBot/"
+    connection = http.client.HTTPConnection
+    if base_url:
+        endpoint = parse_base_url(base_url)
+        host, port = endpoint.hostname, endpoint.port
+        prefix = endpoint.path.rstrip("/") + "/"
+        if endpoint.scheme == "https":
+            connection = http.client.HTTPSConnection
+    conn = connection(host, port, timeout=300)
     try:
         payload = body if binary or body is None else json.dumps(body).encode()
-        conn.request("GET" if body is None else "POST", "/tgBot/" + action, payload, headers)
+        conn.request("GET" if body is None else "POST", prefix + action, payload, headers)
         response = conn.getresponse()
         if response.status != 200:
             raise RuntimeError(f"HTTP {response.status}")
@@ -94,7 +113,7 @@ def run_queue(args, warehouse, jobs):
         return False
 
     def call(action, body=None):
-        return request(args.host, args.port, key, action, body)
+        return request(args.host, args.port, key, action, body, base_url=args.base_url)
 
     pending = {}
     label = ""
@@ -141,21 +160,26 @@ def main():
     parser.add_argument("--wait", action="store_true", help="等待任务入库并显示进度")
     parser.add_argument("--timeout", type=int, default=1800, help="每个仓库提交后的轮询等待秒数，默认 1800")
     parser.add_argument("--show-link", action="store_true", help="显示已生成的分享链接，请勿用于公开日志")
-    parser.add_argument("--host", default="127.0.0.1", help="上传监听器的回环或内网 IP")
+    parser.add_argument("--host", default="127.0.0.1", help="直连上传监听器的 IP")
     parser.add_argument("--port", type=int, default=9034)
+    parser.add_argument("--base-url", help="完整上传基址，如 https://example.com/tg-upload/tgBot/，覆盖 --host 和 --port")
     args = parser.parse_args()
     if bool(args.manifest) == bool(args.status) or (args.status and min(args.status) <= 0):
         parser.error("请指定清单，或使用 --status 仓库编号 任务编号")
     if args.timeout <= 0 or not 1 <= args.port <= 65535:
         parser.error("等待秒数必须为正数，端口应在 1 至 65535 之间")
-    try:
-        address = ipaddress.ip_address(args.host)
-    except ValueError:
-        parser.error("请填写有效的回环或内网 IP")
-    if not address.is_loopback and not any(address in ipaddress.ip_network(net) for net in (
-        "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"
-    )):
-        parser.error("仅可使用回环或内网 IP")
+    if args.base_url:
+        try:
+            parse_base_url(args.base_url)
+        except ValueError as exc:
+            parser.error(str(exc))
+    else:
+        try:
+            address = ipaddress.ip_address(args.host)
+        except ValueError:
+            parser.error("请填写有效的服务器 IP，域名请使用 --base-url")
+        if address.is_unspecified or address.is_multicast or address.is_link_local:
+            parser.error("请填写可连接的服务器 IP")
     if args.status:
         return 0 if run_queue(args, args.status[0], []) else 1
     try:

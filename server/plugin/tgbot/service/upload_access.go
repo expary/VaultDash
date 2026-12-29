@@ -15,7 +15,7 @@ import (
 	"gorm.io/gorm"
 )
 
-// UploadActor 来自后台登录身份或独立内网上传入口，不能由请求体指定。
+// UploadActor 来自后台登录身份或独立上传入口，不能由请求体指定。
 type UploadActor struct{ OwnerID, KeyID, WarehouseID uint }
 
 var errUploadAccess = errors.New("没有此仓库或上传任务的访问权限")
@@ -47,24 +47,29 @@ func checkWarehouseUploads(tx *gorm.DB, w model.TgWarehouse) error {
 	}
 	return fileResult(tx.Model(&model.TgUploadKey{}).Where("warehouse_id = ? AND owner_id = ? AND revoked_at IS NULL", w.ID, w.OwnerID).Update("revoked_at", time.Now().UTC()).Error)
 }
-func privatePrefix(s string) (netip.Prefix, bool) {
-	p, e := netip.ParsePrefix(s)
-	if e != nil {
+func uploadAddress(ip netip.Addr) bool {
+	return ip.IsValid() && ip.Zone() == "" && (ip.IsLoopback() || ip.IsGlobalUnicast())
+}
+
+// IP 与 CIDR 白名单同时支持公网、内网和回环地址，统一存成规范网段。
+func uploadPrefix(s string) (netip.Prefix, bool) {
+	p, err := netip.ParsePrefix(s)
+	if err != nil {
 		ip, err := netip.ParseAddr(s)
-		if err != nil || ip.Zone() != "" {
-			return p, false
+		if err != nil || !uploadAddress(ip.Unmap()) {
+			return netip.Prefix{}, false
 		}
 		ip = ip.Unmap()
-		p = netip.PrefixFrom(ip, ip.BitLen())
+		return netip.PrefixFrom(ip, ip.BitLen()), true
+	}
+	if p.Addr().Is4In6() {
+		if p.Bits() < 96 {
+			return netip.Prefix{}, false
+		}
+		p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
 	}
 	p = p.Masked()
-	for _, allowed := range []string{"127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"} {
-		subnet := netip.MustParsePrefix(allowed)
-		if subnet.Contains(p.Addr()) && subnet.Bits() <= p.Bits() {
-			return p, true
-		}
-	}
-	return p, false
+	return p, p.Bits() == 0 || uploadAddress(p.Addr())
 }
 func (s *TgBotService) CreateTgUploadKey(ctx context.Context, owner uint, in request.TgUploadKeyReq) error {
 	db := s.db.WithContext(ctx)
@@ -74,15 +79,15 @@ func (s *TgBotService) CreateTgUploadKey(ctx context.Context, owner uint, in req
 	}
 	name := strings.TrimSpace(in.Name)
 	if name == "" || tokenInText.MatchString(name) || len(in.AllowedIPs) == 0 {
-		return errors.New("请填写接口名称和允许调用的内网 IP")
+		return errors.New("请填写接口名称和允许调用的 IP 或 CIDR 网段")
 	}
 	if raw, err := hex.DecodeString(in.Digest); err != nil || len(raw) != sha256.Size {
 		return errors.New("调用密钥摘要无效")
 	}
 	for i, ip := range in.AllowedIPs {
-		p, ok := privatePrefix(strings.TrimSpace(ip))
+		p, ok := uploadPrefix(strings.TrimSpace(ip))
 		if !ok {
-			return errors.New("只允许本机、内网 IP 或内网 CIDR 网段")
+			return errors.New("请填写有效的 IPv4、IPv6 地址或 CIDR 网段")
 		}
 		in.AllowedIPs[i] = p.String()
 	}
@@ -124,7 +129,8 @@ func (s *TgBotService) GetTgUploadCallList(ctx context.Context, owner uint, q re
 }
 func (s *TgBotService) AuthorizeUpload(ctx context.Context, secret string, ip netip.Addr) (model.TgUploadKey, bool) {
 	var key model.TgUploadKey
-	if !strings.HasPrefix(secret, "vd_") || len(secret) != 67 || (!ip.IsPrivate() && !ip.IsLoopback()) {
+	ip = ip.Unmap()
+	if !strings.HasPrefix(secret, "vd_") || len(secret) != 67 || !uploadAddress(ip) {
 		return key, false
 	}
 	digest := sha256.Sum256([]byte(secret))
@@ -133,7 +139,7 @@ func (s *TgBotService) AuthorizeUpload(ctx context.Context, secret string, ip ne
 		return key, false
 	}
 	for _, candidate := range key.AllowedIPs {
-		if p, ok := privatePrefix(candidate); ok && p.Contains(ip) {
+		if p, ok := uploadPrefix(candidate); ok && p.Contains(ip) {
 			return key, true
 		}
 	}

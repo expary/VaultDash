@@ -2,7 +2,7 @@ package model
 
 import "time"
 
-// 文件数据按本地 Bot 和账号隔离。原件留在 Telegram，删除索引时不向 Telegram 发送删除请求。
+// 文件数据按本地 Bot 和账号隔离。后台删除资源时保留 Telegram 消息。
 type TgFileConfig struct {
 	ID                 uint              `gorm:"primaryKey" json:"ID"`
 	CreatedAt          time.Time         `json:"createdAt"`
