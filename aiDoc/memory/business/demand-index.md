@@ -4,6 +4,7 @@
 
 ## Done
 
+- [上传接口连接详情](done/telegram-upload-connection-details.md)（2026-12-29）接口详情提供连接地址、鉴权格式及所选仓库的 HTTP 和脚本示例，支持复制。
 - [上传接口支持公网来源 IP](done/telegram-public-upload-ips.md)（2026-12-29）白名单支持公网 IPv4/IPv6 和 CIDR，通过现有站点的独立上传路径访问，并保留密钥及真实来源校验。
 - [TG 文件管理批量删除](done/telegram-batch-delete.md)（2026-12-29）资源、分享和领取记录支持批量删除与事务回滚；按用户最新要求，资源删除仅清理本地目录和分享，保留 Telegram 消息，并兼容旧版待删除记录。
 - [Telegram Bot 审计修复](done/telegram-audit-recovery.md)（2026-12-25）修复分页续领、回执结算、预约导入、频道统计、私聊转存和上传限流的恢复问题。

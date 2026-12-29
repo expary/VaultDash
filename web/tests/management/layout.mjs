@@ -489,6 +489,41 @@ try {
     await row.locator('.mg-actions').getByText('详情', { exact: true }).click()
     await checkDialog(tab + '-detail', true)
     if (['shares', 'warehouses', 'interfaces'].includes(tab)) await checkAvatars(dialog)
+    if (tab === 'interfaces') {
+      const connection = dialog.getByRole('region', { name: '接口连接详情' })
+      const baseURL = new URL(root).origin + '/tg-upload/tgBot/'
+      await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+        configurable: true, value: { writeText: async text => { window.connectionCopy = text } }
+      }))
+      await connection.getByRole('button', { name: '复制远程上传地址', exact: true }).click()
+      assert.equal(await page.evaluate(() => window.connectionCopy), baseURL)
+      await connection.getByRole('button', { name: '复制连接信息', exact: true }).click()
+      const info = await page.evaluate(() => window.connectionCopy)
+      assert.match(info, /授权仓库：1\n/)
+      assert.ok(info.includes('远程上传地址：' + baseURL))
+      assert.match(info, /X-Upload-Key: <接口密钥>/)
+      await connection.locator('summary').click()
+      await checkDialog('key-connection-http', true)
+      await connection.getByRole('button', { name: '复制 HTTP 示例' }).click()
+      assert.equal(await page.evaluate(() => window.connectionCopy), 'curl ' + "'" + baseURL + "getTgUploadTask?id=123' --header " + JSON.stringify('X-Upload-Key: <接口密钥>'))
+      await connection.getByRole('tab', { name: '批量脚本' }).click()
+      await checkDialog('key-connection-script', true)
+      await connection.getByRole('button', { name: '复制上传清单' }).click()
+      assert.equal(JSON.parse(await page.evaluate(() => window.connectionCopy))[0].warehouseId, 1)
+      await connection.getByRole('button', { name: '复制设置命令' }).click()
+      assert.deepEqual((await page.evaluate(() => window.connectionCopy)).split('\n'), ["read -rsp '接口密钥 ' VAULTDASH_UPLOAD_KEY_1", 'echo', 'export VAULTDASH_UPLOAD_KEY_1'])
+      // HTTP 管理站点也沿用共享复制函数的 textarea 回退。
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+        document.execCommand = command => {
+          if (command !== 'copy') return false
+          window.connectionCopy = document.querySelector('[role="dialog"] textarea')?.value
+          return true
+        }
+      })
+      await connection.getByRole('button', { name: '复制上传命令', exact: true }).click()
+      assert.equal(await page.evaluate(() => window.connectionCopy), "python3 upload_queue.py jobs.json --wait --base-url '" + baseURL + "'")
+    }
     if (tab === 'shares') {
       assert.equal(await row.locator('.mg-clip').first().innerText(), '冬季旅行摄影入门与实…')
       assert.match(await dialog.innerText(), /冬季旅行摄影入门与实拍课程合集/)
@@ -615,8 +650,20 @@ try {
       await row.waitFor()
     }
     if (tab === 'interfaces') {
+      await list.locator('.mg-row').nth(1).getByText('详情', { exact: true }).click()
+      const connection = dialog.getByRole('region', { name: '接口连接详情' })
+      await connection.locator('summary').click()
+      await connection.getByRole('tab', { name: '批量脚本' }).click()
+      await connection.getByRole('button', { name: '复制上传清单' }).click()
+      const manifest = JSON.parse(await page.evaluate(() => window.connectionCopy))
+      assert.equal(manifest[0].warehouseId, 2)
+      assert.equal(manifest[0].title, '摄影归档')
+      await connection.getByRole('button', { name: '复制设置命令' }).click()
+      assert.match(await page.evaluate(() => window.connectionCopy), /VAULTDASH_UPLOAD_KEY_2/)
+      await closeDialog()
       await page.locator('.tg-calls .mg-row').first().locator('.mg-name').click()
       await checkDialog('call-detail', true)
+      assert.equal(await dialog.getByRole('region', { name: '接口连接详情' }).count(), 0)
       await closeDialog()
       await list.getByText('创建接口密钥').click()
       await checkDialog('create-key', true)

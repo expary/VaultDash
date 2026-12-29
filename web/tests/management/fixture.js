@@ -31,7 +31,7 @@ const files = ['课程导读.pdf', '相机设置与曝光.mp4', '构图练习.pd
   caption: i === 6 ? '拍摄说明'.repeat(70) : '', kind: fileName.endsWith('.jpg') ? 'photo' : fileName.endsWith('.mp4') ? 'video' : 'document'
 }))
 const keys = ['课程归档接口', '摄影归档'].map((name, i) => ({
-  ID: i + 1, name, warehouseId: 1, botRecordId: 1, warehouseName: warehouses[i].name, group: warehouses[i].group, allowedIps: ['127.0.0.1/32'],
+  ID: i + 1, name, warehouseId: i + 1, botRecordId: i + 1, warehouseName: warehouses[i].name, group: warehouses[i].group, allowedIps: ['127.0.0.1/32'],
   lastUsedAt: i ? now : null, createdAt: now, success: !i, keyId: i + 1, action: i ? 'completeTgUploadTask' : 'createTgUploadTask', address: '127.0.0.1'
 }))
 const publishTarget = { ID: 10, botRecordId: 1, group: channel, discussion, title: channel.title, chatId: channel.chatId, type: channel.type, discussionId: discussion.chatId, discussionTitle: discussion.title, enabled: true, updatedAt: now }

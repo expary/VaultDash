@@ -66,6 +66,7 @@
     </FileList>
     <RecordDetail ref="details">
       <template #授权仓库="{ value }"><ChatLabel :group="selected?.group" :label="value" wrap /></template>
+      <UploadConnection v-if="detailKind === 'key' && selected" :key="selected.ID" :upload-key="selected" />
     </RecordDetail>
     <UploadGuide v-model="guideOpen" :keys="keys" />
 
@@ -159,6 +160,7 @@
   import GroupAvatar from '../components/group-avatar.vue'
   import { onChatSync } from '../utils/chat-sync'
   import UploadGuide from '../components/upload-guide.vue'
+  import UploadConnection from '../components/upload-connection.vue'
   import BotEndpoint from '../components/bot-endpoint.vue'
   import { getTgWarehouseList } from '../api/tg-file'
   import {
@@ -180,7 +182,9 @@
   const keyColumns = { name: '接口名称', warehouse: '授权仓库', ips: '允许 IP', time: '最近调用', actions: '操作' }
   const callColumns = { actionName: '接口动作', keyId: '接口编号', result: '调用结果', time: '调用时间', actions: '操作' }
   const details = ref()
+  const detailKind = ref('key')
   function showKey(row, bot) {
+    detailKind.value = 'key'
     selected.value = row
     details.value.open('接口详情 #' + row.ID, row.name, [
       ['所属 Bot', bot], ['授权仓库', '#' + row.warehouseId + ' ' + (row.warehouseName || '未命名')],
@@ -188,6 +192,7 @@
     ])
   }
   function showCall(row, bot) {
+    detailKind.value = 'call'
     details.value.open('调用详情 #' + row.ID, row.action, [
       ['所属 Bot', bot], ['接口编号', row.keyId], ['来源 IP', row.address],
       ['调用结果', row.success ? '成功' : '拒绝或失败'], ['调用时间', fileDate(row.createdAt), 'wide']
