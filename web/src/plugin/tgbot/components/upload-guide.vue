@@ -8,6 +8,9 @@
     @open="tab = 'account'"
   >
     <el-tabs v-model="tab" class="mg-tabs">
+      <el-tab-pane label="直接入库" name="import">
+        <div class="guide-body"><ImportMessagesGuide :warehouse-id="ids[0]" /></div>
+      </el-tab-pane>
       <el-tab-pane label="Telegram 账号" name="account">
         <div class="guide-body">
           <p class="intro">个人账号直接私聊目标 Bot。文件通过 Telegram 送到服务器，不需要连接本地端口或填写接口密钥。</p>
@@ -100,6 +103,7 @@ Content-Type: application/json
 <script setup>
   import { computed, ref } from 'vue'
   import { copyFileText } from '../utils/file-library'
+  import ImportMessagesGuide from './import-messages-guide.vue'
 
   defineOptions({ name: 'TgUploadGuide' })
   const open = defineModel({ type: Boolean, default: false })

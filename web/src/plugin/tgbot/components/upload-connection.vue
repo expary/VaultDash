@@ -11,10 +11,13 @@
       </div>
     </dl>
     <p class="mg-caption">请求须来自上方允许的 IP。请使用创建时保存的密钥，替换 <code>&lt;接口密钥&gt;</code>。</p>
-    <details>
+    <details open>
       <summary>调用示例</summary>
       <el-tabs v-model="tab" class="mg-tabs">
-        <el-tab-pane label="HTTP 接口" name="http">
+        <el-tab-pane label="直接入库" name="import">
+          <ImportMessagesGuide :warehouse-id="uploadKey.warehouseId" :title="uploadKey.name" />
+        </el-tab-pane>
+        <el-tab-pane label="任务查询" name="http">
           <p class="mg-caption">查询上传任务进度，将 123 替换为该密钥创建的任务编号。</p>
           <div class="snippet">
             <el-button link type="primary" @click="copyFileText(httpExample, 'HTTP 示例')">复制 HTTP 示例</el-button>
@@ -46,10 +49,11 @@
 <script setup>
   import { computed, ref } from 'vue'
   import { copyFileText } from '../utils/file-library'
+  import ImportMessagesGuide from './import-messages-guide.vue'
 
   defineOptions({ name: 'TgUploadConnection' })
   const props = defineProps({ uploadKey: { type: Object, required: true } })
-  const tab = ref('http')
+  const tab = ref('import')
   const remoteBase = window.location.origin + '/tg-upload/tgBot/'
   const authHeader = 'X-Upload-Key: <接口密钥>'
   const connectionFields = [

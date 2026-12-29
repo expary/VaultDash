@@ -94,6 +94,7 @@
   "/src/plugin/tgbot/components/file-list.vue": "TgFileList",
   "/src/plugin/tgbot/components/group-avatar.vue": "TgGroupAvatar",
   "/src/plugin/tgbot/components/group-permissions.vue": "GroupPermissions",
+  "/src/plugin/tgbot/components/import-messages-guide.vue": "TgImportMessagesGuide",
   "/src/plugin/tgbot/components/publish-composer.vue": "TgPublishComposer",
   "/src/plugin/tgbot/components/publish-config.vue": "TgPublishConfig",
   "/src/plugin/tgbot/components/publish-editor.vue": "TgPublishEditor",
